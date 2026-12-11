@@ -152,7 +152,7 @@ static void brake_step(void)          /* once per 256 frames, before the render 
 {
     br_renders++;
     if (br_renders - br_since >= 4u && (br_last > 95u || br_avg > 85u)) {
-        int f = bm_audio_overload(&app.ctx) != 0;
+        int f = bm_audio_overload(&app.ctx, 0) != 0;             /* como fm1_main.c (0.10.1): solo colas y el tope */
         br_since = br_renders;
         brake_n += (uint32_t)f; brake_total += (uint32_t)f;
     }

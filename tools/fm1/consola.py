@@ -31,7 +31,10 @@ CAMPOS = ['version', 'uptime_ms', 'sys_hz', 'lsb_hz', 'halves', 'late', 'render_
           # 0.9.1
           'scan_lat_us',
           # 0.9.2
-          'scan_kick']
+          'scan_kick',
+          # 0.10.1
+          'key_lat_us', 'key_lat_max_us', 'key_lost', 'cmd_lost', 'off_late',
+          'costo1_us', 'costo2_us', 'costo3_us', 'costo4_us', 'costo5_us', 'costo6_us', 'costo_mix_us']
 NUCLEO1 = ['sin probar', 'probando', 'listo', 'no contestó al arrancar', 'retired: did not answer in time',
            'retired: misread a job', 'retired by an earlier boot (until power-off)']
 ETAPA = ['antes de la pantalla', 'pantalla y USB', 'núcleo listo', 'teclas', 'audio iniciado', 'audio sonando',
@@ -141,6 +144,13 @@ def mostrar(v):
             v['loop_us'], v['loop_max_us'], v['freno_ui'], 'retired now' if c1 & 1 else 'not retired now',
             ', retired by an earlier boot' if c1 & 2 else '', ', TWO CORES turned off (last boot with it < 5 s)' if c1 & 4 else '',
             ', its tracks waiting (silent)' if c1 & 8 else '', c1 >> 16, v['nan_fix']))
+    if 'key_lat_us' in v:
+        print('keys: from the press to the UI %d us (longest %d) | changes lost %d | commands lost %d | note-offs held back %d' % (
+            v['key_lat_us'], v['key_lat_max_us'], v['key_lost'], v['cmd_lost'], v['off_late']))
+    if 'costo_mix_us' in v:
+        b = v['budget_us'] or 1
+        print('cost per render: ' + ' '.join('T%d %d us (%d %%)' % (t, v['costo%d_us' % t], 100 * v['costo%d_us' % t] // b) for t in range(1, 7)) +
+              ' | mix %d us (%d %%)' % (v['costo_mix_us'], 100 * v['costo_mix_us'] // b))
     for k in range(1, 5):
         x = v['past%d' % k]
         if x & 0x80:

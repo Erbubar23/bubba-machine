@@ -15,6 +15,7 @@
  *   20 sub8 a32 b16 datos   toma del sampler (fm1_toma; tools/fm1/toma.py)
  *   21 sub8 off32 0016 datos  paquete de idioma (fm1_idioma; tools/fm1/idioma.py)
  *   22 sub8 off32 0016 datos  un sonido .bsnap o un banco de BX-7 (fm1_sonido; tools/fm1/sonido.py)
+ *   24 sub8 off32 0016 datos  la batería acústica del usuario (fm1_kit; web/control_kit.js, tools/fm1/kit.py)
  *   23 sub8 idx8  memoria y biblioteca (fm1_informe; web/control.html): 0 resumen, 1 toma, 2 sonido,
  *                 3 borrar la toma idx (respuesta: sub8 ok8 datos…)
  *   10 cmd8 arg8  laboratorio (fm1_lab): 1 barrido, 2 audio en silencio, 3 tono, 4 flash arg
@@ -174,6 +175,17 @@ void fm1_consola(const uint8_t *m, uint32_t n)
         cab[0] = (uint8_t)sub; cab[1] = (uint8_t)(r == 0);
         cab[2] = (uint8_t)(a >> 16); cab[3] = (uint8_t)(a >> 8); cab[4] = (uint8_t)a;
         responder(0x22, cab, 5, NULL, 0);
+        break;
+    }
+    case 0x24: {                                    /* batería: sub (1 byte), desde (4), 0 (2), datos */
+        if (n < 5 + 2 + 8 + 4 + 1)
+            return;
+        int sub = (int)nib_in(m + 5, 2);
+        uint32_t a = nib_in(m + 7, 8);
+        int r = fm1_kit(sub, a, m + 19, n - 19 - 1);
+        cab[0] = (uint8_t)sub; cab[1] = (uint8_t)(r == 0);
+        cab[2] = (uint8_t)(a >> 16); cab[3] = (uint8_t)(a >> 8); cab[4] = (uint8_t)a;
+        responder(0x24, cab, 5, NULL, 0);
         break;
     }
     case 0x23: {                                    /* informe: sub (1 byte), idx (1 byte) */

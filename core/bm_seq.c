@@ -46,7 +46,7 @@ static bool is_note(const bm_ctx *c, int t) { return bm_kind(c->pat, t) == KIND_
 static void syn_gates_off(bm_ctx *c)
 {
     for (int i = 0; i < BM_SYN_TRACKS; i++)
-        for (int k = 0; k < BM_EVENTS; k++)
+        for (int k = 0; k < BM_GATES; k++)
             if (c->gate[i][k].ticks) {
                 bm_engine *e = &c->eng[i + BM_TR_TRACKS];
                 e->vt->note_off(e, c->gate[i][k].note);
@@ -63,7 +63,7 @@ void bm_engines_sync(bm_ctx *c)
         c->eng[t].machine = c->pat->trk[t].engine;
         for (int i = 0; i < BM_VOICES; i++) if (c->voice[i].track == t) { c->voice[i].active = 0; c->voice[i].pend = 0; }
         if (t >= BM_TR_TRACKS)
-            for (int k = 0; k < BM_EVENTS; k++) { c->gate[t - BM_TR_TRACKS][k].ticks = 0; c->gate[t - BM_TR_TRACKS][k].tie = 0; }
+            for (int k = 0; k < BM_GATES; k++) { c->gate[t - BM_TR_TRACKS][k].ticks = 0; c->gate[t - BM_TR_TRACKS][k].tie = 0; }
         c->arp[t].n = 0; c->arp[t].playing = 0; c->arp[t].on = 0;
         c->eng[t].vt = vt;
         vt->init(&c->eng[t]);
@@ -219,6 +219,26 @@ static bool live_now(const bm_ctx *c, int t, uint8_t note)
     return c->rec && c->rec_trk == t && ((c->live_held[t][(note & 127) >> 5] >> (note & 31)) & 1u);
 }
 
+/* 0.10.1: una altura la puede sostener más de una casilla, o la tecla que tocas encima (haya REC o
+ * no). Los motores sueltan por altura (todas las voces de esa nota): el NOTE_OFF va recién cuando
+ * nadie más la sostiene. */
+static bool pitch_held(const bm_ctx *c, int i, int skip, uint8_t note)
+{
+    int t = i + BM_TR_TRACKS;
+    if ((c->live_held[t][(note & 127) >> 5] >> (note & 31)) & 1u) return true;
+    for (int k = 0; k < BM_GATES; k++)
+        if (k != skip && c->gate[i][k].ticks && c->gate[i][k].note == note) return true;
+    return false;
+}
+
+bool bm_seq_holds(const bm_ctx *c, int t, uint8_t note)
+{
+    if (t < BM_TR_TRACKS || t >= BM_TRACKS || !c->playing) return false;
+    for (int k = 0; k < BM_GATES; k++)
+        if (c->gate[t - BM_TR_TRACKS][k].ticks && c->gate[t - BM_TR_TRACKS][k].note == note) return true;
+    return false;
+}
+
 static int fire_ev(bm_ctx *c, int t, int s, int k, int tps, bool fill)
 {
     int i = t - BM_TR_TRACKS;
@@ -232,13 +252,16 @@ static int fire_ev(bm_ctx *c, int t, int s, int k, int tps, bool fill)
     for (int j = 0; j < 4; j++)
         if (ev->lk[j] != BM_LOCK_NONE) e->vt->set_macro(e, (uint8_t)(BM_MACRO_LOCK | j), ev->lk[j]);
     int legato = c->gate[i][k].ticks && c->gate[i][k].tie;
+    if (c->gate[i][k].ticks && !legato && c->gate[i][k].note != ev->note && !bm_engine_mono(c, t))   /* la de antes no terminó: termina su largo */
+        for (int g = BM_EVENTS; g < BM_GATES; g++)
+            if (!c->gate[i][g].ticks) { c->gate[i][g] = c->gate[i][k]; c->gate[i][k].ticks = 0; break; }
     uint8_t prev = c->gate[i][k].note;
     if (legato) e->vt->set_macro(e, BM_MACRO_LEGATO, 1);
     int nv = bm_vel(c, t, 0);
     int vel = ev->vel >= BM_VEL_ACC ? 127 : bm_clampi(nv * ev->vel / BM_VEL_NORMAL, 1, 127);
     if ((tr->engine == ENG_ACID || tr->engine == ENG_MINI) && ev->vel < BM_VEL_ACC) vel = bm_clampi(ev->vel, 1, 110);   /* 303 y B-MINI: acento = 127, el del paso (SCL) */
     e->vt->note_on(e, ev->note, (uint8_t)vel);
-    if (c->gate[i][k].ticks && prev != ev->note) e->vt->note_off(e, prev);
+    if (c->gate[i][k].ticks && prev != ev->note && !pitch_held(c, i, k, prev)) e->vt->note_off(e, prev);
     int l = ev->len & BM_LEN_MASK;
     if (l < 1) l = 1;
     c->gate[i][k].note = ev->note;
@@ -392,16 +415,25 @@ void bm_mutes_set(bm_pattern *p, uint8_t tm, const uint16_t lm[BM_TR_TRACKS])
     for (int t = 0; t < BM_TR_TRACKS; t++) p->tr[t].mute = lm[t];
 }
 
+/* El patrón que entra lo hace con su escena A (el banco 1) como está guardada: los mutes que tocaste
+ * en vivo en el otro no pasan (pedido del usuario, 2026-10-25). Sin escena A, con sus propios mutes. */
+void bm_scene_home(bm_ctx *c)
+{
+    c->chain_n = 0; c->st.chain_n = 0;
+    c->scene_q = -1; c->st.scene_q = 0xFF;
+    c->st.scene = 0xFF;
+    const bm_scene *s = c->song ? &c->song->scene[c->cur_pat % BM_PATTERNS][0] : NULL;
+    if (s && (s->flags & SCN_STORED)) { bm_mutes_set(c->pat, s->trk_mute, s->lane_mute); c->st.scene = 0; }   /* sin marcarlo editado */
+}
+
 static void do_swap(bm_ctx *c, int to)
 {
     c->dq_n = 0;                                               /* lo que esperaba era del patrón de antes */
     if (to < 0 || to == c->cur_pat || !c->swap) return;
     syn_gates_off(c);
-    uint16_t lm[BM_TR_TRACKS];
-    uint8_t tm = bm_mutes_get(c->pat, lm);
     if (c->swap(c->swap_user, c->cur_pat, to, c->pat) == 0) {
-        bm_mutes_set(c->pat, tm, lm);
         c->cur_pat = (uint8_t)to;
+        bm_scene_home(c);
         bm_seq_set_bpm(c, c->pat->meta.bpm_x10);
         c->st.pattern = (uint8_t)to;
         bm_engines_sync(c);
@@ -790,7 +822,7 @@ void bm_live_note(bm_ctx *c, int t, uint8_t note, uint8_t vel, int on)
         e->vt->note_on(e, note, vel);
         e->live_next = 0;
         if (bm_is_tr(c->pat, t)) c->st.lane_trig[t] |= (uint16_t)(1u << (note & 15));
-    } else e->vt->note_off(e, note);
+    } else if (!bm_seq_holds(c, t, note)) e->vt->note_off(e, note);   /* la secuencia la sigue sosteniendo: su gate la termina */
 }
 
 /* ------------------------------------------------------------ tick */
@@ -807,10 +839,10 @@ void bm_seq_tick(bm_ctx *c)
     }
     if (c->smp_armed && c->btick % BM_BAR_TICKS == 0) bm_smp_rec_start(c);   /* la grabadora empieza en el compás */
     for (int i = 0; i < BM_SYN_TRACKS; i++)
-        for (int k = 0; k < BM_EVENTS; k++)
+        for (int k = 0; k < BM_GATES; k++)
             if (c->gate[i][k].ticks && --c->gate[i][k].ticks == 0) {
                 bm_engine *e = &c->eng[i + BM_TR_TRACKS];
-                e->vt->note_off(e, c->gate[i][k].note);
+                if (!pitch_held(c, i, k, c->gate[i][k].note)) e->vt->note_off(e, c->gate[i][k].note);
                 c->gate[i][k].tie = 0;
             }
     rq_tick(c);

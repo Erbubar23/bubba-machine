@@ -222,6 +222,11 @@ void bm_screen_render(bm_screen *s, bm_draw_fn draw, void *user, bm_blit_fn blit
             blit(blit_user, tx * BM_TILE_W, g.y0, BM_TILE_W, BM_STRIP_H, tile_buf);
             s->bytes_last += TB;
         }
+        if (s->brk && k + 1 < NS && s->brk(s->brk_user)) {
+            s->pending = 1;
+            s->next = (uint8_t)(st + 1 < NS ? st + 1 : 0);
+            return;
+        }
     }
     s->next = 0;
 }
@@ -231,6 +236,7 @@ bool bm_screen_due(bm_screen *s, uint32_t now)
     int32_t late = (int32_t)(now - s->t_next);
     if (!s->force && !s->pending && late < 0) return false;
     /* el ritmo se mantiene aunque el bucle llegue un poco tarde; si llegó muy tarde, empieza de nuevo */
-    s->t_next = (late >= 0 && late < (int32_t)BM_SCR_FRAME_MS ? s->t_next : now) + BM_SCR_FRAME_MS;
+    uint32_t fm = s->frame_ms ? s->frame_ms : BM_SCR_FRAME_MS;
+    s->t_next = (late >= 0 && late < (int32_t)fm ? s->t_next : now) + fm;
     return true;
 }

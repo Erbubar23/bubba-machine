@@ -263,6 +263,7 @@ static void step_write(bm_app *a, uint8_t note, int vel)
 void mach_key_up(bm_app *a, int k)
 {
     bm_bx7ui *u = &a->bx;
+    if (eng_of(a) == ENG_BREAK) slicer_key_up(a, k);
     if (!u->chord) return;
     for (int k2 = 0; k2 < BM_KEYS; k2++) if (k2 != k && a->keys_down[k2]) return;   /* el acorde sigue apretado */
     u->chord = 0;

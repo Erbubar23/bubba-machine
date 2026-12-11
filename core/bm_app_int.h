@@ -13,6 +13,8 @@
 
 /* comandos al audio */
 void app_push(bm_app *a, uint8_t type, uint8_t x, uint8_t y, uint8_t z);
+void app_off_later(bm_app *a, uint8_t t, uint8_t note, uint32_t at);
+uint32_t app_lag_ticks(const bm_app *a);   /* key_lag_ms en ticks del secuenciador, al tempo actual */
 void app_push_i(bm_app *a, uint8_t type, uint8_t x, uint8_t y, uint8_t z, int32_t i);
 void app_push_ptr(bm_app *a, uint8_t type, uint8_t x, const void *p);
 void app_push_ev(bm_app *a, int t, int s, int k, const bm_event *e);
@@ -42,6 +44,8 @@ void app_enter(bm_app *a, int t, int page);           /* entra a un canal y a un
 /* guardado y tomas */
 void app_job(bm_app *a, int type, int arg);
 void app_save_jobs(bm_app *a, int with_cur);
+void app_save_as(bm_app *a, int obj);
+void app_save_song(bm_app *a);
 void app_send_takes(bm_app *a);                       /* las tomas guardadas al audio (para los pads) */
 bool app_take_info(const bm_app *a, int src, bm_smp_src *m);   /* toma 0..7 o BM_TAKE_NEW */
 /* Kit desde una toma (how: 0 en los golpes, 8 o 16 partes iguales): los pads 1..n son sus cortes.

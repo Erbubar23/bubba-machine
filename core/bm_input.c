@@ -11,6 +11,9 @@
 #include "bm_rom.h"
 #include "bm_params.h"
 #include "bm_drums.h"
+#include "bm_kit.h"
+
+static int model_next(int cur, int dir, int wrap_ok);   /* MODEL: los ACOUSTIC solo con su golpe cargado */
 #include "bm_snap.h"
 
 static const char *const RAT_NAMES[5] = {"X1", "X2", "X3", "X4", "FLAM"};
@@ -198,7 +201,8 @@ static const char KIT_SHORT[BM_KITS_N][BM_LANES][4] = {
     {"BD", "BD2", "CH", "OH", "SD", "CP", "RS", "LT", "MT", "HT", "RD", "CR", "SH", "CL", "CG", "ZAP"},
     {"BD", "SUB", "CH", "OH", "SD", "CP", "BLP", "ZAP", "MTL", "BLK", "CB", "NZ", "SH", "TOM", "PRC", "BD3"},
 };
-static const char DRM_SHORT[DRM_COUNT][4] = {"BD", "BD", "SD", "SD", "HH", "MTL", "CP", "TOM", "CB", "RES", "NZ", "FM"};
+static const char DRM_SHORT[DRM_COUNT][4] = {"BD", "BD", "SD", "SD", "HH", "MTL", "CP", "TOM", "CB", "RES", "NZ", "FM",
+                                             "BD", "SD", "XS", "RIM", "CH", "OH", "HT", "LT", "RD", "CR"};
 
 static const char *lane_short(const bm_app *a, int t, int ln)
 {
@@ -515,7 +519,23 @@ void bm_app_keymap(const bm_app *a, bm_keyfn K[BM_KEYS], char *title, int cap, u
 }
 
 /* ------------------------------------------------------------ grabación en vivo */
-static void rec_syn(bm_app *a, int k, int t, const uint8_t *notes, int n) { app_rec_at(a, k, t, notes, n, a->ctx.st.rtick); }
+/* La tecla se grabó donde se tocó, no donde la UI la vio: lo que tardó (key_lag_ms) en ticks. */
+uint32_t app_lag_ticks(const bm_app *a)
+{
+    if (!a->key_lag_ms || !a->ctx.st.playing) return 0;
+    return (uint32_t)((uint64_t)a->key_lag_ms * a->pat.meta.bpm_x10 * BM_PPQN / 600000u);
+}
+
+/* el rtick de cuando se tocó: si fue antes de que el maestro diera la vuelta, del final de la vuelta anterior */
+static uint32_t rtick_at_key(const bm_app *a)
+{
+    uint32_t rt = a->ctx.st.rtick, lag = app_lag_ticks(a);
+    int master = bm_master_steps(&a->pat.meta) * BM_TICKS_STEP;
+    if (lag <= rt) return rt - lag;
+    return master && lag - rt < (uint32_t)master ? (uint32_t)master - (lag - rt) : 0;
+}
+
+static void rec_syn(bm_app *a, int k, int t, const uint8_t *notes, int n) { app_rec_at(a, k, t, notes, n, rtick_at_key(a)); }
 
 void app_rec_at(bm_app *a, int k, int t, const uint8_t *notes, int n, uint32_t rt)
 {
@@ -529,7 +549,7 @@ void app_rec_at(bm_app *a, int k, int t, const uint8_t *notes, int n, uint32_t r
     if (micro > -3 && micro < 3) micro = 0;                    /* lo que está casi en el paso, en el paso */
     micro = micro * (a->pat.trk[t].qfree & 3) / 4;               /* QUANT (GLO): 100 % = justo en el paso */
     a->key_rec_step[k] = (int8_t)s;
-    uint32_t bt = a->ctx.st.playing ? a->ctx.st.btick : 0;      /* REC armado: todavía no arrancó, empieza en 0 */
+    uint32_t bt = a->ctx.st.playing ? a->ctx.st.btick - app_lag_ticks(a) : 0;   /* REC armado: todavía no arrancó, empieza en 0 */
     a->key_rec_tick[k] = rt;
     a->key_rec_bt[k] = bt;
     a->key_rec_slot[k] = -1;
@@ -574,7 +594,7 @@ void app_rec_at(bm_app *a, int k, int t, const uint8_t *notes, int n, uint32_t r
 static int quant_step(const bm_app *a, int t, int len)
 {
     int tps = bm_speed_tps[a->pat.trk[t].speed % SPD_COUNT];
-    return (int)(((a->ctx.st.rtick + (uint32_t)tps / 2) / (uint32_t)tps) % (uint32_t)(len ? len : 16));
+    return (int)(((rtick_at_key(a) + (uint32_t)tps / 2) / (uint32_t)tps) % (uint32_t)(len ? len : 16));
 }
 
 /* un golpe grabado: sobrescribe el paso (se suma a lo que ya estaba) */
@@ -596,6 +616,7 @@ void app_play_notes(bm_app *a, int k, int t, const uint8_t *notes, int n, int ve
 static void play_notes(bm_app *a, int k, int t, const uint8_t *notes, int n, int vel)
 {
     for (int i = 0; i < n; i++) app_push(a, CMD_NOTE_ON, (uint8_t)t, notes[i], (uint8_t)vel);
+    a->key_on_lag[k] = a->key_lag_ms;
     a->rec_vel = (uint8_t)vel;
     memcpy(a->key_notes[k], notes, (size_t)n);
     a->key_nn[k] = (uint8_t)n;
@@ -861,11 +882,20 @@ static void key_release(bm_app *a, int k, int w, int b)
 {
     if (a->key_nn[k]) {
         int t = a->key_trk[k];
-        if (app_kind(a, t) == KIND_NOTE) for (int i = 0; i < a->key_nn[k]; i++) app_push(a, CMD_NOTE_OFF, (uint8_t)t, a->key_notes[k][i], 0);
+        if (app_kind(a, t) == KIND_NOTE) {
+            /* la nota sonó key_on_lag después de tocarla: suena lo mismo que la sostuviste aunque la UI
+             * haya visto el toque entero de una vez (apretar y soltar en la misma vuelta) */
+            int wait = (int)a->key_on_lag[k] - (int)a->key_lag_ms;
+            for (int i = 0; i < a->key_nn[k]; i++) {
+                if (wait > 0) app_off_later(a, (uint8_t)t, a->key_notes[k][i], a->now + (uint32_t)wait);
+                else app_push(a, CMD_NOTE_OFF, (uint8_t)t, a->key_notes[k][i], 0);
+            }
+        }
         if (a->key_rec_step[k] >= 0 && a->key_rec_slot[k] >= 0 && app_kind(a, t) == KIND_NOTE) {
             int tps = bm_speed_tps[a->pat.trk[t].speed % SPD_COUNT];
             int s = a->key_rec_step[k];
-            uint32_t held = a->ctx.st.btick - a->key_rec_bt[k];       /* lo que la sostuviste, en ticks (btick no vuelve a 0 con el maestro) */
+            uint32_t held = a->ctx.st.btick - app_lag_ticks(a) - a->key_rec_bt[k];   /* lo que la sostuviste, en ticks (btick no vuelve a 0 con el maestro) */
+            if (held > 0x80000000u) held = 0;
             int steps = (int)(held / (uint32_t)tps), frac = (int)(held % (uint32_t)tps), gate = 0;
             if (frac * 8 > tps) { steps++; gate = frac * 100 / tps; if (gate >= 90) gate = 0; }
             if (steps < 1) { steps = 1; gate = bm_clampi(frac * 100 / tps, 10, 99); if (gate >= 90) gate = 0; }
@@ -997,6 +1027,14 @@ static void layer_key(bm_app *a, int k, int w, int b)
     }
 }
 
+void bm_app_key_at(bm_app *a, int k, int down, uint32_t ev_ms, uint32_t now)
+{
+    int32_t lag = (int32_t)(now - ev_ms);
+    a->key_lag_ms = (uint16_t)(lag > 0 ? (lag < 2000 ? lag : 2000) : 0);
+    bm_app_key(a, k, down, now);
+    a->key_lag_ms = 0;
+}
+
 void bm_app_key(bm_app *a, int k, int down, uint32_t now)
 {
     a->now = now;
@@ -1004,6 +1042,7 @@ void bm_app_key(bm_app *a, int k, int down, uint32_t now)
     if (down) {
         if (a->keys_down[k]) return;
         a->keys_down[k] = 1;
+        a->t_key = now;
         bm_gesture_other(&a->ges, now);
     } else {
         if (!a->keys_down[k]) return;
@@ -1134,13 +1173,12 @@ void app_on_gesture(void *u, int id, bm_gkind k)
                 switch (a->save_row) {
                 case 0:                                         /* el patrón y, si cambiaron, las escenas */
                     app_save_jobs(a, 1);
-                    if (a->song_dirty) app_job(a, JOB_SAVE_SONG, 0);
+                    if (a->song_dirty) app_save_song(a);
                     snprintf(b, sizeof b, TF("SAVED A%02d"), a->ctx.st.pattern + 1);
                     app_toast(a, app_playing(a) ? "SAVES WHEN STOPPED" : b);
                     break;
                 case 1:
-                    app_save_jobs(a, 0);
-                    app_job(a, JOB_SAVE_AS, a->save_target);
+                    app_save_as(a, a->save_target);
                     snprintf(b, sizeof b, TF("SAVED AS A%02d"), a->save_target + 1);
                     app_toast(a, app_playing(a) ? "SAVES WHEN STOPPED" : b);
                     break;
@@ -1154,8 +1192,9 @@ void app_on_gesture(void *u, int id, bm_gkind k)
                 default: break;
                 }
             } else app_set_view(a, V_SAVE);
-        } else if (k == G_LONG) {
+        } else if (k == G_LONG) {                           /* el patrón y, si cambiaron, las escenas */
             app_save_jobs(a, 1);
+            if (a->song_dirty) app_save_song(a);
             app_toast(a, app_playing(a) ? "SAVES WHEN STOPPED" : "QUICK SAVE");
         }
         return;
@@ -1521,7 +1560,7 @@ static void enc_lane(bm_app *a, int page, int k, int d)
 {
     const bm_pdef *def = &bm_lane_pages[page].p[k];
     int cur = lane_val(a, def->slot), step = def->max <= 16 ? lst(a, d) : d;
-    int nv = bm_clampi(cur + step, 0, def->max);
+    int nv = def->slot == LN_MODEL ? (step ? model_next(cur, step > 0 ? 1 : -1, 0) : cur) : bm_clampi(cur + step, 0, def->max);
     if (nv == cur) return;
     lane_set(a, def->slot, nv);
     char b[12], ti[22];
@@ -1530,10 +1569,25 @@ static void enc_lane(bm_app *a, int page, int k, int d)
     app_overlay(a, k, ti, b, "", nv * 255 / (def->max ? def->max : 1), -1, bm_knob_color(k));
 }
 
+/* El modelo que sigue en esa dirección: los ACOUSTIC solo si su golpe está cargado (la web o
+ * tools/fm1/kit.py los suben; de fábrica no hay, pedido del usuario 2026-10-26). */
+static int model_next(int cur, int dir, int wrap_ok)
+{
+    int m = cur;
+    for (int i = 0; i < DRM_COUNT; i++) {
+        m += dir;
+        if (m < 0 || m >= DRM_COUNT) { if (!wrap_ok) return cur; m = (m + DRM_COUNT) % DRM_COUNT; }
+        if (m < DRM_AC0 || bm_kit_get(m - DRM_AC0)) return m;
+    }
+    return cur;
+}
+
 /* ALGORITHM en EDIT: el sonido de este instrumento = su modelo de batería (se puede combinar cualquiera con cualquiera) */
 static void enc_model(bm_app *a, int d)
 {
-    int nv = wrap(lane_val(a, LN_MODEL) + lst(a, d), DRM_COUNT);
+    int st = lst(a, d);
+    if (!st) return;
+    int nv = model_next(lane_val(a, LN_MODEL), st > 0 ? 1 : -1, 1);
     lane_set(a, LN_MODEL, nv);
     app_push(a, CMD_NOTE_ON, (uint8_t)a->track, (uint8_t)tr_lane(a), 100);
     char ti[22];

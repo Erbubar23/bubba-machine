@@ -77,6 +77,11 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .editor h3 { margin: 0 0 4px; font: 700 19px/1.2 var(--display); overflow-wrap: anywhere; }
 .editor .row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; margin: 12px 0 0; }
 .editor label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--mut); }
+.editor label.chk { flex-direction: row; align-items: center; gap: 8px; min-height: 40px; }
+#kmeter .sn { background: var(--sn); } #kmeter .pd { background: repeating-linear-gradient(135deg, var(--pd) 0 4px, #8a6a00 4px 8px); }
+#kslots { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+#kslots .slot { min-height: 118px; }
+#kslots .slot .v { font-size: 19px; }
 .wave { width: 100%; height: 110px; display: block; margin-top: 10px; border-radius: 8px; background: #0d0e10; border: 1px solid var(--line); touch-action: none; cursor: ew-resize; --sel: #2a2410; --wave: #ffc618; --wave-off: #4b5058; --edge: #ffffff; }
 .note { font-size: 14px; margin: 10px 0 0; }
 .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: #ff7070; } .mut { color: var(--mut); }
@@ -123,7 +128,7 @@ pre.log { background: #0d0e10; border: 1px solid var(--line); border-radius: 10p
   .pend button { flex: 1; }
   .pend.none button { display: none; }
   .wrap.ctl { padding: 0 16px; }
-  .slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .slots, #kslots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .slot { min-height: 118px; padding: 10px; }
   .slot .v { font-size: 21px; }
   .sec { padding: 16px; scroll-margin-top: 190px; }
@@ -237,6 +242,36 @@ pre.log { background: #0d0e10; border: 1px solid var(--line); border-radius: 10p
     <p class="how" data-t="s.how">En el FM-1: en HOME mantén la tecla blanca del canal (T3-T6) y gira <b>ALGORITHM</b> hasta la máquina (déjala 2 s). Sin soltar la tecla, <b>PRESETS</b> recorre primero los sonidos de fábrica y después los tuyos. Los presets de Vital de fábrica no se pueden redistribuir: usa los tuyos o los de licencia libre.</p>
   </section>
 
+  <section class="sec" id="kit" aria-labelledby="h-kit">
+    <div class="head">
+      <h2 id="h-kit">DRUM KIT</h2>
+      <span class="sub" data-t="k.sub">Tus golpes para la BR-8 (los modelos ACOUSTIC)</span>
+      <button class="act" id="kall" type="button" data-t="k.all">Quitar todos</button>
+    </div>
+    <div class="meter" id="kmeter" aria-hidden="true"><span class="sn"></span><span class="pd"></span></div>
+    <p class="mut" id="ktxt" style="margin:6px 0 12px"></p>
+    <div class="slots" id="kslots"></div>
+    <input type="file" id="fkit" accept="audio/*,.wav,.aif,.aiff,.mp3,.flac,.ogg" hidden>
+    <div class="editor" id="ked" hidden>
+      <h3 id="kname"></h3>
+      <div class="mut" id="kmeta"></div>
+      <div class="row">
+        <label><span data-t="k.name">Nombre</span><input type="text" id="knm" maxlength="6" style="width:7em;text-transform:uppercase"></label>
+        <label><span data-t="t.len">Dura (s)</span><input type="number" id="klen" min="0.03" step="0.01" value="0.4"></label>
+        <label><span data-t="k.q">Calidad</span><select id="kq"><option value="4" data-t="k.q4">4 bits · entra más</option><option value="8" data-t="k.q8">8 bits · más limpio</option></select></label>
+        <label><span>kHz</span><select id="khz"><option value="24000">24</option><option value="32000" selected>32</option></select></label>
+        <label class="chk"><input type="checkbox" id="kloop"><span data-t="k.loop">Repetir la cola (platillos)</span></label>
+      </div>
+      <p class="note" id="knote"></p>
+      <div class="row">
+        <button type="button" id="kplay" data-t="k.play">▶ Escúchalo como lo toca el FM-1</button>
+        <button type="button" id="kok" class="primary" data-t="k.ok">Usar este golpe</button>
+        <button type="button" id="kcancel" data-t="b.cancel">Cancelar</button>
+      </div>
+    </div>
+    <p class="how" data-t="k.how">Suelta un audio sobre un golpe para cargarlo. Se recorta desde el golpe, se normaliza y se guarda en su propia memoria de 48 KB: no ocupa lugar de tomas ni de sonidos. En el FM-1: en la BR-8, en cada instrumento, <b>MODEL</b> ofrece los golpes que cargaste (AC KICK, AC SNARE…) y <b>TUNE</b>, <b>DECAY</b>, <b>TONE</b> y <b>COLOR</b> lo afinan, lo cortan, lo filtran y le suman su capa sintética.</p>
+  </section>
+
   <section class="sec" id="language" aria-labelledby="h-lang">
     <div class="head">
       <h2 id="h-lang">SCREEN LANGUAGE</h2>
@@ -266,6 +301,6 @@ pre.log { background: #0d0e10; border: 1px solid var(--line); border-radius: 10p
     <p data-t="foot">M-VAVE y FM-1 son marcas de sus respectivos dueños. Este proyecto no está afiliado a M-VAVE ni respaldado por ellos.</p>
   </div>
 </footer>
-<script type="module" src="control.js?v=3"></script>
+<script type="module" src="control.js?v=4"></script>
 </body>
 </html>

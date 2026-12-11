@@ -63,14 +63,17 @@ static const uint8_t ENC_ROLE[7] = {ENC_SELECT, ENC_ALGO, ENC_K1, ENC_K2, ENC_K3
  * con un patrón de seis máquinas). En 0.6.2 bastaba un bloque al 85 %: con el promedio en ~57 % los
  * picos de los pasos con muchas notas apagaban ~1 voz por segundo y se comían el pad de BUNO-6.
  * Va antes del render: el otro núcleo todavía no está tocando las voces. */
-#define FRENO_PICO  95u
+/* 0.10.1: con un bloque de reserva (fm1_audio.c) un pico suelto ya no corta el audio: frena solo un
+ * bloque que llegó tarde de verdad (el hueco se oyó) o el promedio alto. Antes frenaba cada render
+ * pasado del 95 %: con Around the World sonando (70 % de promedio, picos de 124 %) el tope quedaba
+ * clavado en BM_POOL_MIN y se callaban la voz y los acordes. */
 #define FRENO_PROM  85u
 #define FRENO_CADA  4u
 /* 0.7.1: el freno baja un tope de voces del pool (bm_audio_overload) y las notas nuevas roban dentro
  * de él. Antes cada nota nueva sonaba y el freno la apagaba al rato: con la carga alta todo el
  * tiempo se callaban las voces (en el aparato, 6 por segundo a los 9 minutos). Con el promedio por
  * debajo del 70 % y ningún pico durante ALIVIO_CADA bloques (~0.4 s), el tope sube de a una. */
-#define ALIVIO_PROM 70u
+#define ALIVIO_PROM 80u                     /* 0.10.1: 80 (era 70): el tope vuelve aunque el patrón ande por el 70-79 % */
 #define ALIVIO_CADA 64u
 /* 0.8.1: with TWO CORES the brake aims lower (~65 %): both cores flat out drew enough current
  * to make the FM-1 switch itself off while browsing. And when the UI loop is starved by the audio
@@ -78,7 +81,6 @@ static const uint8_t ENC_ROLE[7] = {ENC_SELECT, ENC_ALGO, ENC_K1, ENC_K2, ENC_K3
  * is above half of its time), the cap goes down one voice too; it only goes back up after a
  * UI_VENTANA with no slow UI. Fast UI samples (ticks that draw nothing) neither count nor reset
  * anything; a slow UI with little audio is the UI's own and does not count. */
-#define FRENO2_PICO  80u
 #define FRENO2_PROM  65u
 #define ALIVIO2_PROM 50u
 #define UI_LENTO_US  60000u
@@ -88,6 +90,19 @@ static const uint8_t ENC_ROLE[7] = {ENC_SELECT, ENC_ALGO, ENC_K1, ENC_K2, ENC_K3
 static volatile uint8_t par_sesion;         /* lab 36: the core 1 spins through a whole render (off since 0.8.1) */
 static volatile uint16_t lab_par;           /* lab 36: 0x100 | arg, se aplica al empezar un render */
 static volatile uint32_t ui_us, ui_n;       /* the UI loop's last bm_app_tick and how many there were (ui_medida) */
+static volatile uint32_t ui_lenta_hasta;    /* render number until which the screen goes slower (a slow UI) */
+static volatile uint32_t renders;           /* renders so far (the audio task) */
+/* 0.10.1: the UI loop sleeps on this instead of a fixed tick; the audio task (every 5.8 ms) wakes
+ * it when a key changed, so a key does not wait out the 10 ms tick. Not from the scan interrupt:
+ * it runs above the priorities the RTOS lets an interrupt post from. */
+static OS_SEM ui_sem;
+static volatile uint8_t ui_durmiendo, ui_sem_ok;
+
+static int brk_teclas(void *u)
+{
+    (void)u;
+    return fm1_scan_pending();
+}
 
 /* the hook from the main loop: how long the UI took this time */
 static void ui_medida(uint32_t us)
@@ -101,10 +116,16 @@ static void render(int32_t *lr, uint32_t frames)
     static uint32_t n, freno_n, alivio_n, ses, ui_visto, ui_lento_n[3], ui_k;
     uint32_t budget = fm1_stat[FM1_STAT_BUDGET];
     int dos = app.ctx.par_on;
-    uint32_t pico = dos ? FRENO2_PICO : FRENO_PICO, prom = dos ? FRENO2_PROM : FRENO_PROM;
+    static uint32_t late_visto, lento;
+    /* 0.10.1: el promedio del freno, lento (~0.7 s, en 1/16 µs): RENDER_AVG sigue 16 renders (~90 ms)
+     * y en los pasos densos frenaba como un pico */
+    lento = lento - (lento >> 7) + fm1_stat[FM1_STAT_RENDER_LAST] * 16u / 128u;
+    uint32_t avg = lento / 16u;
+    uint32_t prom = dos ? FRENO2_PROM : FRENO_PROM;
     uint32_t alivio = dos ? ALIVIO2_PROM : ALIVIO_PROM;
     int ui_lento = 0;
     n++;
+    renders = n;
     if (ui_n != ui_visto) {                  /* a new UI measurement */
         ui_visto = ui_n;
         if (ui_us > UI_LENTO_US && budget && fm1_stat[FM1_STAT_RENDER_AVG] * 100u > budget * UI_AUDIO_MIN) {
@@ -114,19 +135,24 @@ static void render(int32_t *lr, uint32_t frames)
         }
     }
     int ui_bien = !ui_lento_n[(ui_k + 2u) % 3u] || n - ui_lento_n[(ui_k + 2u) % 3u] > UI_VENTANA;
-    if (budget && n - freno_n >= FRENO_CADA &&
-        (fm1_stat[FM1_STAT_RENDER_LAST] * 100u > budget * pico ||
-         fm1_stat[FM1_STAT_RENDER_AVG] * 100u > budget * prom || ui_lento)) {
-        if (bm_audio_overload(&app.ctx))
+    /* 0.10.1: a slow UI no longer brakes voices (it faded notes you were holding while the piano
+     * roll redrew); the screen slows down instead (ui_lenta, main loop). Only the audio brakes. */
+    if (ui_lento) {
+        fm1_stat[FM1_STAT_FRENO_UI]++;
+        ui_lenta_hasta = n + UI_VENTANA;
+        ui_lento_n[0] = ui_lento_n[1] = ui_lento_n[2] = 0;
+        ui_lento_n[(ui_k + 2u) % 3u] = n | 1u;          /* the window starts again from this one */
+    }
+    int duro = budget && fm1_audio_late() != late_visto;
+    if (budget && n - freno_n >= FRENO_CADA && (duro || avg * 100u > budget * prom)) {
+        /* 0.10.1: nunca una nota que suena (antes, a punto de pasarse, la más baja: la voz del Slicer,
+         * que baja con su DECAY); solo colas y el tope, y la reserva aguanta el pico */
+        if (bm_audio_overload(&app.ctx, 0))
             fm1_stat[FM1_STAT_FRENO]++;
-        if (ui_lento) {
-            fm1_stat[FM1_STAT_FRENO_UI]++;
-            ui_lento_n[0] = ui_lento_n[1] = ui_lento_n[2] = 0;
-            ui_lento_n[(ui_k + 2u) % 3u] = n | 1u;      /* the window starts again from this one */
-        }
         freno_n = n;
+        late_visto = fm1_audio_late();
     } else if (budget && app.ctx.pool_cap && n - freno_n >= ALIVIO_CADA && n - alivio_n >= ALIVIO_CADA &&
-               fm1_stat[FM1_STAT_RENDER_AVG] * 100u < budget * alivio && ui_bien) {
+               avg * 100u < budget * alivio && ui_bien) {
         bm_audio_relief(&app.ctx);
         alivio_n = n;
     }
@@ -154,6 +180,10 @@ static void render(int32_t *lr, uint32_t frames)
             if (app.ctx.voice[i].active && app.ctx.voice[i].track < BM_TRACKS && ((v >> (app.ctx.voice[i].track * 4)) & 15u) < 15u)
                 v += 1u << (app.ctx.voice[i].track * 4);
         fm1_stat[FM1_STAT_VOCES] = v | (uint32_t)(app.ctx.pool_cap ? app.ctx.pool_cap : BM_V_POOL_N) << 24;
+    }
+    if (ui_durmiendo && ui_sem_ok && fm1_scan_pending()) {   /* a key: wake the UI loop now */
+        ui_durmiendo = 0;
+        os_sem_post(&ui_sem);
     }
     /* el codec toma los 24 bits de abajo de cada palabra, con signo (dato de Felucca: Q15 * 2^7,
      * audio.c). Antes se corrían 8 bits hacia arriba y en el aparato sonaba como una alarma. */
@@ -555,6 +585,19 @@ int fm1_sonido(int sub, uint32_t off, const uint8_t *nib, uint32_t nn)
     return r;
 }
 
+int fm1_kit(int sub, uint32_t off, const uint8_t *nib, uint32_t nn)
+{
+    uint8_t *d = consola_d;
+    uint32_t n = nn / 2;
+    if (n > sizeof consola_d)
+        return -1;
+    for (uint32_t i = 0; i < n; i++)
+        d[i] = (uint8_t)((nib[2 * i] & 15u) << 4 | (nib[2 * i + 1] & 15u));
+    int r = bm_app_kit_load(&app, sub, off, d, n);
+    if (sub != 1) log_num(r ? "consola: batería rechazada, paso " : "consola: batería, paso ", (uint32_t)sub, "");
+    return r;
+}
+
 /* consola 23: sub 0 = resumen (montón libre y mínimo + bm_app_report), 1 = toma idx, 2 = sonido del
  * usuario idx, 3 = borrar la toma idx (en STOP, como N11 en TOMAS). Devuelve el largo o -1. */
 int fm1_informe(int sub, int idx, uint8_t *out, int cap)
@@ -928,6 +971,11 @@ static void bubba_task(void *p)
     fm1_stat[FM1_STAT_VERSION] = 0x000300u | (uint32_t)sin_audio << 24;
     fm1_miga("A1");
     bm_app_init(&app, &pf, t0);
+    app.scr.brk = brk_teclas;                /* a key cuts the frame short: it is handled first */
+    os_sem_create(&ui_sem, 0);
+    ui_sem_ok = 1;
+    app.ctx.now = fm1_scan_now_ticks;       /* 0.10.1: el costo de cada canal también con un núcleo (la consola lo muestra) */
+    app.ctx.par_auto = 1;
     if (cuelgue || volvio_seguro) {          /* algo falló: las pruebas (pantalla rápida, dos núcleos) se apagan */
         if (app.set.fast_lcd || app.set.dual_core) fm1_log("pruebas apagadas despues de un fallo");
         app.set.fast_lcd = 0; app.set.dual_core = 0; app.set_dirty = 1;
@@ -966,14 +1014,21 @@ static void bubba_task(void *p)
     fm1_log("etapa AUDIO anotada");
 
     for (;;) {
-        uint32_t t = timer_get_ms();
+        uint32_t t = timer_get_ms(), t_us = fm1_scan_now_us(), ev_us;
         fm1_miga("L1");
-        while ((id = fm1_scan_edge(&down)) >= 0) {
+        while ((id = fm1_scan_edge_t(&down, &ev_us)) >= 0) {
+            uint32_t lat = fm1_scan_now_us() - ev_us, antes = t_us - ev_us;
+            if (lat < 10000000u) {               /* from the key change to here */
+                fm1_stat[FM1_STAT_KEY_LAT] = lat;
+                if (lat > fm1_stat[FM1_STAT_KEY_LAT_MAX])
+                    fm1_stat[FM1_STAT_KEY_LAT_MAX] = lat;
+            }
             if (id < BTN_COUNT)
                 bm_app_button(&app, id, down, t);
-            else
-                bm_app_key(&app, id - BM_LED_KEY0, down, t);
+            else                                 /* the key with its own time: recording and note-off use it */
+                bm_app_key_at(&app, id - BM_LED_KEY0, down, antes < 2000000u ? t - antes / 1000u : t, t);
         }
+        fm1_stat[FM1_STAT_KEY_LOST] = fm1_scan_lost();
         for (int e = 0; e < 7; e++) {
             int d = -fm1_scan_encoder(e);    /* el sentido de la cuadratura es el contrario (probado en el aparato) */
             if (d)
@@ -1024,8 +1079,16 @@ static void bubba_task(void *p)
             fm1_stat[FM1_STAT_CARGA0] = mhz ? l0 / mhz : 0;
             fm1_stat[FM1_STAT_CARGA1] = mhz ? l1 / mhz : 0;
         }
+        {                                    /* el costo de cada canal y de la mezcla, en µs por render (pico que baja) */
+            uint32_t mhz = fm1_scan_ticks_hz() / 1000000u;
+            for (int t = 0; t < BM_TRACKS; t++) fm1_stat[FM1_STAT_COSTO0 + t] = mhz ? app.ctx.cost[t] / mhz : 0;
+            fm1_stat[FM1_STAT_COSTO_MIX] = mhz ? app.ctx.cost_over / mhz : 0;
+        }
         if (fm1_stat[FM1_STAT_BUDGET])
             bm_app_cpu(&app, (int)(fm1_stat[FM1_STAT_RENDER_AVG] * 100u / fm1_stat[FM1_STAT_BUDGET]));
+        /* the screen slower while the audio is loaded or the UI was slow (instead of braking voices) */
+        app.scr.frame_ms = (uint16_t)((fm1_stat[FM1_STAT_BUDGET] && fm1_stat[FM1_STAT_RENDER_AVG] * 100u > fm1_stat[FM1_STAT_BUDGET] * 60u) ||
+                                      (int32_t)(ui_lenta_hasta - renders) > 0 ? 80u : 0u);
         uint32_t u0 = fm1_scan_now_us();
         fm1_miga("L6");
         bm_app_tick(&app, t);
@@ -1061,13 +1124,23 @@ static void bubba_task(void *p)
             heap_t = t;
             fm1_heap_medir();
         }
+        fm1_stat[FM1_STAT_CMD_LOST] = app.cmd_lost;
+        fm1_stat[FM1_STAT_OFF_LATE] = app.off_late;
         fm1_miga("L8");
         fm1_latido();
         if (!ok && quieto_audio && t - t0 > OK_MS) {   /* 10 s andando: este arranque fue bueno */
             fm1_boot_ok();
             ok = 1;
         }
-        os_time_dly(1);
+        if (fm1_scan_pending())                  /* keys came in while drawing: straight back to them */
+            continue;
+        if (ui_sem_ok) {                         /* one tick at most; the audio task wakes it on a key */
+            ui_durmiendo = 1;
+            os_sem_pend(&ui_sem, 1);
+            ui_durmiendo = 0;
+        } else {
+            os_time_dly(1);
+        }
     }
 }
 

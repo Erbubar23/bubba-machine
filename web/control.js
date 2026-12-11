@@ -5,12 +5,14 @@
 // cómo queda la memoria compartida de tomas y sonidos, y "Mandar al FM-1" escribe la lista en orden
 // (con el transporte parado), lee de nuevo y marca lo comprobado. Sin el FM-1 se puede preparar todo.
 //   TAKES: audio -> mono, a la frecuencia del aparato, 8 bits con dither (control_audio.js)
-//   SOUNDS: .vital, .syx y .bsnap (bsnap.js) · SCREEN LANGUAGE: .bmlang · DEVICE: estado y registro
+//   SOUNDS: .vital, .syx y .bsnap (bsnap.js) · DRUM KIT: los golpes acústicos de la BR-8 (control_kit.js)
+//   SCREEN LANGUAGE: .bmlang · DEVICE: estado y registro
 // Con ?mock=1 habla con un FM-1 de mentira (control_mock.js), para desarrollar sin el aparato.
 import { pedir, enviar, puertos } from "./fm1_consola.js?v=3";
 import { vitalToBsnap, syxToBsnap, readBsnap, renameBsnap } from "./bsnap.js?v=2";
 import { decodificar, bpmDelNombre, adivinarBpm, compases, a8bits, escuchar, parar, Onda } from "./control_audio.js?v=1";
-import { EN, TX } from "./control_i18n.js?v=1";
+import { EN, TX } from "./control_i18n.js?v=2";
+import * as KIT from "./control_kit.js?v=1";
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -68,7 +70,7 @@ $("langsw").addEventListener("click", (e) => {
 /* ---------------------------------------------------------------- estado */
 let acc = null, dev = null, estado = "off", lateBase = null, timer = null, leyendo = false, firma = "";
 let pend = [], hechos = [], nid = 1, sending = false, esperaStop = false, cancelar = false, aviso = null, seguro = false;
-const ver = { takes: new Set(), snds: new Set(), lang: false };
+const ver = { takes: new Set(), snds: new Set(), lang: false, kit: false };
 let ultima = null;
 
 /* ---------------------------------------------------------------- conexión */
@@ -125,6 +127,7 @@ async function leer(full) {
     const f = [e.nTakes, e.nSnd, e.takesLen, e.sndBytes, e.zoneFree].join(",");
     if (full || !dev || f !== firma) { e.takes = await leerTomas(); e.snds = await leerSonidos(e.nSnd); firma = f; }
     else { e.takes = dev.takes; e.snds = dev.snds; }
+    if (full || !dev) { try { e.kit = await KIT.leerKit(pedir, acc); } catch (_) { e.kit = null; } } else e.kit = dev.kit;
     if (lateBase === null && e.st && e.st.late != null) lateBase = e.st.late;
     dev = e; estado = "on";
   } catch (err) {
@@ -200,6 +203,7 @@ function plan(extra) {
       else if (used + need > total) bad.set(it.id, t.noMem(kb(need * SECTOR), kb((total - used) * SECTOR)));
       else { used += need; added += need; nUser++; }
     } else if (it.k === "lang" && it.bytes && it.bytes.length > (D ? D.langCap : DEF.langCap)) bad.set(it.id, t.langBig);
+    else if (it.k === "kit" && kitUsado(it) > KIT.KIT_CAP - KIT.HDR) bad.set(it.id, kt().big(kb(KIT.KIT_CAP - KIT.HDR)));
   }
   const rate = D ? D.rate : DEF.rate, freeB = (total - used) * SECTOR;
   return { total, tk: tk0 - frTk, sn: sn0 - frSn, fr: frTk + frSn, added, used, tlen, cap, nUser, maxSnd, bad, slotOf, rate, freeB,
@@ -260,6 +264,32 @@ async function ejecutar(it, av) {
     const l1 = await leerSonidos((await informe()).nSnd);
     if (cuenta(l1, it.fp) <= cuenta(l0, it.fp)) throw fallo(t.fNotSaved);
     ver.snds.add(it.fp);
+  } else if (it.k === "kit") {
+    const cur = (await KIT.leerKit(pedir, acc)) || new Array(KIT.SLOTS).fill(null), fin = [];
+    for (let i = 0; i < KIT.SLOTS; i++) {
+      const v = it.slots[i], c = cur[i];
+      if (v === "f") fin.push(null);
+      else if (v) fin.push(v);
+      else if (c) fin.push({ ...c, data: await KIT.leerFlash(pedir, acc, KIT.KIT_LO + c.off, KIT.bytesDe(c.flags, c.n)) });   /* el tuyo que queda */
+      else fin.push(null);
+    }
+    if (fin.every((g) => !g)) {
+      await conReintento(async () => {
+        const r = await pedir(acc, 0x24, [3, 0, 0, 0, 0, 0, 0], 8000);
+        if (r[1] !== 1) throw Object.assign(new Error("refused"), { code: "rejected", step: 0 });
+      });
+    } else {
+      try { await conReintento(() => enviar(acc, 0x24, KIT.imagen(fin), av)); } catch (e) {
+        if (e.code === "rejected") throw fallo(kt().refused);
+        throw e;
+      }
+    }
+    const k = await KIT.leerKit(pedir, acc);
+    for (let i = 0; i < KIT.SLOTS; i++) {
+      const g = fin[i], h = k ? k[i] : null;
+      if (!!g !== !!h || (g && (g.n !== h.n || g.name.toUpperCase().slice(0, 6).trim() !== h.name))) throw fallo(t.fNotDone);
+    }
+    ver.kit = true;
   } else if (it.k === "lang") {
     if (it.mode === "off") {
       await conReintento(async () => {
@@ -289,7 +319,7 @@ function porque(e) {
 async function mandar() {
   if (sending || !pend.length || !dev || plan().bad.size) return;
   sending = true; cancelar = false; aviso = null; seguro = false;
-  ver.takes.clear(); ver.snds.clear(); ver.lang = false; hechos = [];
+  ver.takes.clear(); ver.snds.clear(); ver.lang = false; ver.kit = false; hechos = [];
   while (leyendo) await sleep(50);
   const prog = $("prog"), lista = orden(pend);
   prog.value = 0; prog.hidden = false;
@@ -347,7 +377,7 @@ function estadoItem(it, P) {
 
 function render() {
   const P = plan();
-  renderBar(P); renderTakes(P); renderSounds(P); renderLang(P); renderDevice();
+  renderBar(P); renderTakes(P); renderSounds(P); renderKit(P); renderLang(P); renderDevice();
   if (tCur) notaToma();
   if (sCur) notaSonido();
 }
@@ -421,6 +451,7 @@ function describir(it, P) {
   if (it.k === "tdel") return slot(it.slot) + ": " + t.dTdel;
   if (it.k === "sadd") return ENG[it.eng] + ": " + t.dSadd(it.name);
   if (it.k === "sdel") return ENG[it.eng] + ": " + t.dSdel(it.name);
+  if (it.k === "kit") return "DRUM KIT: " + kt().desc(it.slots.filter((x) => x).length);
   return t.dLang(it.mode === "off" ? "English" : it.mode === "es" ? "Español" : it.name);
 }
 
@@ -480,6 +511,134 @@ function renderSounds(P) {
   h += `<div class="mach factory"><h3>BB-303</h3><div class="k">${t.kind["BB-303"]}</div><p class="none" style="margin:0">${t.factoryOnly}</p></div>`;
   html($("machines"), h);
 }
+
+/* ---------------------------------------------------------------- DRUM KIT */
+const KT = {
+  es: {
+    factory: "VACÍO", yours: "TUYO", pend: "NUEVO", back: "SE QUITA", change: "Cargar…", toFactory: "Quitar",
+    desc: (n) => n === 1 ? "1 golpe cambia" : n + " golpes cambian", big: (c) => "Tus golpes no entran en " + c + ": acórtalos o usa 4 bits.",
+    refused: "El FM-1 rechazó la batería.", used: (u, c) => "Tus golpes: " + u + " de " + c, none: "No hay golpes cargados: el firmware no trae ninguno.",
+    off: "Conecta el FM-1 para ver qué golpes tiene.", meta: (s, hz, q) => s + " · " + hz / 1000 + " kHz · " + q + " bits",
+    note: (b, l) => "Ocupa " + b + "; quedan " + l + " para los demás.", noFit: (b) => "No entra: sobran " + b + ". Acórtalo o usa 4 bits.",
+    converting: "Convirtiendo…", bad: "No se pudo leer ese audio.", stop: "■ Parar", aUse: (r) => "Cargar " + r,
+  },
+  en: {
+    factory: "EMPTY", yours: "YOURS", pend: "NEW", back: "REMOVED", change: "Load…", toFactory: "Remove",
+    desc: (n) => n === 1 ? "1 hit changes" : n + " hits change", big: (c) => "Your hits don't fit in " + c + ": shorten them or use 4 bits.",
+    refused: "The FM-1 refused the drum kit.", used: (u, c) => "Your hits: " + u + " of " + c, none: "No hits loaded: the firmware brings none.",
+    off: "Connect the FM-1 to see which hits it has.", meta: (s, hz, q) => s + " · " + hz / 1000 + " kHz · " + q + " bits",
+    note: (b, l) => "Takes " + b + "; " + l + " left for the others.", noFit: (b) => "It doesn't fit: " + b + " too much. Shorten it or use 4 bits.",
+    converting: "Converting…", bad: "That audio could not be read.", stop: "■ Stop", aUse: (r) => "Load " + r,
+  },
+};
+const kt = () => KT[lang];
+const kitItem = () => pend.find((x) => x.k === "kit");
+/* cómo queda cada golpe después de mandar: null = el de fábrica */
+function kitFinal(it) {
+  const cur = dev && dev.kit ? dev.kit : new Array(KIT.SLOTS).fill(null);
+  return cur.map((c, i) => { const v = it ? it.slots[i] : undefined; return v === "f" ? null : v || c; });
+}
+function kitUsado(it, salvo = -1) {
+  return kitFinal(it).reduce((a, g, i) => a + (g && i !== salvo ? KIT.bytesDe(g.flags, g.n) : 0), 0);
+}
+function kitPoner(i, v) {
+  let it = kitItem();
+  if (it && it.st === "run") return;
+  if (!it) { agregar({ k: "kit", slots: new Array(KIT.SLOTS).fill(undefined) }); it = kitItem(); }
+  const cur = dev && dev.kit ? dev.kit[i] : null;
+  it.slots[i] = v === "f" && !cur ? undefined : v;           /* de fábrica algo que ya es de fábrica: nada */
+  if (it.slots.every((x) => x === undefined)) quitar(it.id);
+  else { aviso = null; seguro = false; render(); }
+}
+
+function renderKit(P) {
+  const t = T(), k = kt(), it = kitItem(), cap = KIT.KIT_CAP - KIT.HDR, used = kitUsado(it), cur0 = kitUsado(null);
+  const seg = $("kmeter").children;
+  seg[0].style.width = (Math.min(used, cur0) / cap * 100).toFixed(2) + "%";
+  seg[1].style.width = (Math.max(0, Math.min(cap, used) - Math.min(used, cur0)) / cap * 100).toFixed(2) + "%";
+  html($("ktxt"), esc(!dev ? k.off : used ? k.used(kb(used), kb(cap)) : k.none) + (it ? " " + (P.bad.has(it.id) ? estadoItem(it, P) : estadoItem(it, P)) : ""));
+  let h = "";
+  for (let i = 0; i < KIT.SLOTS; i++) {
+    const c = dev && dev.kit ? dev.kit[i] : null, v = it ? it.slots[i] : undefined, g = v === "f" ? null : v || c;
+    const cls = v === "f" ? "gone" : v ? "new" : "";
+    const nombre = g ? g.name : "—", dur = g ? sec(g.n, g.hz) : "";
+    const tag = v === "f" ? badge("p", k.back) : v ? badge("p", k.pend) : c ? badge("ok", ver.kit ? t.bOk : k.yours) : "";
+    const acts = sending ? "" : (v !== undefined && !(it && it.st === "run") ? `<button type="button" class="small" data-kundo="${i}">${t.bUndo}</button>` : "") +
+      `<button type="button" class="small" data-kpick="${i}" aria-label="${esc(k.aUse(KIT.ROLE[i]))}">${k.change}</button>` +
+      ((c && v === undefined) || (v && v !== "f" && c) ? `<button type="button" class="small del" data-kfac="${i}">${k.toFactory}</button>` : "");
+    h += `<div class="slot ${cls}" data-kslot="${i}"><div class="n">${esc(KIT.ROLE[i])}</div><div class="v">${esc(nombre)}</div>` +
+      `<div class="m">${esc(g ? k.yours + " · " + dur + " · " + (g.flags & KIT.F_ULAW ? 8 : 4) + " bits" : k.factory)}</div>${tag}` +
+      `<div class="acts">${acts}</div></div>`;
+  }
+  html($("kslots"), h);
+  $("kall").disabled = sending || !dev || kitFinal(it).every((x) => !x);
+}
+
+let kCur = null;
+zona("kit", (f, el) => { const s = el.closest(".slot[data-kslot]"); abrirGolpe(f, s ? +s.dataset.kslot : 0); });
+$("fkit").addEventListener("change", () => { const f = $("fkit").files[0]; $("fkit").value = ""; if (f && kCur) abrirGolpe(f, kCur.slot); });
+$("kall").addEventListener("click", () => { for (let i = 0; i < KIT.SLOTS; i++) kitPoner(i, "f"); });
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("button");
+  if (!b) return;
+  if (b.dataset.kpick !== undefined) { kCur = { slot: +b.dataset.kpick }; $("fkit").click(); }
+  else if (b.dataset.kfac !== undefined) kitPoner(+b.dataset.kfac, "f");
+  else if (b.dataset.kundo !== undefined) kitPoner(+b.dataset.kundo, undefined);
+});
+
+async function abrirGolpe(file, slot) {
+  const k = kt();
+  KIT.pararGolpe();
+  kCur = { slot, file, x: null, hz: 0 };
+  $("ked").hidden = false; $("kname").textContent = KIT.ROLE[slot] + " · " + file.name; $("kmeta").textContent = k.converting;
+  $("kok").disabled = true; $("kplay").disabled = true;
+  $("knm").value = file.name.replace(/\.[^.]*$/, "").replace(/[^A-Za-z0-9 ]/g, "").slice(0, 6).toUpperCase() || KIT.FACTORY[slot][0];
+  $("kloop").checked = KIT.CYMBAL[slot];
+  $("khz").value = slot === 0 || slot === 6 || slot === 7 ? "24000" : "32000";
+  $("klen").value = KIT.FACTORY[slot][1].toFixed(2);
+  try { await convertirGolpe(); } catch (_) { $("kmeta").textContent = k.bad; }
+}
+
+async function convertirGolpe() {
+  if (!kCur || !kCur.file) return;
+  const hz = +$("khz").value;
+  if (kCur.hz !== hz) { kCur.x = await decodificar(kCur.file, hz); kCur.hz = hz; }
+  notaGolpe();
+}
+
+function golpeAhora() {
+  const c = kCur, seg = Math.max(0.03, +$("klen").value || 0.3);
+  const { pcm, loopBlk } = KIT.preparar(c.x, c.hz, seg, $("kloop").checked);
+  return KIT.codificar(pcm, c.hz, loopBlk, $("kq").value === "8", $("knm").value || KIT.FACTORY[c.slot][0], KIT.CYMBAL[c.slot]);
+}
+
+function notaGolpe() {
+  const k = kt(), c = kCur;
+  if (!c || !c.x) return;
+  const g = golpeAhora(), cap = KIT.KIT_CAP - KIT.HDR, otros = kitUsado(kitItem(), c.slot), b = KIT.bytesDe(g.flags, g.n);
+  c.g = g;
+  $("kmeta").textContent = k.meta(sec(g.n, g.hz), g.hz, g.flags & KIT.F_ULAW ? 8 : 4) + " · " + sec(c.x.length, c.hz);
+  const sobra = otros + b - cap;
+  $("knote").textContent = sobra > 0 ? k.noFit(kb(sobra)) : k.note(kb(b), kb(cap - otros - b));
+  $("knote").className = "note" + (sobra > 0 ? " bad" : "");
+  $("kok").disabled = sobra > 0; $("kplay").disabled = false;
+}
+for (const id of ["klen", "kq", "kloop", "knm"]) $(id).addEventListener("input", notaGolpe);
+$("khz").addEventListener("change", () => convertirGolpe().catch(() => { $("kmeta").textContent = kt().bad; }));
+$("kplay").addEventListener("click", () => {
+  const b = $("kplay");
+  if (b.dataset.on) { KIT.pararGolpe(); b.removeAttribute("data-on"); b.textContent = lang === "en" ? EN["k.play"] : b.dataset.es; return; }
+  if (!kCur || !kCur.g) return;
+  b.dataset.on = "1"; b.textContent = kt().stop;
+  KIT.escucharGolpe(kCur.g, () => { b.removeAttribute("data-on"); b.textContent = lang === "en" ? EN["k.play"] : b.dataset.es; });
+});
+$("kok").addEventListener("click", () => {
+  if (!kCur || !kCur.g) return;
+  kitPoner(kCur.slot, kCur.g);
+  cerrarGolpe();
+});
+$("kcancel").addEventListener("click", cerrarGolpe);
+function cerrarGolpe() { KIT.pararGolpe(); $("kplay").removeAttribute("data-on"); kCur = null; $("ked").hidden = true; render(); }
 
 function langActual() {
   if (!dev) return null;

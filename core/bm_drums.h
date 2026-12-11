@@ -3,7 +3,8 @@
 /* Bubba Machine — batería modelada: cada instrumento es un modelo calculado en vivo. Los bombos,
  * cajas y hats son los de Plaits (third_party/plaits, MIT, de Mutable Instruments), que modelan los
  * circuitos de la 808 y versiones sintéticas al estilo 909; palmas, cencerro, resonador, ruido y
- * percusión FM son propios. Todo en float, por voz. */
+ * percusión FM son propios. Los ACOUSTIC tocan golpes grabados (core/bm_kit.h) y les suman una capa
+ * sintética. Todo en float, por voz. */
 #ifndef BM_DRUMS_H
 #define BM_DRUMS_H
 
@@ -26,6 +27,9 @@ enum {
     DRM_RESON,          /* rim, clave, bloque: dos resonadores golpeados */
     DRM_NOISE,          /* maracas y shaker: ruido con filtro que barre de grave a agudo */
     DRM_FM,             /* percusión FM de 2 operadores con barrido (zap, metal, blip) */
+    DRM_AC0,            /* la batería acústica: los 10 golpes grabados de core/bm_kit.h, en orden */
+    DRM_AC_KICK = DRM_AC0, DRM_AC_SNARE, DRM_AC_XSTICK, DRM_AC_RIM, DRM_AC_CHAT, DRM_AC_OHAT,
+    DRM_AC_HTOM, DRM_AC_LTOM, DRM_AC_RIDE, DRM_AC_CRASH,
     DRM_COUNT
 };
 

@@ -219,11 +219,9 @@ static void apply(bm_ctx *c, const bm_cmd *k)
     case CMD_FILL: c->fill = k->a; break;
     case CMD_QUEUE: c->queued = (k->a == 0xFF) ? -1 : k->a; c->st.queued = k->a; c->pchain_n = 0; c->st.pchain_n = 0; break;
     case CMD_LOAD: {
-        uint16_t lm[BM_TR_TRACKS];
-        uint8_t tm = bm_mutes_get(c->pat, lm);                 /* los mutes de la consola quedan */
         if (c->swap && c->swap(c->swap_user, c->cur_pat, k->a, c->pat) == 0) {
-            bm_mutes_set(c->pat, tm, lm);
             c->cur_pat = k->a; c->st.pattern = k->a; bm_seq_set_bpm(c, c->pat->meta.bpm_x10);
+            bm_scene_home(c);                                    /* entra con su escena A */
             bm_engines_sync(c);
             c->gen_blk = 0;
         }
@@ -363,7 +361,7 @@ static void apply(bm_ctx *c, const bm_cmd *k)
     }
 }
 
-int bm_audio_overload(bm_ctx *c)
+int bm_audio_overload(bm_ctx *c, int hard)
 {
     bm_voice *worst = NULL;
     int n = 0;
@@ -382,6 +380,9 @@ int bm_audio_overload(bm_ctx *c)
     else cap = BM_POOL_MIN;                     /* la carga es de otro lado (batería, FX): no se baja más */
     c->pool_cap = (uint8_t)cap;
     if (n <= cap || !worst) return 0;
+    /* 0.10.1: con el promedio alto (no a punto de pasarse) solo se apagan colas: una nota sostenida
+     * sigue hasta que la robe una nueva dentro del tope */
+    if (!hard && worst->stage != ENV_REL) return 0;
     bm_voice_fade(worst);
     return 1;
 }

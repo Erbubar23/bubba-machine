@@ -165,7 +165,9 @@ const char *bm_machine_origin(int engine)
 
 /* ------------------------------------------------------------ batería */
 static const char *const DRM_LIST[DRM_COUNT] = {"BD 808", "BD 909", "SD 808", "SD 909", "HAT 808", "METAL", "CLAP",
-                                                "TOM", "COWBELL", "RESON", "NOISE", "FM"};
+                                                "TOM", "COWBELL", "RESON", "NOISE", "FM", "AC KICK", "AC SNARE",
+                                                "X-STICK", "RIMSHOT", "AC CL HAT", "AC OP HAT", "AC HI TOM",
+                                                "AC LO TOM", "AC RIDE", "AC CRASH"};
 static const char *const CHOKES[4] = {"NO", "1", "2", "3"};
 const bm_ppage bm_lane_pages[BM_LANE_PAGES] = {
     {"HIT", 4, {P("TUNE", LN_TUNE, 64, 127, PF_DSEMI, 0), P("DECAY", LN_DECAY, 64, 127, PF_PCT, 0),

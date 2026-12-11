@@ -23,6 +23,7 @@
 #define BM_PAGE_STEPS    16
 #define BM_PAGES         4
 #define BM_EVENTS        4        /* eventos por paso */
+#define BM_GATES         8        /* notas sonando por canal del secuenciador (bm_ctx.gate) */
 #define BM_PPQN          96
 #define BM_TICKS_STEP    24       /* 96 PPQN / 4 semicorcheas */
 #define BM_PATTERNS      9        /* HOME: W1-W9 (los objetos 9-15 de la flash se ignoran) */
@@ -90,10 +91,12 @@
 #define BM_FLASH_SIZE    0x100000u
 #define BM_SECTOR        0x1000u
 #define BM_PAGE          0x100u
-/* Mapa de la zona de datos (hal/fm1/fm1_hw.h): patrones, registro de arranques (0xBF000),
+/* Mapa de la zona de datos (hal/fm1/fm1_hw.h): patrones, la batería del usuario, registro de arranques (0xBF000),
  * tomas, idioma (0xD9000), globales, cargador en espera (0xE0000) y ajustes del SDK (0xE5000-0xECFFF). */
 #define BM_STORE_LO      0x097000u
-#define BM_STORE_HI      0x0BF000u  /* log de patrones: 20 slots de 8 KiB */
+#define BM_STORE_HI      0x0B3000u  /* log de patrones: 14 slots de 8 KiB (eran 20: 11 objetos vivos como mucho) */
+#define BM_KIT_LO        0x0B3000u  /* la batería acústica del usuario (core/bm_kit.h, la sube la web): 48 KiB */
+#define BM_KIT_HI        0x0BF000u
 #define BM_TAKE_LO       0x0C0000u  /* zona compartida: tomas desde abajo y snapshots del usuario desde arriba, 100 KiB */
 #define BM_TAKE_HI       0x0D9000u
 #define BM_LANG_LO       0x0D9000u  /* paquete de idioma (bm_lang.h): 16 KiB */

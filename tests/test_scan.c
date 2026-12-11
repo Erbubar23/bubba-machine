@@ -42,6 +42,30 @@ int main(void)
     id = fm1_scan_next_edge(&s, &down);
     CHECK(id == 20 && down == 0);                  /* FM1_DEB_RELEASE frames abiertos: suelta */
 
+    printf("cola: apretar y soltar antes de que la UI mire da los dos cambios, en orden y con su hora\n");
+    {
+        uint32_t t1, t2;
+        s.t_us = 1000; matrix[3] = 1 << 1; frame(); frame();
+        s.t_us = 5000; matrix[3] = 0; for (int i = 0; i < FM1_DEB_RELEASE; i++) frame();
+        CHECK(fm1_scan_has_event(&s));
+        id = fm1_scan_next_event(&s, &down, &t1);
+        CHECK(id == 20 && down == 1 && t1 == 1000);
+        id = fm1_scan_next_event(&s, &down, &t2);
+        CHECK(id == 20 && down == 0 && t2 == 5000);
+        CHECK(fm1_scan_next_event(&s, &down, &t1) == -1 && !fm1_scan_has_event(&s));
+        for (int i = 0; i < FM1_EVQ; i++) {               /* la cola llena: queda el estado */
+            matrix[3] = (uint8_t)((i & 1) ? 0 : 1 << 1);
+            for (int f = 0; f < FM1_DEB_RELEASE; f++) frame();
+        }
+        matrix[3] = 1 << 1; for (int f = 0; f < FM1_DEB_RELEASE; f++) frame();
+        CHECK(s.evq_lost >= 1);
+        int last = -1;
+        while ((id = fm1_scan_next_edge(&s, &down)) >= 0) last = down;
+        CHECK(last == 1);                                  /* lo último que se lee es el estado de ahora */
+        matrix[3] = 0; for (int f = 0; f < FM1_DEB_RELEASE; f++) frame();
+        while (fm1_scan_next_edge(&s, &down) >= 0) {}
+    }
+
     printf("cuadratura: 1 detent = 4 transiciones\n");
     static const uint8_t CW[4] = {0, 2, 3, 1};     /* AB: 00 -> 10 -> 11 -> 01 -> 00 */
     for (int det = 0; det < 3; det++)

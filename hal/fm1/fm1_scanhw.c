@@ -255,6 +255,7 @@ static ___interrupt void scan_isr(void)
         programar(ahora);
         return;
     }
+    scan.t_us = ticks * 250u;                /* la hora de los cambios de esta columna (como fm1_scan_now_us) */
     uint8_t sig = fm1_scan_column(&scan, filas());   /* columna nueva */
     leds(0);
     columna(sig);
@@ -357,11 +358,21 @@ void fm1_scan_stop(void)
 
 int fm1_scan_edge(int *down)
 {
+    uint32_t t;
+    return fm1_scan_edge_t(down, &t);
+}
+
+int fm1_scan_edge_t(int *down, uint32_t *t_us)
+{
     CPU_CRITICAL_ENTER();
-    int id = fm1_scan_next_edge(&scan, down);
+    int id = fm1_scan_next_event(&scan, down, t_us);
     CPU_CRITICAL_EXIT();
     return id;
 }
+
+int fm1_scan_pending(void) { return fm1_scan_has_event(&scan); }
+
+uint32_t fm1_scan_lost(void) { return scan.evq_lost; }
 
 int fm1_scan_encoder(int e)
 {

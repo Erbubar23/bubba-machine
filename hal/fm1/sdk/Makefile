@@ -44,6 +44,7 @@ DEFINES := -DSUPPORT_MS_EXTENSIONS -DCONFIG_RELEASE_ENABLE -DCONFIG_CPU_WL82 -DC
 ifeq ($(APP),bubba)
 DEFINES += -DBM_PROF
 endif
+DEFINES += $(EXTRA_DEFINES)
 
 INCLUDES := -I$(HERE)/include -I$(REPO)/hal/fm1 -I$(REPO)/core \
 	-I$(SDK)/include_lib/newlib/include -I$(SDK)/include_lib -I$(SDK)/include_lib/driver \

@@ -37,7 +37,17 @@ uint8_t fm1_scan_column(fm1_scan *s, uint8_t rows)
                 s->state[id] = (uint8_t)closed;
                 s->cnt[id] = 0;
                 set_bit(s->down_bits, id, closed);
-                set_bit(s->edge_bits, id, 1);
+                uint16_t w = s->evq_w;
+                if ((uint16_t)(w - s->evq_r) < FM1_EVQ) {
+                    fm1_scan_ev *e = &s->evq[w & (FM1_EVQ - 1)];
+                    e->t_us = s->t_us;
+                    e->id = (uint8_t)id;
+                    e->down = (uint8_t)closed;
+                    s->evq_w = (uint16_t)(w + 1u);
+                } else {                          /* llena: queda el estado, sin la hora */
+                    s->evq_lost++;
+                    set_bit(s->edge_bits, id, 1);
+                }
             }
         } else {
             s->cnt[id] = 0;
@@ -87,15 +97,36 @@ uint8_t fm1_scan_column(fm1_scan *s, uint8_t rows)
     return s->col;
 }
 
-int fm1_scan_next_edge(fm1_scan *s, int *down)
+int fm1_scan_next_event(fm1_scan *s, int *down, uint32_t *t_us)
 {
-    for (int id = 0; id < FM1_IDS; id++)
+    uint16_t r = s->evq_r;
+    if (r != s->evq_w) {
+        const fm1_scan_ev *e = &s->evq[r & (FM1_EVQ - 1)];
+        *down = e->down;
+        *t_us = e->t_us;
+        int id = e->id;
+        s->evq_r = (uint16_t)(r + 1u);
+        return id;
+    }
+    for (int id = 0; id < FM1_IDS; id++)    /* lo que no entró en la cola: el estado de ahora */
         if (get_bit(s->edge_bits, id)) {
             set_bit(s->edge_bits, id, 0);
             *down = get_bit(s->down_bits, id);
+            *t_us = s->t_us;
             return id;
         }
     return -1;
+}
+
+int fm1_scan_next_edge(fm1_scan *s, int *down)
+{
+    uint32_t t;
+    return fm1_scan_next_event(s, down, &t);
+}
+
+int fm1_scan_has_event(const fm1_scan *s)
+{
+    return s->evq_r != s->evq_w || s->edge_bits[0] || s->edge_bits[1];
 }
 
 int16_t fm1_scan_take_encoder(fm1_scan *s, int e)

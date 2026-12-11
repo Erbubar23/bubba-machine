@@ -96,6 +96,11 @@ int  slicer_turn(bm_app *a, const bxp *p, int d);
 bool slicer_live(const bm_app *a, const bxp *p);      /* ¿la perilla hace algo ahora? */
 bool slicer_take(const bm_app *a, int pad, bm_smp_src *m);   /* la toma del pad (si tiene) */
 void slicer_view(const bm_app *a, uint32_t *v0, uint32_t *v1);   /* TRIM: la ventana de la onda, en muestras */
+enum { SLE_CHOP, SLE_TRIM, SLE_SOUND };                 /* las páginas de EDIT en el Slicer */
+int  slicer_chop(const bm_app *a, bm_smp_src *m, uint32_t *in, uint32_t *len);   /* CHOP: la toma (-1 ninguna) y el corte */
+void slicer_chop_view(const bm_app *a, uint32_t *v0, uint32_t *v1);   /* CHOP: la ventana de la onda */
+void slicer_chop_take(bm_app *a, int src);            /* esa toma queda lista para cortar, entera */
+void slicer_key_up(bm_app *a, int k);                 /* soltar PLAY de CHOP */
 void slicer_grid_knob(bm_app *a, int k, int d);      /* la rejilla: LEVEL, LENGTH, PITCH y RELEASE */
 void slicer_grid_legend(const bm_app *a, bm_legend L[4]);
 extern const char *const slicer_mode_names[PAD_MODES];

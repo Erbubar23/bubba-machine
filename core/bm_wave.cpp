@@ -97,6 +97,20 @@ struct Ladder {
         y4 = y;
         return y;
     }
+    /* la misma, con una curva suave a la entrada de cada etapa (la de Huovilainen pone tanh en las cuatro):
+     * los transistores de la escalera del Minimoog se saturan de a poco, no solo en la realimentación.
+     * Solo la B-MINI (una voz): cuesta 4 polinomios por muestra. */
+    static inline float st(float u) { u = u < -2.0f ? -2.0f : (u > 2.0f ? 2.0f : u); return u - 0.0833f * u * u * u; }
+    inline float ProcessNL(float x, float G, float k) {
+        float u = clip3((x * (1.0f + 0.35f * k)) - k * y4);
+        float v, y;
+        v = (st(u) - s[0]) * G; y = v + s[0]; s[0] = y + v; u = y;
+        v = (st(u) - s[1]) * G; y = v + s[1]; s[1] = y + v; u = y;
+        v = (st(u) - s[2]) * G; y = v + s[2]; s[2] = y + v; u = y;
+        v = (st(u) - s[3]) * G; y = v + s[3]; s[3] = y + v;
+        y4 = y;
+        return y;
+    }
 };
 
 struct Voice {
@@ -110,6 +124,8 @@ struct Voice {
     float cut_prev, gate_g;
     uint32_t rng;
     uint8_t first, gate, tieg;   /* tieg: B-MINI, la nota llegó ligada por un GLIDE de paso (SCL) */
+    float dr[3];                 /* la deriva lenta de cada oscilador (en cents / su escala) */
+    float card[5];               /* la "tarjeta" de la voz: tolerancias fijas de 3 osciladores, corte y tiempos (-1..1) */
     uint8_t key[8];
     float k[8];
 };
@@ -128,6 +144,26 @@ float lfo_now_[2];
 int lane_now_;
 
 inline float rnd(uint32_t &s) { s = s * 1664525u + 1013904223u; return (float)(int32_t)s * (1.0f / 2147483648.0f); }
+
+/* Lo orgánico (2026-10-26, pedido del usuario: las máquinas "suenan a juguete"): ninguna nota sale igual.
+ * - La tarjeta de cada voz del pool: una tolerancia fija de afinación, corte y tiempos, como las tarjetas
+ *   de voz de un Juno o los osciladores de un Minimoog (sale del número de voz: siempre la misma).
+ * - La deriva: un paseo al azar con retorno, ~0.6 de desvío en ~0.6 s, una vez por bloque, por oscilador.
+ * - Los osciladores corren libres: cada nota arranca en otra fase. */
+static uint32_t seed_ = 0x2545F491u;
+inline float card_of(int v, int k)
+{
+    uint32_t h = (uint32_t)(v + 1) * 2654435761u ^ (uint32_t)(k + 1) * 40503u;
+    h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+    return (float)(h & 0xFFFF) * (2.0f / 65535.0f) - 1.0f;
+}
+inline void drift_step(Voice &z, int n)
+{
+    float a = 0.15f * (float)n * (1.0f / 256.0f), leak = 0.01f * (float)n * (1.0f / 256.0f);
+    for (int k = 0; k < 3; k++) { z.dr[k] += a * rnd(z.rng) - leak * z.dr[k]; CONSTRAIN(z.dr[k], -2.0f, 2.0f); }
+}
+/* cents -> razón de frecuencia, para unos pocos cents: 1 + c·ln2/1200 (sin exp) */
+inline float cents(float c) { return 1.0f + c * 0.000577623f; }
 inline float ka_of(float t) { return 1.0f - expf(-1.466f / (t * fs_ + 1.0f)); }
 inline float kx_of(float t) { return expf(-4.6f / (t * fs_ + 1.0f)); }
 inline float pc(int v) { return (float)v * (1.0f / 127.0f); }
@@ -207,6 +243,7 @@ static float mini_mod_osc(const Osc &o, int w)
 
 int render_mini(Voice &z, const uint8_t *prm, const uint8_t mac[4], float *out, int n, float *b1)
 {
+    drift_step(z, n);
     int gl = prm[MN_GLIDE];
     if (z.tieg && gl < 30) gl = 30;                                /* GLIDE de paso: se oye aunque la perilla esté en 0 */
     glide(z, gl, n);
@@ -226,7 +263,7 @@ int render_mini(Voice &z, const uint8_t *prm, const uint8_t mac[4], float *out, 
     fr[0] = f0 * vib * RANGE[prm[MN_R1] % 5];
     fr[1] = f0 * vib * RANGE[prm[MN_R2] % 5] * SemitonesToRatioSafe(bip(prm[MN_T2]) * 7.0f);
     fr[2] = f0 * RANGE[prm[MN_R3] % 6] * SemitonesToRatioSafe(bip(prm[MN_T3]) * 7.0f);   /* el que modula no se modula */
-    for (int i = 0; i < 3; i++) CONSTRAIN(fr[i], 0.00001f, 0.25f);
+    for (int i = 0; i < 3; i++) { fr[i] *= cents(2.0f * z.card[i] + 3.0f * z.dr[i]); CONSTRAIN(fr[i], 0.00001f, 0.25f); }   /* cada VCO a su aire */
 
     /* las dos envolventes; la macro F DECAY (64 = nada) corre la caída de la de filtro */
     static const uint8_t KI[8] = {0, 1, 0xFF, 3, 4, 5, 0xFF, 7};
@@ -251,7 +288,8 @@ int render_mini(Voice &z, const uint8_t *prm, const uint8_t mac[4], float *out, 
     float cut = (float)mac[0] * (120.0f / 127.0f) + pc(mac[2]) * 72.0f * z.ef.v
               + pc(prm[MN_KEYT]) * (z.note - 60.0f) + pc(prm[MN_VELF]) * z.vel * 24.0f
               + (to_cut ? mod * lamt * 36.0f : 0.0f)
-              + (z.vel > 0.99f ? 14.0f : 0.0f);                    /* ACCENT (SCL): más filtro */
+              + (z.vel > 0.99f ? 14.0f : 0.0f)                     /* ACCENT (SCL): más filtro */
+              + 0.5f * z.card[3];
     if (z.first) { z.cut_prev = cut; z.first = 0; }
     float kres = pc(mac[1]) * 3.95f;
     float c0 = z.cut_prev, dc = (cut - c0) / (float)n;
@@ -259,7 +297,7 @@ int render_mini(Voice &z, const uint8_t *prm, const uint8_t mac[4], float *out, 
     for (int i0 = 0; i0 < n; i0 += 8) {
         int i1 = i0 + 8 < n ? i0 + 8 : n;
         float G = ladder_g(c0 + dc * (float)(i0 + 4));
-        for (int i = i0; i < i1; i++) b1[i] = z.lad.Process(b1[i], G, kres);
+        for (int i = i0; i < i1; i++) b1[i] = z.lad.ProcessNL(b1[i], G, kres);
     }
     float fsus = pc(prm[MN_FS]), as = pc(prm[MN_AS]);
     float velg = (1.0f - pc(prm[MN_VELA]) * (1.0f - z.vel)) * (z.vel > 0.99f ? 1.3f : 1.0f);   /* y más fuerte */
@@ -284,12 +322,14 @@ int render_buno(Voice &z, const uint8_t *prm, const uint8_t mac[4], float *out, 
     float lfo = lfo_now_[lane_now_];
 
     static const uint8_t KI[8] = {BN_A, BN_D, 0xFF, BN_R, 0xFF, 0xFF, 0xFF, 0xFF};
-    static const float SC[8] = {1, 1, 1, 1, 1, 1, 1, 1};
+    const float et = 1.0f + 0.06f * z.card[4];                        /* cada tarjeta, sus tiempos */
+    const float SC[8] = {et, et, 1, et, 1, 1, 1, 1};
     env_coefs(z, KI, prm, SC);
+    drift_step(z, n);
 
     static const float RNG[3] = {0.5f, 1.0f, 2.0f};                  /* 16' 8' 4' */
     float pitch = z.note + lfo * pc(prm[BN_LFODCO]) * pc(prm[BN_LFODCO]) * 3.0f;
-    float f0 = hz_of(pitch) / fs_ * RNG[prm[BN_RANGE] % 3];
+    float f0 = hz_of(pitch) / fs_ * RNG[prm[BN_RANGE] % 3] * cents(1.5f * z.card[0] + 1.5f * z.dr[0]);   /* el DCO es estable: poco */
     CONSTRAIN(f0, 0.00001f, 0.25f);
     float pwm = pc(prm[BN_PWM]), mod;
     switch (prm[BN_PWMSRC] % BN_PWMS) {
@@ -313,7 +353,7 @@ int render_buno(Voice &z, const uint8_t *prm, const uint8_t mac[4], float *out, 
     if (!para) {
         float env = pc(mac[2]) * 84.0f * z.ef.v * (prm[BN_ENVPOL] ? -1.0f : 1.0f);
         float cut = (float)mac[0] * (120.0f / 127.0f) + env + pc(mac[3]) * lfo * 30.0f   /* macro LFO: el LFO al VCF */
-                  + pc(prm[BN_KEYT]) * (z.note - 60.0f) + pc(prm[BN_VELF]) * z.vel * 20.0f;
+                  + pc(prm[BN_KEYT]) * (z.note - 60.0f) + pc(prm[BN_VELF]) * z.vel * 20.0f + 0.6f * z.card[3];   /* el VCF de cada tarjeta */
         if (z.first) { z.cut_prev = cut; z.first = 0; }
         float kres = pc(mac[1]) * 3.9f;
         float c0 = z.cut_prev, dc = (cut - c0) / (float)n;
@@ -441,7 +481,8 @@ int render_bittal(Voice &z, const uint8_t *prm, const uint8_t mac[4], float *out
     env_coefs(z, KI, prm, SC);
 
     float pitch = z.note + (ld == BT_D_PITCH ? lfo * lamt * lamt * 12.0f : 0.0f);
-    float f0 = hz_of(pitch) / fs_;
+    drift_step(z, n);
+    float f0 = hz_of(pitch) / fs_ * cents(0.8f * z.card[0] + 1.0f * z.dr[0]);   /* digital: casi nada */
     float dets = bm_bt_macro(prm, mac, BTM_DET);
     /* frame position: macros, LFO and (0.9) ENV 2, the PPG's envelope sweep through the table */
     float pall = bm_bt_macro(prm, mac, BTM_POS) + (ld == BT_D_POS ? lfo * lamt * 0.5f : 0.0f) + pc(prm[BT_EPOS]) * z.ef.v;
@@ -538,6 +579,7 @@ float bm_bt_macro(const uint8_t *prm, const uint8_t mac[4], int dest)
 void bm_wv_init(float fs)
 {
     fs_ = fs;
+    seed_ = 0x2545F491u;                                 /* el azar arranca igual en cada arranque */
     memset(SB, 0, sizeof SB);
     memset(bus_, 0, sizeof bus_);
     for (int v = BM_V_POOL0; v < BM_VOICES; v++)        /* sin restos de un arranque anterior: se rearman al tocar */
@@ -568,8 +610,10 @@ void bm_wv_start(int v, int eng, const uint8_t *prm, const uint8_t mac[4], float
     z.vel = vel;
     if (!sounding) {
         z.f1.Init(); z.f2.Init(); z.lad.Init();
-        z.o[0].ph = 0.0f; z.o[1].ph = 0.31f; z.o[2].ph = 0.67f; z.sub.ph = 0.0f;
-        z.rng = 0x9E3779B9u * (uint32_t)(v + 1);
+        z.rng = 0x9E3779B9u * (uint32_t)(v + 1) ^ (seed_ += 0x6D2B79F5u);   /* cada nota, otra: corren libres */
+        z.o[0].ph = rnd(z.rng) * 0.5f + 0.5f; z.o[1].ph = rnd(z.rng) * 0.5f + 0.5f; z.o[2].ph = rnd(z.rng) * 0.5f + 0.5f;
+        z.sub.ph = z.o[0].ph * 0.5f;                                      /* el sub sigue al DCO */
+        for (int k = 0; k < 5; k++) z.card[k] = card_of(v, k);
         for (int o = 0; o < 2; o++) for (int u = 0; u < 4; u++) z.wph[o][u] = rnd(z.rng) * 0.5f + 0.5f;
         z.ea.v = z.ef.v = 0.0f; z.gate_g = 0.0f;
         z.first = 1;

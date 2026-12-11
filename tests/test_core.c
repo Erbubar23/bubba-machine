@@ -19,6 +19,7 @@
 #include "../core/bm_wt.h"
 #include "../core/bm_fm.h"
 #include "../core/bm_params.h"
+#include "../core/bm_kit.h"
 #include <stddef.h>
 #include <time.h>
 
@@ -658,6 +659,80 @@ static void test_fm(void)
     run_ms(300);
 }
 
+/* La batería acústica: sin golpes de fábrica (cada uno carga los suyos); una imagen del usuario trae los
+ * que quiere, en ADPCM de 4 bits o mu-law de 8, y los demás quedan vacíos. */
+static uint32_t kit_img(uint8_t *img, uint32_t cap, int slot, const char *name, uint8_t flags, uint16_t hz, uint32_t n)
+{
+    uint32_t bytes = (flags & BM_KIT_F_ULAW) ? n : (n + BM_KIT_PER_BLOCK - 1) / BM_KIT_PER_BLOCK * BM_KIT_BLOCK;
+    uint32_t len = BM_KIT_HDR + bytes;
+    if (len > cap) return 0;
+    memset(img, 0, BM_KIT_HDR);
+    memcpy(img, "BMK1", 4);
+    for (int k = 0; k < 4; k++) img[4 + k] = (uint8_t)(len >> (8 * k));
+    img[12] = BM_KIT_SLOTS;
+    uint8_t *e = img + 16 + 20 * slot;
+    memset(e, ' ', 6); memcpy(e, name, strlen(name) < 6 ? strlen(name) : 6);
+    e[6] = flags; e[8] = (uint8_t)hz; e[9] = (uint8_t)(hz >> 8);
+    e[12] = (uint8_t)BM_KIT_HDR; e[13] = (uint8_t)(BM_KIT_HDR >> 8);
+    for (int k = 0; k < 4; k++) e[16 + k] = (uint8_t)(n >> (8 * k));
+    return len;
+}
+static void kit_crc(uint8_t *img, uint32_t len)
+{
+    uint32_t crc = bm_crc32(0, img + 12, len - 12);
+    for (int k = 0; k < 4; k++) img[8 + k] = (uint8_t)(crc >> (8 * k));
+}
+
+static void test_kit(void)
+{
+    printf("batería acústica: sin golpes de fábrica; la imagen del usuario trae los suyos (ADPCM o mu-law), dañada no se usa\n");
+    CHECK(!bm_kit_valid(bm_kit_rom, bm_kit_rom_len));
+    bm_kit_use(NULL, 0);
+    for (int i = 0; i < BM_KIT_SLOTS; i++) CHECK(!bm_kit_get(i));
+    /* el golpe 3 en mu-law, a fondo + y -: G.711, 0x00 es el más negativo */
+    static uint8_t img[BM_KIT_HDR + 4000];
+    uint32_t len = kit_img(img, sizeof img, 2, "MINE", BM_KIT_F_ULAW, 16000, 4000);
+    for (int k = 0; k < 4000; k++) img[BM_KIT_HDR + k] = (uint8_t)(k & 1 ? 0x80 : 0x00);
+    kit_crc(img, len);
+    CHECK(bm_kit_valid(img, sizeof img));
+    uint32_t g0 = bm_kit_gen;
+    bm_kit_use(img, sizeof img);
+    CHECK(bm_kit_gen != g0 && bm_kit_get(2) && bm_kit_get(2)->user && !strcmp(bm_kit_get(2)->name, "MINE") && !bm_kit_get(1));
+    bm_kit_rd r; bm_kit_rd_start(&r, bm_kit_get(2));
+    int end = 0;
+    int32_t a = bm_kit_rd_next(&r, &end), b2 = bm_kit_rd_next(&r, &end);
+    CHECK(a < -30000 && b2 > 30000);
+    for (int k = 2; k < 4000; k++) (void)bm_kit_rd_next(&r, &end);
+    CHECK(!end); (void)bm_kit_rd_next(&r, &end); CHECK(end);    /* sin bucle: se termina */
+    /* el golpe 1 en ADPCM, dos bloques con bucle desde el segundo: el código 7 sube y la cabecera reinicia */
+    static uint8_t img2[BM_KIT_HDR + 2 * BM_KIT_BLOCK];
+    len = kit_img(img2, sizeof img2, 0, "UP", BM_KIT_F_LOOP, 32000, 2 * BM_KIT_PER_BLOCK);
+    for (int b = 0; b < 2; b++) {
+        uint8_t *blk = img2 + BM_KIT_HDR + b * BM_KIT_BLOCK;
+        blk[0] = (uint8_t)(b ? 0x00 : 0x18); blk[1] = (uint8_t)(b ? 0xF0 : 0xFC); blk[2] = 0; blk[3] = 0;   /* -1000 y -4096 */
+        memset(blk + 4, 0x77, BM_KIT_BLOCK - 4);
+    }
+    img2[16 + 10] = 1;                                          /* el bucle desde el bloque 1 */
+    kit_crc(img2, len);
+    bm_kit_use(img2, sizeof img2);
+    const bm_kit_slot *sl = bm_kit_get(0);
+    CHECK(sl && (sl->flags & BM_KIT_F_LOOP) && !bm_kit_get(2));
+    bm_kit_rd_start(&r, sl);
+    end = 0;
+    int32_t prev = bm_kit_rd_next(&r, &end), up = 1;
+    for (int k = 1; k < 40; k++) { int32_t v = bm_kit_rd_next(&r, &end); up &= v >= prev; prev = v; }
+    CHECK(up && prev > -1000);
+    for (int k = 40; k < 2 * (int)BM_KIT_PER_BLOCK; k++) (void)bm_kit_rd_next(&r, &end);
+    int32_t back = bm_kit_rd_next(&r, &end);                    /* al final vuelve al bloque 1, con su estado */
+    printf("  ADPCM: sube hasta %d, vuelve al bucle en %d\n", (int)prev, (int)back);
+    CHECK(!end && back < -4000 && back > -4096 + 1);
+    img2[20] ^= 1;                                              /* dañada: no se usa */
+    CHECK(!bm_kit_valid(img2, sizeof img2));
+    bm_kit_use(img2, sizeof img2);
+    CHECK(!bm_kit_get(0));
+    bm_kit_use(NULL, 0);
+}
+
 /* PRESETS en HOME hasta el sonido i del canal t */
 static void preset_to(int t, int i)
 {
@@ -1075,6 +1150,113 @@ static void test_duck_and_guard(void)
  * started anyway (and were faded again): with the load high all the time the poly machines went
  * quiet (on the device, 6 voices a second after 9 minutes). Now new notes steal inside the cap
  * (tails first) and the cap goes back up when the load drops. */
+/* 0.10.1 (el piano roll cortaba notas): una voz de la pista t con esa nota, sostenida (gate) */
+static int held_v(int t, int n)
+{
+    for (int i = 0; i < BM_VOICES; i++)
+        if (app.ctx.voice[i].active && !app.ctx.voice[i].fade && app.ctx.voice[i].track == t && app.ctx.voice[i].note == n && app.ctx.voice[i].gate) return 1;
+    return 0;
+}
+
+static void clear_track(int t)
+{
+    for (int k = 0; k < BM_EVENTS; k++)
+        for (int s = 0; s < 64; s++) if (!bm_event_empty(bm_evc(&app.pat, t, s, k))) { bm_event e; bm_event_clear(&e); app_push_ev(&app, t, s, k, &e); run_ms(1); }
+}
+
+static void put_ev(int t, int s, int k, int n, int len)
+{
+    bm_event e; bm_event_clear(&e);
+    e.note = (uint8_t)n; e.len = (uint8_t)len; e.vel = BM_VEL_NORMAL; e.prob = 100;
+    app_push_ev(&app, t, s, k, &e); run_ms(1);
+}
+
+static void test_notes_hold(void)
+{
+    printf("notas: la hora de la tecla, NOTE_OFF a tiempo, la misma altura y la misma casilla no se cortan\n");
+    boot(1);
+    CHECK(app.pat.trk[5].engine == ENG_BUNO);                   /* T6: BUNO-6, de varias voces */
+    play_rec(5);
+    int k = bm_white_key(4), n = BM_KEY_BASE_NOTE + k + 12 * app.oct;
+    /* la UI vio el toque entero de una vez (apretar y soltar en la misma vuelta, 40 ms tarde): suena igual */
+    bm_app_key_at(&app, k, 1, now_ms - 40, now_ms);
+    bm_app_key_at(&app, k, 0, now_ms - 10, now_ms);
+    CHECK(app.offq_n == 1);
+    run_ms(15);
+    CHECK(held_v(5, n));                                         /* todavía: la sostuviste 30 ms */
+    run_ms(60);
+    CHECK(!held_v(5, n) && app.offq_n == 0);
+    /* sin hora (las demás plataformas) es como antes: el NOTE_OFF sale ya */
+    key(k, 30);
+    CHECK(!held_v(5, n) && app.offq_n == 0);
+    /* un NOTE_ON de la misma nota manda antes el NOTE_OFF que esperaba (no corta la nueva) */
+    bm_app_key_at(&app, k, 1, now_ms - 80, now_ms);
+    bm_app_key_at(&app, k, 0, now_ms, now_ms);
+    bm_app_key_at(&app, k, 1, now_ms, now_ms);
+    CHECK(app.offq_n == 0);
+    run_ms(200);
+    CHECK(held_v(5, n));
+    kup(k); run_ms(40);
+    btn(BTN_HOME, 30);
+
+    /* la misma altura en vivo y en el patrón (sin REC): el fin de la del patrón no apaga la que sostienes */
+    clear_track(5);
+    put_ev(5, 0, 0, 60, 2);
+    down(BTN_PLAY); run_ms(1); up(BTN_PLAY);
+    run_ms(20);
+    note(5, 60, 1); run_ms(10);
+    run_ms(400);                                                /* 2 pasos a 160 = 188 ms: el gate ya terminó */
+    CHECK(held_v(5, 60));
+    note(5, 60, 0); run_ms(20);
+    CHECK(!held_v(5, 60));
+    btn(BTN_PLAY, 20); run_ms(40);
+
+    /* dos notas en la misma casilla que se pisan: la larga termina su largo */
+    clear_track(5);
+    put_ev(5, 0, 0, 60, 8);
+    put_ev(5, 2, 0, 64, 1);
+    down(BTN_PLAY); run_ms(1); up(BTN_PLAY);
+    run_ms(450);                                                /* paso 4 y algo: la 64 ya terminó */
+    CHECK(held_v(5, 60));
+    CHECK(!held_v(5, 64));
+    run_ms(450);                                                /* paso 9: terminó la 60 */
+    CHECK(!held_v(5, 60));
+    btn(BTN_PLAY, 20); run_ms(40);
+
+    /* la grabación pone la nota donde se tocó: tocada hace 2 pasos, cae 2 pasos antes */
+    clear_track(5);
+    play_rec(5);
+    btn(BTN_REC, 30);
+    down(BTN_PLAY); run_ms(1); up(BTN_PLAY);
+    run_ms(94 * 8 + 40);                                       /* el paso 9 */
+    int s_now = (int)((app.ctx.st.rtick + 12u) / 24u) % 64;
+    bm_app_key_at(&app, k, 1, now_ms - 188, now_ms);            /* 188 ms = 2 pasos a 160 */
+    run_ms(60);
+    bm_app_key_at(&app, k, 0, now_ms, now_ms);
+    run_ms(40);
+    int at = -1;
+    for (int s = 0; s < 64; s++) for (int e = 0; e < BM_EVENTS; e++) if (!bm_event_empty(bm_evc(&app.pat, 5, s, e)) && bm_evc(&app.pat, 5, s, e)->note == n) at = s;
+    printf("  tocada en el paso %d, vista en el %d\n", at + 1, s_now + 1);
+    CHECK(at >= 0 && (s_now - at + 64) % 64 >= 1 && (s_now - at + 64) % 64 <= 3);
+    btn(BTN_PLAY, 20); btn(BTN_REC, 30); btn(BTN_HOME, 30);
+
+    /* el freno sin "duro" no apaga notas sostenidas, solo colas */
+    clear_track(5);
+    static const int CH[6] = {60, 62, 64, 65, 67, 69};
+    for (int i = 0; i < 6; i++) note(5, CH[i], 1);
+    run_ms(30);
+    for (int i = 0; i < 12; i++) { app.ctx.pool_cap = 0; bm_audio_overload(&app.ctx, 0); run_ms(6); }   /* se lleva las colas */
+    int all = 1;
+    for (int i = 0; i < 6; i++) all &= held_v(5, CH[i]);
+    CHECK(all);
+    app.ctx.pool_cap = 0;
+    CHECK(bm_audio_overload(&app.ctx, 0) == 0);                 /* ya no hay colas: nada */
+    CHECK(bm_audio_overload(&app.ctx, 1) == 0);                 /* 6 sostenidas, debajo del piso (BM_POOL_MIN 8): ni a punto de pasarse */
+    for (int i = 0; i < BM_V_POOL_N; i++) bm_audio_relief(&app.ctx);
+    for (int i = 0; i < 6; i++) note(5, CH[i], 0);
+    run_ms(30);
+}
+
 static int pool_voices(int track)
 {
     int n = 0;
@@ -1096,7 +1278,7 @@ static void test_brake(void)
     static int32_t b[256 * 2];
     boot(1);
     put_fm_on_t4();                                              /* T4 polifónico, como en las pruebas de antes */
-    bm_audio_overload(&app.ctx);                                 /* load from elsewhere, no pool voices: not below the floor */
+    bm_audio_overload(&app.ctx, 1);                                 /* load from elsewhere, no pool voices: not below the floor */
     CHECK(app.ctx.pool_cap == BM_POOL_MIN);
     for (int i = 0; i < BM_V_POOL_N; i++) bm_audio_relief(&app.ctx);
     CHECK(app.ctx.pool_cap == 0);
@@ -1104,7 +1286,7 @@ static void test_brake(void)
     for (int k = 0; k < 4; k++) note(4, 60 + k * 3, 1);
     for (int i = 0; i < 20; i++) bm_app_audio(&app, b, 256);
     int n0 = pool_voices(-1);
-    for (int i = 0; i < 40; i++) { bm_audio_overload(&app.ctx); for (int k = 0; k < 4; k++) bm_app_audio(&app, b, 256); }
+    for (int i = 0; i < 40; i++) { bm_audio_overload(&app.ctx, 1); for (int k = 0; k < 4; k++) bm_app_audio(&app, b, 256); }
     int n1 = pool_voices(-1);
     printf("  held voices %d, after the brake %d (cap %d)\n", n0, n1, app.ctx.pool_cap);
     CHECK(n0 >= 12 && app.ctx.pool_cap == BM_POOL_MIN && n1 <= BM_POOL_MIN);
@@ -1122,7 +1304,7 @@ static void test_brake(void)
     for (int k = 0; k < 6; k++) note(3, 80 + k, 1);
     for (int i = 0; i < 4; i++) bm_app_audio(&app, b, 256);
     printf("  after relief: T4 %d voices, pool %d\n", pool_voices(3), pool_voices(-1));
-    CHECK(pool_voices(3) == 6 && pool_voices(-1) > BM_POOL_MIN + 4);
+    CHECK(pool_voices(3) >= 6 && pool_voices(-1) > BM_POOL_MIN + 4);   /* (con el piso de 8 queda alguna de antes) */
 }
 
 /* 0.7.1: a pad being stolen (its 2 ms fade, a note waiting) that reached the end of its take in the
@@ -1258,20 +1440,30 @@ static void test_rec_expressive(void)
 
 static void test_factory_and_persist(void)
 {
-    printf("patrones de fábrica: DA FUNK, BLADE, ENJOY THE SILENCE; escena B muteada; audio, autoguardado y recarga\n");
+    printf("patrones de fábrica: AROUND THE WORLD (intro, verso y funk; los seis canales; secciones en escenas); escena B muteada; audio y recarga\n");
     boot_with(1, 0);
-    CHECK(app.pat.meta.bpm_x10 == 1110 && app.ctx.st.pattern == 0 && app.set.factory == BM_FACTORY_VER);
-    CHECK(app.pat.trk[2].engine == ENG_ACID && bm_acid_fx_on(app.pat.prm[2], ACF_OD) && app.pat.trk[5].engine == ENG_BUNO);
+    CHECK(app.pat.meta.bpm_x10 == 1213 && app.ctx.st.pattern == 0 && app.set.factory == BM_FACTORY_VER);
+    CHECK(app.pat.trk[2].engine == ENG_ACID && app.pat.trk[3].engine == ENG_MINI && app.pat.trk[4].engine == ENG_FM && app.pat.trk[5].engine == ENG_MINI);
     for (int p = 0; p < BM_PATTERNS; p++) CHECK((app.song.scene[p][1].flags & SCN_STORED) && app.song.scene[p][1].trk_mute == 0x3F);
-    CHECK((app.song.scene[0][0].flags & SCN_STORED) && !(app.song.scene[3][0].flags & SCN_STORED));
-    static const uint16_t BPM[3] = {1110, 1360, 1130};
+    CHECK((app.song.scene[0][2].flags & SCN_STORED) && app.song.scene[0][2].trk_mute == 0x32 && app.song.scene[0][2].lane_mute[0] == 0x1004);
+    CHECK(app.song.scene[0][0].trk_mute == 0x1F && app.song.scene[0][3].trk_mute == 0x22);   /* la intro: solo la cola del bajo */
+    CHECK(app.ctx.st.scene == 0 && app.pat.trk[0].mute && !app.pat.trk[5].mute);             /* arranca en su escena A */
+    CHECK((app.song.scene[2][3].flags & SCN_STORED) && !(app.song.scene[3][0].flags & SCN_STORED));
+    CHECK(app.pat.trk[2].duck == 0 && app.pat.trk[3].duck == 0 && app.pat.trk[5].duck == 0 && app.pat.trk[4].duck == 60);
     static uint8_t b[BM_PENDING_LEN];
     static bm_pattern q;
-    for (int i = 1; i < 3; i++) {                                   /* el 2 y el 3 ya están en la flash */
-        int n = bm_store_read(&app.store, (uint8_t)i, b, sizeof b);
-        CHECK(n > 0 && bm_pattern_unpack(&q, b, n) >= 0 && q.meta.bpm_x10 == BPM[i]);
+    int bass = 0;
+    for (int s2 = 0; s2 < 64; s2++) for (int k = 0; k < BM_EVENTS; k++) bass += !bm_event_empty(bm_evc(&app.pat, 5, s2, k));
+    CHECK(bass == 8 && app.pat.trk[5].length == 16);               /* T6: la cola del bajo, un compás */
+    for (int i = 1; i <= 2; i++) {                                  /* el verso y el estribillo ya están en la flash */
+        int n = bm_store_read(&app.store, i, b, sizeof b), notes = 0;
+        CHECK(n > 0 && bm_pattern_unpack(&q, b, n) >= 0 && q.meta.bpm_x10 == 1213 && q.trk[4].engine == ENG_FM);
+        for (int s2 = 0; s2 < 64; s2++) for (int k = 0; k < BM_EVENTS; k++) notes += !bm_event_empty(bm_evc(&q, 3, s2, k));
+        CHECK(notes == (i == 1 ? 21 : 40));                         /* el bajo, nota por nota */
     }
-    CHECK(!bm_store_has(&app.store, 3));
+    CHECK(!bm_store_has(&app.store, 3));                            /* del 4 al 9, libres */
+    for (int t = 0; t < BM_TRACKS; t++) app.pat.trk[t].mute = (uint8_t)((0x32 >> t) & 1);   /* la demo: la escena ENTRA */
+    app.pat.tr[0].mute = app.song.scene[0][2].lane_mute[0];
     peak_abs = 0;
     wav_open("demo.wav");
     btn(BTN_PLAY, 20);
@@ -1286,26 +1478,35 @@ static void test_factory_and_persist(void)
     run_ms(UI_AUTOSAVE_MS + 1500);
     CHECK(sim.flash_writes > 0 && !app.dirty);
     static uint8_t b1[BM_PENDING_LEN], b2[BM_PENDING_LEN];
+    bm_scene_home(&app.ctx);                                    /* los mutes de la demo no eran del patrón */
     int n1 = bm_pattern_pack(&app.pat, b1, sizeof b1);
     boot(0);
     int n2 = bm_pattern_pack(&app.pat, b2, sizeof b2);
     CHECK(n1 > 0 && n1 == n2 && memcmp(b1, b2, (size_t)n1) == 0);
-    CHECK((app.song.scene[0][1].flags & SCN_STORED) && app.song.scene[0][1].trk_mute == 0x3F && app.song.scene[0][2].trk_mute == 0x04);
-    CHECK(app.pat.meta.bpm_x10 == 1110 && bm_store_has(&app.store, 1) && bm_store_has(&app.store, 2));
+    CHECK((app.song.scene[0][1].flags & SCN_STORED) && app.song.scene[0][1].trk_mute == 0x3F && app.song.scene[0][2].trk_mute == 0x32);
+    CHECK(app.pat.meta.bpm_x10 == 1213 && bm_store_has(&app.store, 1));
 
-    /* otros patrones de fábrica (ajustes con otro BM_FACTORY_VER): los guardados se borran una vez;
-     * los ajustes se quedan */
+    /* otros patrones de fábrica (ajustes con otro BM_FACTORY_VER): los guardados se borran una vez y
+     * vuelven los de fábrica; los ajustes se quedan */
+    static bm_pattern mine;                                         /* uno propio en el 7: otro tempo */
+    memcpy(&mine, &app.pat, sizeof mine);
+    mine.meta.bpm_x10 = 999;
+    n1 = bm_pattern_pack(&mine, b1, sizeof b1);
     bm_store_write(&app.store, 6, b1, (uint16_t)n1);
     bm_settings st = app.set;
     st.factory = 0; st.led_dim = 3;
     bm_store_write_glob(&app.store, (const uint8_t *)&st, sizeof st);
     boot(0);
-    CHECK(!bm_store_has(&app.store, 6) && bm_store_has(&app.store, 1) && app.pat.meta.bpm_x10 == 1110);
+    CHECK(!bm_store_has(&app.store, 6));                            /* se fue el propio */
+    CHECK(bm_store_has(&app.store, 1) && app.pat.meta.bpm_x10 == 1213);
     CHECK(app.set.factory == BM_FACTORY_VER && app.set.led_dim == 3);
     run_ms(UI_AUTOSAVE_MS + 1500);
     bm_store_write(&app.store, 6, b1, (uint16_t)n1);
     boot(0);
-    CHECK(bm_store_has(&app.store, 6));                             /* la segunda vez ya no borra */
+    {
+        int n = bm_store_read(&app.store, 6, b, sizeof b);          /* la segunda vez ya no borra */
+        CHECK(n > 0 && bm_pattern_unpack(&q, b, n) >= 0 && q.meta.bpm_x10 == 999);
+    }
 }
 
 static void test_old_version(void)
@@ -1323,7 +1524,7 @@ static void test_old_version(void)
     bm_store_write(&st, 7, pat, sizeof pat);
     boot(0);
     CHECK(!bm_store_has(&app.store, 7));
-    CHECK(app.pat.trk[1].source == BM_SRC_NONE && app.pat.tr[0].st[0][0] & ST_ON);   /* DA FUNK (sin tomas) */
+    CHECK(app.pat.trk[1].source == BM_SRC_NONE && app.pat.tr[0].st[0][0] & ST_ON);   /* VERSO (sin tomas: la voz no suena) */
 }
 
 /* Lo que cuesta dibujar cada pantalla (el cuadro entero, las 30 franjas), en la PC. El FM-1 es
@@ -1590,6 +1791,8 @@ static void test_patterns(void)
     printf("patrones: blancas 1-10 (un toque), el cambio entra al terminar el compás en curso\n");
     boot(1);
     CHECK(app.ctx.st.pattern == 0);
+    btn(BTN_SAVE, 2100);                                         /* guardar es explícito: cambiar no guarda */
+    run_ms(200);
     white(3, 40);                                                /* parado: ya */
     CHECK(wait_pattern(3));
     white(0, 40);
@@ -1620,12 +1823,121 @@ static void test_patterns(void)
     white(1, 40);                                                /* el que suena: cancela */
     CHECK(app.ctx.st.queued == 0xFF);
     btn(BTN_PLAY, 20);
-    /* el patrón es de la consola: mutes y volumen siguen al cambiar de patrón (0.9) */
+    /* el patrón entra con su escena A como está guardada: los mutes en vivo del otro no pasan (2026-10-25) */
     black(app_pos(0), 40);
     CHECK(app.pat.trk[0].mute == 1);
     white(2, 40);
-    CHECK(wait_pattern(2) && app.pat.trk[0].mute == 1);
-    black(app_pos(0), 40);
+    CHECK(wait_pattern(2) && app.pat.trk[0].mute == 0 && !app.dirty);   /* sin escena A: sus mutes guardados */
+    app.song.scene[1][0].flags = app.saved_scene[1][0].flags = SCN_STORED;
+    app.song.scene[1][0].trk_mute = app.saved_scene[1][0].trk_mute = 0x04;
+    white(1, 40);
+    CHECK(wait_pattern(1) && app.pat.trk[2].mute == 1 && app.pat.trk[0].mute == 0 && app.ctx.st.scene == 0 && !app.dirty);
+}
+
+/* un cambio de sonido como el de una perilla: sin guardar */
+static void tweak_level(int t, int v)
+{
+    bm_cmd c; memset(&c, 0, sizeof c);
+    c.type = CMD_SET_TRACK; c.a = (uint8_t)t; c.b = (uint8_t)offsetof(bm_track, level); c.c = (uint8_t)v;
+    bm_cmd_push(&app.cmdq, &c);
+    app.dirty = 1;
+    run_ms(40);
+}
+
+/* La web sube la batería del usuario como el idioma (consola 24): empezar borra la zona, los datos
+ * van de a trozos, terminar la revisa y la usa; parado nada más; después de reiniciar sigue. MODEL
+ * ofrece los ACOUSTIC solo con su golpe cargado. */
+static void test_kit_load(void)
+{
+    printf("batería del usuario desde la consola: borrar, trozos, usar; sonando no; queda al reiniciar; quitarla\n");
+    boot(1);
+    static uint8_t img[BM_KIT_HDR + 3000];
+    uint32_t len = kit_img(img, sizeof img, 4, "MYHAT", BM_KIT_F_ULAW, 32000, 3000);
+    for (int k = 0; k < 3000; k++) img[BM_KIT_HDR + k] = (uint8_t)(0x10 + (k & 0x60));
+    kit_crc(img, len);
+    btn(BTN_PLAY, 20);
+    CHECK(bm_app_kit_load(&app, 0, 0, NULL, 0) == -1);          /* sonando: no */
+    btn(BTN_PLAY, 20);
+    run_ms(200);
+    CHECK(bm_app_kit_load(&app, 0, 0, NULL, 0) == 0);
+    for (uint32_t off = 0; off < len; off += 120) CHECK(bm_app_kit_load(&app, 1, off, img + off, len - off < 120 ? len - off : 120) == 0);
+    CHECK(bm_app_kit_load(&app, 2, 0, NULL, 0) == 0 && !strcmp(app.toast, "DRUM KIT LOADED"));
+    CHECK(bm_kit_get(4) && bm_kit_get(4)->user && !strcmp(bm_kit_get(4)->name, "MYHAT"));
+    boot(0);
+    CHECK(bm_kit_get(4) && !strcmp(bm_kit_get(4)->name, "MYHAT"));
+    /* el golpe cargado suena con su modelo */
+    bm_trk_tr(&app.pat, 0)->lane[2].model = DRM_AC_CHAT;
+    uint8_t nn = 2;
+    double pk = solo_peak(0, &nn, 1, 110, 200);
+    printf("  AC CL HAT con el golpe del usuario: pico %.2f\n", pk);
+    CHECK(pk > 0.02 && pk < 1.0);
+    /* dañada a medio camino: no se usa */
+    CHECK(bm_app_kit_load(&app, 0, 0, NULL, 0) == 0 && bm_app_kit_load(&app, 1, 0, img, 200) == 0);
+    CHECK(bm_app_kit_load(&app, 2, 0, NULL, 0) == -1 && !bm_kit_get(4));
+    CHECK(bm_app_kit_load(&app, 3, 0, NULL, 0) == 0 && !strcmp(app.toast, "DRUM HITS CLEARED"));
+    boot(0);
+    CHECK(!bm_kit_get(4));
+}
+
+static void test_live_switch(void)
+{
+    printf("sonando, cambiar de patrón no pide parar: lo que no guardaste se pierde; SAVE sonando queda y va a la flash al parar\n");
+    boot(0);
+    CHECK(app.ctx.st.pattern == 0);
+    int lv0 = app.pat.trk[3].level, lv1;
+    btn(BTN_PLAY, 20);
+    tweak_level(3, 7);
+    CHECK(app.pat.trk[3].level == 7 && app.dirty);
+    white(1, 40);
+    CHECK(app.ctx.st.queued == 1 && strcmp(app.toast, "STOP TO SAVE"));
+    CHECK(wait_pattern(1) && !app.dirty && app.pend_obj < 0);
+    lv1 = app.pat.trk[3].level;
+    white(0, 40);
+    CHECK(wait_pattern(0) && app.pat.trk[3].level == lv0);       /* el cambio no guardado se perdió */
+    /* SAVE sonando y después otro patrón: queda en RAM y se escribe al parar */
+    tweak_level(3, 9);
+    btn(BTN_SAVE, 2100);
+    CHECK(!strcmp(app.toast, "SAVES WHEN STOPPED") && app.keep == 1);
+    tweak_level(3, 9);
+    white(1, 40);
+    CHECK(wait_pattern(1) && app.pend_obj == 0 && app.pat.trk[3].level == lv1);
+    CHECK(sim.flash_writes == 0);
+    white(0, 40);
+    CHECK(wait_pattern(0) && app.pat.trk[3].level == 9 && !app.dirty);   /* vuelve lo guardado */
+    white(1, 40);
+    CHECK(wait_pattern(1));
+    btn(BTN_PLAY, 20);
+    run_ms(500);
+    CHECK(sim.flash_writes > 0 && app.pend_obj < 0);
+    white(0, 40);
+    CHECK(wait_pattern(0) && app.pat.trk[3].level == 9);
+    /* las escenas del patrón que dejas vuelven a como estaban guardadas; con SAVE quedan */
+    uint8_t m0 = app.song.scene[0][2].trk_mute;
+    btn(BTN_PLAY, 20);
+    app.song.scene[0][2].trk_mute = (uint8_t)(m0 ^ 0x21); app.song_dirty = 1;
+    white(1, 40);
+    CHECK(wait_pattern(1) && app.song.scene[0][2].trk_mute == m0);
+    white(0, 40);
+    CHECK(wait_pattern(0));
+    app.song.scene[0][2].trk_mute = (uint8_t)(m0 ^ 0x21); app.song_dirty = 1;
+    btn(BTN_SAVE, 30); CHECK(app.view == V_SAVE && app.save_row == 0);
+    sim.flash_writes = 0;
+    btn(BTN_SAVE, 30);
+    btn(BTN_HOME, 30);
+    white(1, 40);
+    CHECK(wait_pattern(1) && app.song.scene[0][2].trk_mute == (uint8_t)(m0 ^ 0x21) && sim.flash_writes == 0);
+    btn(BTN_PLAY, 20);
+    run_ms(500);
+    CHECK(sim.flash_writes > 0 && !app.song_dirty);
+    run_ms(UI_AUTOSAVE_MS + 1500);                               /* los ajustes (se guardan solos) */
+    boot(0);
+    CHECK(app.song.scene[0][2].trk_mute == (uint8_t)(m0 ^ 0x21));
+    /* parado tampoco guarda al cambiar */
+    tweak_level(3, 11);
+    white(1, 40);
+    CHECK(wait_pattern(1));
+    white(0, 40);
+    CHECK(wait_pattern(0) && app.pat.trk[3].level == 9);
 }
 
 static void test_solo(void)
@@ -1726,8 +2038,14 @@ static void test_scenes(void)
     bm_app_keys(&app, keys_now);
     CHECK(keys_now[bm_black_key(10)].led == LED_DIM);
     shot("23-scenes");
-    /* se guardan con el proyecto */
+    /* sin SAVE no se guardan (AUTOSAVE viene apagado); QUICK SAVE (SAVE 2 s) guarda el patrón y las escenas */
     run_ms(UI_AUTOSAVE_MS + 1500);
+    CHECK(app.song_dirty);
+    btn(BTN_SAVE, 2100);
+    CHECK(!strcmp(app.toast, "QUICK SAVE"));
+    run_ms(300);
+    CHECK(!app.song_dirty);
+    run_ms(UI_AUTOSAVE_MS + 1500);                               /* los ajustes, solos */
     boot(0);
     CHECK((app.song.scene[0][2].flags & SCN_STORED) && app.song.scene[0][2].trk_mute == 0x03 && !(app.song.scene[0][3].flags & SCN_STORED));
 }
@@ -2297,16 +2615,41 @@ static int lang_upload(const uint8_t *p, uint32_t n)
     return bm_app_lang_load(&app, 2, 0, NULL, 0);
 }
 
-/* El Slicer (2026-10-22): la rejilla por pasos, LENGTH AND SPEED, EDIT (TRIM: cortar la toma en los pads
- * y escribir la secuencia; SOUND), ENV, FX, GLO y SAMPLE */
+/* El Slicer (2026-10-22): la rejilla por pasos, LENGTH AND SPEED, EDIT (CHOP: cortar a gusto y poner cada
+ * corte en una blanca; TRIM: cortar la toma en los pads y escribir la secuencia; SOUND), ENV, FX, GLO y
+ * SAMPLE */
 static void test_slicer(void)
 {
-    printf("Slicer: rejilla, LENGTH AND SPEED, TRIM, SOUND, ENV, FX, GLO y SAMPLE\n");
+    printf("Slicer: rejilla, LENGTH AND SPEED, CHOP, TRIM, SOUND, ENV, FX, GLO y SAMPLE\n");
     boot_loop();
     ch(1);                                                        /* el Slicer (pista interna T2, el último en pantalla) */
     CHECK(app.track == 1);
-    btn(BTN_EDIT, 30);                                           /* desde HOME, EDIT: TRIM */
-    CHECK(app.view == V_MACH && app.bx.page == BXP_MAIN && slicer_sub(&app) == 0 && mach_knobs_shown(&app));
+    btn(BTN_EDIT, 30);                                           /* desde HOME, EDIT: CHOP */
+    CHECK(app.view == V_MACH && app.bx.page == BXP_MAIN && slicer_sub(&app) == SLE_CHOP && mach_knobs_shown(&app));
+    for (int i = 0; i < BM_LANES; i++) bm_pad_clear(&app.pat.pad[i]);
+    app.sel_lane[1] = 0;
+    bm_smp_src cm;
+    uint32_t cin, clen;
+    CHECK(slicer_chop(&app, &cm, &cin, &clen) == 0 && cin == 0 && clen == app.take[0].len);   /* sin armar: la toma entera */
+    enc(ENC_K2, -20);                                            /* LENGTH: el final del corte (ningún pad cambia) */
+    CHECK(slicer_chop(&app, &cm, &cin, &clen) == 0 && cin == 0 && clen < app.take[0].len && !bm_pad_ok(&app.pat.pad[3]));
+    uint32_t c1 = clen;
+    white(3, 40);                                                /* una blanca recibe el corte y suena */
+    CHECK(bm_pad_ok(&app.pat.pad[3]) && app.pat.pad[3].src == 0 && app.pat.pad[3].start == 0 && app.pat.pad[3].len == c1);
+    CHECK(app.sel_lane[1] == 3 && strstr(app.toast, "CUT ON PAD 4"));
+    CHECK(slicer_chop(&app, &cm, &cin, &clen) == 0 && cin == c1);   /* el siguiente empieza donde terminó */
+    enc(ENC_K1, 2);                                              /* START: el inicio (el final queda) */
+    CHECK(slicer_chop(&app, &cm, &cin, &clen) == 0 && cin > c1);
+    uint32_t c2 = cin;
+    white(7, 40);
+    CHECK(app.pat.pad[7].start == c2 && app.pat.pad[3].len == c1 && !bm_pad_ok(&app.pat.pad[0]));
+    kdown(bm_black_key(5)); run_ms(60);                          /* PLAY sostenida: el corte suena */
+    CHECK(app.bx.cplay != 0 && app.ctx.st.smp_pos_src == 0);
+    kup(bm_black_key(5)); run_ms(60);
+    CHECK(app.bx.cplay == 0);
+    shot("89-slicer-chop");
+    btn(BTN_EDIT, 30);                                           /* EDIT otra vez: TRIM */
+    CHECK(app.bx.page == BXP_MAIN && slicer_sub(&app) == SLE_TRIM);
     for (int i = 0; i < BM_LANES; i++) bm_pad_clear(&app.pat.pad[i]);
     app.sel_lane[1] = 0;
     enc(ENC_PRESETS, 1);                                         /* PRESETS: la toma entera en el pad 1 */
@@ -2339,13 +2682,13 @@ static void test_slicer(void)
     key(bm_white_key(5), 60);                                    /* una blanca: toca y elige su pad */
     CHECK(app.sel_lane[1] == 5);
     btn(BTN_EDIT, 30);                                           /* EDIT otra vez: SOUND */
-    CHECK(app.bx.page == BXP_MAIN && slicer_sub(&app) == 1 && mach_knobs_shown(&app));
+    CHECK(app.bx.page == BXP_MAIN && slicer_sub(&app) == SLE_SOUND && mach_knobs_shown(&app));
     enc(ENC_K1, 3); enc(ENC_K4, 1); enc(ENC_K3, 3);
     const bm_pad *p5 = &app.pat.pad[5];
     CHECK(p5->pitch == 27 && (p5->flags & PAD_REV) && p5->mode == PAD_LOOP);
     shot("91-slicer-sound");
-    btn(BTN_EDIT, 30);                                           /* y otra vez: TRIM, en círculo */
-    CHECK(slicer_sub(&app) == 0);
+    btn(BTN_EDIT, 30);                                           /* y otra vez: CHOP, en círculo */
+    CHECK(slicer_sub(&app) == SLE_CHOP);
     btn(BTN_ENV, 30);                                            /* ENV: ataque, release y el loop (modo LOOP) */
     CHECK(app.bx.page == BXP_ENV && !mach_knobs_shown(&app));
     enc(ENC_K1, 10); enc(ENC_K3, 40);
@@ -2390,11 +2733,12 @@ static void test_slicer(void)
     enc(ENC_K1, 1);
     CHECK(app.pat.tr[1].lane[0].len == app.pat.tr[1].lane[5].len);
     shot("96-slicer-glo");
-    /* SAMPLE: graba lo que suena y queda en el pad elegido */
+    /* SAMPLE: graba lo que suena; queda en CHOP para cortarla (ningún pad cambia) */
     btn(BTN_EDIT, 30);
     int before = 0;
     for (int i = 0; i < BM_TAKES; i++) before += app.take[i].valid;
     app.sel_lane[1] = 9;
+    bm_pad p9 = app.pat.pad[9];
     black(10, 40); run_ms(40);
     CHECK(app.ctx.st.smp_armed);
     btn(BTN_PLAY, 30);
@@ -2403,7 +2747,8 @@ static void test_slicer(void)
     btn(BTN_PLAY, 30); run_ms(1500);
     int after = 0;
     for (int i = 0; i < BM_TAKES; i++) after += app.take[i].valid;
-    CHECK(after == before + 1 && bm_pad_ok(&app.pat.pad[9]) && app.pat.pad[9].src != 0);
+    CHECK(after == before + 1 && !memcmp(&p9, &app.pat.pad[9], sizeof p9) && strstr(app.toast, "READY TO CUT"));
+    CHECK(app.take[app.bx.csrc].valid && app.bx.csrc != 0 && app.bx.cin == 0 && app.bx.clen == app.take[app.bx.csrc].len);
     /* REC sostenido 2 s: borra la secuencia (los pads quedan) */
     btn(BTN_REC, 2300);
     on = 0;
@@ -3272,6 +3617,7 @@ int main(int argc, char **argv)
     if (argc > 1) outdir = argv[1];
     bm_tables_init();
     test_pack();
+    test_kit();
     test_store();
     test_takes();
     test_report();
@@ -3283,6 +3629,8 @@ int main(int argc, char **argv)
     test_home();
     test_no_function();
     test_patterns();
+    test_kit_load();
+    test_live_switch();
     test_solo();
     test_scenes();
     test_play_rec();
@@ -3299,6 +3647,7 @@ int main(int argc, char **argv)
     test_leds();
     test_free_rec();
     test_rec_expressive();
+    test_notes_hold();
     test_sounds();
     test_printf();
     test_dual_core();

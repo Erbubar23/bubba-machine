@@ -52,6 +52,9 @@ typedef struct {
     uint8_t vman, vpage;          /* piano roll: K3 eligió la página que se ve (si no, sigue al cabezal / cursor) */
     int8_t vy;                    /* piano roll: K4 corre las alturas que se ven (semitonos) */
     uint8_t szoom, sbars;         /* Slicer, TRIM: el zoom de la onda (0..3) y los compases que graba SAMPLE (1, 2 o 4) */
+    uint8_t csrc;                 /* Slicer, CHOP: la toma que se corta */
+    uint16_t cin, clen;           /* y el corte (todavía de ningún pad): inicio y largo en muestras; clen 0 = sin armar */
+    uint8_t cplay;                /* la negra PLAY sostenida: su tecla + 1 (0 = ninguna) */
 } bm_bx7ui;
 
 #define BM_MACH_MS 2000u          /* cambio de máquina: la elegida se carga si se queda 2 s */
@@ -76,7 +79,7 @@ typedef struct {
     uint8_t factory;        /* los patrones de fábrica que se escribieron (BM_FACTORY_VER); otro número los vuelve a escribir */
     uint8_t rsv[18];
 } bm_settings;
-#define BM_FACTORY_VER 1          /* 1 (2026-10-24): DA FUNK, BLADE, ENJOY THE SILENCE */
+#define BM_FACTORY_VER 7          /* 1 (2026-10-24): DA FUNK, BLADE, ENJOY THE SILENCE · 3 (2026-10-24): AROUND THE WORLD, verso y estribillo · 4 (2026-10-25): + la intro · 5 (2026-10-25): la batería del usuario achica los patrones · 6 (2026-10-26): la forma documentada, los seis canales · 7 (2026-10-26): la voz entra con el "a-" antes del compás */
 
 typedef struct {
     uint8_t on, enc, pct, ghost;
@@ -105,6 +108,7 @@ typedef struct bm_app {
     /* datos compartidos con el audio */
     bm_pattern pat;
     bm_song song;
+    bm_scene saved_scene[BM_PATTERNS][BM_SCENES];   /* las escenas como se guardaron: al cambiar de patrón vuelven */
     bm_cmdq cmdq;
     bm_ctx ctx;
     bm_audio_mem amem;
@@ -116,6 +120,8 @@ typedef struct bm_app {
     volatile int16_t pend_obj;
     volatile uint16_t pend_len;
     volatile uint8_t dirty;
+    volatile uint8_t keep;        /* SAVE sonando: destino + 1; al cambiar de patrón queda en pend hasta parar */
+    volatile uint8_t swaps, save_swaps, save_lost;   /* cambios de patrón (cuenta del audio) y el del último SAVE */
     uint8_t set_dirty, song_dirty;
     uint32_t t_edit;
     uint8_t job[BM_JOBS], job_arg[BM_JOBS], njob, job_fading;
@@ -202,11 +208,23 @@ typedef struct bm_app {
     uint8_t snap_buf[BM_SNAP_MAX];  /* un sonido que llega de afuera (bm_app_sound_load) */
     uint16_t snap_len;
     bm_bx7ui bx;                  /* la BX-7 (core/bm_bx7.c) */
+    /* 0.10.1: la hora de las teclas. key_lag_ms = cuánto tardó la UI en ver la tecla que se está
+     * atendiendo (0 sin hora); key_on_lag = el de la pulsación de cada tecla. Los NOTE_OFF que no
+     * entraron en la cola o que saldrían antes de lo que se sostuvo esperan en offq. */
+    uint16_t key_lag_ms;
+    uint16_t key_on_lag[BM_KEYS];
+    struct { uint32_t at; uint8_t t, note; } offq[24];
+    uint8_t offq_n;
+    uint32_t cmd_lost, off_late;
+    uint32_t t_key;               /* la última tecla tocada: el autoguardado (pausa el audio) espera a que dejes de tocar */
 } bm_app;
 
 void bm_app_init(bm_app *a, const bm_platform *pf, uint32_t now);
 void bm_app_button(bm_app *a, int id, int down, uint32_t now);
 void bm_app_key(bm_app *a, int key, int down, uint32_t now);
+/* lo mismo con la hora en que pasó la tecla (ev_ms, en el reloj de now): la grabación la pone donde la
+ * tocaste y el NOTE_OFF sale a tiempo aunque la UI la haya visto tarde */
+void bm_app_key_at(bm_app *a, int key, int down, uint32_t ev_ms, uint32_t now);
 void bm_app_encoder(bm_app *a, int id, int delta, uint32_t now);
 void bm_app_master(bm_app *a, uint16_t adc10);
 void bm_app_battery(bm_app *a, uint8_t pct);
@@ -219,6 +237,10 @@ void bm_app_takes_reload(bm_app *a);   /* tras escribir una toma desde fuera (ed
  * zona), 1 = n bytes en off, 2 = terminar (lo revisa y lo activa), 3 = quitarlo. 0 = salió bien. */
 int  bm_app_lang_load(bm_app *a, int sub, uint32_t off, const uint8_t *d, uint32_t n);
 const uint8_t *bm_app_lang_pack(const bm_app *a);   /* el paquete de la flash si está sano, o NULL */
+/* La batería acústica del usuario (core/bm_kit.h) desde afuera, solo en STOP: sub 0 = empezar (borra la
+ * zona; suenan los de fábrica), 1 = n bytes en off, 2 = terminar (la revisa y la usa), 3 = volver a la
+ * de fábrica. 0 = salió bien. */
+int  bm_app_kit_load(bm_app *a, int sub, uint32_t off, const uint8_t *d, uint32_t n);
 /* Un sonido (.bsnap, o un banco de BX-7) desde afuera, solo en STOP: sub 0 = empezar, 1 = n bytes en
  * off, 2 = guardarlo en la zona compartida (lo revisa), 3 = borrar uno del usuario: off = máquina << 8 |
  * su número en PRESETS (en BX-7, el número de banco del usuario); 4 = borrar el del usuario número off.

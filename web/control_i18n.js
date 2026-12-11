@@ -19,6 +19,10 @@ export const EN = {
   "l.file": "Your pack (.bmlang)", "l.pick": "Choose…",
   "l.how": "The pack lives in its own 16 KB of memory: it takes no room from takes or sounds. Then, on the FM-1, <b>SYSTEM › LANGUAGE</b> switches between English and the pack.",
   "d.sub": "FM-1 details", "d.log": "Show the device log",
+  "k.sub": "Your hits for the BR-8 (the ACOUSTIC models)", "k.all": "Remove all", "k.name": "Name", "k.q": "Quality",
+  "k.q4": "4 bits · fits more", "k.q8": "8 bits · cleaner", "k.loop": "Loop the tail (cymbals)", "k.play": "▶ Hear it as the FM-1 plays it",
+  "k.ok": "Use this hit",
+  "k.how": "Drop an audio file on a hit to load it. It is trimmed from the hit, normalized and stored in its own 48 KB of memory: it takes no room from takes or sounds. On the FM-1: on the BR-8, on each instrument, <b>MODEL</b> offers the hits you loaded (AC KICK, AC SNARE…) and <b>TUNE</b>, <b>DECAY</b>, <b>TONE</b> and <b>COLOR</b> tune it, cut it, filter it and add its synth layer.",
   foot: "M-VAVE and FM-1 are trademarks of their respective owners. This project is not affiliated with or endorsed by M-VAVE.",
 };
 

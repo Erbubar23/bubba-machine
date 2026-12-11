@@ -270,7 +270,9 @@ typedef struct bm_ctx {
     uint8_t song_pos, song_rep, cur_pat;
     uint32_t rng;
     uint32_t ext_last, ext_budget, ext_seen;
-    struct { uint8_t note, tie; uint16_t ticks; } gate[BM_SYN_TRACKS][BM_EVENTS];
+    /* el largo de lo que suena: 0..BM_EVENTS-1 = la casilla del patrón; de ahí a BM_GATES, las
+     * notas que siguen sonando cuando su casilla ya tocó otra (no se cortan) */
+    struct { uint8_t note, tie; uint16_t ticks; } gate[BM_SYN_TRACKS][BM_GATES];
     bm_retrig rq[BM_TRACKS][16];
     /* ROLL de las rejillas (T1, T2): mask = instrumentos sostenidos, tail_m = sonando la cola tras
      * soltarlos; age = ticks desde que empezó cada uno (la rampa de CRESC / DECRESC) */
@@ -362,9 +364,9 @@ void bm_audio_render(bm_ctx *c, int32_t *out_lr, uint32_t out_frames);
  * voces del pool por debajo de las que suenan y apaga la que menos se oye (las colas primero);
  * con el tope, las notas nuevas roban dentro de él en vez de sonar y apagarse. relief lo sube de a
  * una cuando la carga bajó: las voces vuelven. */
-int  bm_audio_overload(bm_ctx *c);          /* 1 si apagó una voz */
+int  bm_audio_overload(bm_ctx *c, int hard); /* 1 si apagó una voz; sin hard, solo colas (release) */
 void bm_audio_relief(bm_ctx *c);
-#define BM_POOL_MIN 4            /* el freno no baja de aquí: siempre suenan acordes */
+#define BM_POOL_MIN 8            /* el freno no baja de aquí: siempre suenan acordes (0.10.1: 8, era 4; Around the World usa 10) */
 /* la otra tarea del audio en dos núcleos: calcula los canales de par_mask en el tramo pedido */
 void bm_audio_par_process(bm_ctx *c, uint32_t done, uint32_t n);
 /* el reparto que deja más parejos los dos núcleos con esos costos; cur si no mejora un 20 % */
@@ -379,6 +381,8 @@ void bm_seq_tick(bm_ctx *c);
 void bm_seq_start(bm_ctx *c, int restart);
 void bm_seq_stop(bm_ctx *c);
 void bm_seq_set_bpm(bm_ctx *c, uint16_t bpm_x10);
+bool bm_seq_holds(const bm_ctx *c, int t, uint8_t note);   /* una nota del patrón sostiene esa altura */
+bool bm_engine_mono(const bm_ctx *c, int t);               /* el canal toca una sola voz */
 void bm_seq_strum_block(bm_ctx *c, uint32_t frames);
 void bm_dsp_mix(bm_ctx *c, int32_t *out_lr, uint32_t n);
 void bm_dsp_tick(bm_ctx *c);
@@ -388,6 +392,7 @@ uint32_t bm_ticks_to_samples(const bm_ctx *c, uint32_t ticks);
 int bm_track_tps(const bm_ctx *c, int t);
 void bm_loop_cmd(bm_ctx *c, int t, int action, int val);
 void bm_scene_cmd(bm_ctx *c, int idx);
+void bm_scene_home(bm_ctx *c);     /* al cambiar de patrón: su escena A (o sus mutes guardados) */
 void bm_chain_cmd(bm_ctx *c, const uint8_t *chain, int n);
 void bm_mute_cue_cmd(bm_ctx *c, uint8_t x);       /* CUE: estos mutes cambian juntos en el próximo compás */
 uint8_t bm_mutes_get(const bm_pattern *p, uint16_t lm[BM_TR_TRACKS]);   /* mutes de canal (bits) e instrumentos */

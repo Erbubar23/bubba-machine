@@ -11,6 +11,8 @@
 #include "bm_params.h"
 #include "bm_snap.h"
 #include "bm_wt.h"
+#include "bm_kit.h"
+#include "bm_mach.h"
 
 static const uint16_t TRACK_COLORS[BM_TRACKS] = {C_ORANGE, C_PINK, C_ACID, C_CYAN, C_VIOLET, C_GREEN};
 static const uint16_t KNOB_COLORS[4] = {C_CYAN, C_ORANGE, C_GREEN, C_PINK};
@@ -74,12 +76,48 @@ int bm_app_layer(const bm_app *a) { return a->layer; }
 int bm_app_enter_ms(const bm_app *a) { return ENTER_MS[a->set.enter % 5]; }
 
 /* ------------------------------------------------------------ comandos */
+static bool push_off(bm_app *a, uint8_t t, uint8_t note)
+{
+    bm_cmd c;
+    memset(&c, 0, sizeof c);
+    c.type = CMD_NOTE_OFF; c.a = t; c.b = note;
+    return bm_cmd_push(&a->cmdq, &c);
+}
+
+/* un NOTE_OFF que espera: a su hora (at), o el primero que entre si la cola estaba llena */
+void app_off_later(bm_app *a, uint8_t t, uint8_t note, uint32_t at)
+{
+    a->off_late++;
+    if (a->offq_n >= sizeof a->offq / sizeof a->offq[0]) {   /* sin lugar: el más viejo sale ya */
+        push_off(a, a->offq[0].t, a->offq[0].note);
+        memmove(&a->offq[0], &a->offq[1], sizeof a->offq - sizeof a->offq[0]);
+        a->offq_n--;
+    }
+    a->offq[a->offq_n].at = at; a->offq[a->offq_n].t = t; a->offq[a->offq_n].note = note;
+    a->offq_n++;
+}
+
+/* los que esperan; con force, también los de esa nota aunque no sea su hora (va a sonar otra vez) */
+static void offq_run(bm_app *a, uint32_t now, int t, int note)
+{
+    for (int i = 0; i < a->offq_n;) {
+        bool mine = t >= 0 && a->offq[i].t == t && a->offq[i].note == note;
+        if ((mine || (int32_t)(now - a->offq[i].at) >= 0) && push_off(a, a->offq[i].t, a->offq[i].note)) {
+            memmove(&a->offq[i], &a->offq[i + 1], (size_t)(a->offq_n - i - 1) * sizeof a->offq[0]);
+            a->offq_n--;
+        } else i++;
+    }
+}
+
 void app_push(bm_app *a, uint8_t type, uint8_t x, uint8_t y, uint8_t z)
 {
     bm_cmd c;
     memset(&c, 0, sizeof c);
     c.type = type; c.a = x; c.b = y; c.c = z;
-    bm_cmd_push(&a->cmdq, &c);
+    if (type == CMD_NOTE_ON && a->offq_n) offq_run(a, a->now, x, y);   /* el NOTE_OFF pendiente de esa nota va antes */
+    if (bm_cmd_push(&a->cmdq, &c)) return;
+    a->cmd_lost++;
+    if (type == CMD_NOTE_OFF) app_off_later(a, x, y, a->now);         /* un NOTE_OFF nunca se pierde: nota colgada */
 }
 
 void app_push_i(bm_app *a, uint8_t type, uint8_t x, uint8_t y, uint8_t z, int32_t i)
@@ -170,26 +208,30 @@ static void empty_from(bm_pattern *p)
     for (int i = 0; i < BM_SYN_TRACKS; i++) { p->loop[i].n = 0; p->loop[i].on = 0; }
 }
 
-/* Cambio de patrón: corre en la ISR de audio. Sin escrituras en flash. */
+/* Cambio de patrón: corre en la ISR de audio. Sin escrituras en flash. Lo que no guardaste se pierde: en
+ * vivo se cambia de una, sin pedir que pares (pedido del usuario, 2026-10-25), y el patrón que deja vuelve
+ * con sus escenas como estaban guardadas. Lo que mandaste guardar sonando queda en RAM (pend y
+ * saved_scene) y va a la flash al parar. */
 static int app_swap(void *u, int from, int to, bm_pattern *p)
 {
     bm_app *a = (bm_app *)u;
-    if (a->dirty) {
-        if (a->pend_obj >= 0 && a->pend_obj != from) return -1;
-        int n = bm_pattern_pack(p, a->pend, BM_PENDING_LEN);
-        if (n < 0) return -1;
-        a->pend_obj = (int16_t)from; a->pend_len = (uint16_t)n;
+    if (from >= 0 && from < BM_PATTERNS)                       /* sus escenas también: como se guardaron */
+        memcpy(a->song.scene[from], a->saved_scene[from], sizeof a->saved_scene[from]);
+    if (a->keep) {
+        int dst = a->keep - 1;
+        int n = (a->pend_obj < 0 || a->pend_obj == dst) ? bm_pattern_pack(p, a->pend, BM_PENDING_LEN) : -1;
+        if (n >= 0) { a->pend_obj = (int16_t)dst; a->pend_len = (uint16_t)n; }
+        else a->save_lost = 1;                                  /* ya espera otro: un solo lugar */
+        a->keep = 0;
     }
-    if (a->pend_obj == to) {
-        bm_pattern_unpack(p, a->pend, a->pend_len);
-        a->pend_obj = -1;
-        a->dirty = 1;
-    } else {
+    if (a->pend_obj == to) bm_pattern_unpack(p, a->pend, a->pend_len);   /* guardado, todavía no en la flash */
+    else {
         int len = 0;
         const uint8_t *src = store_ptr(a, to, &len);
         if (!(src && len > 0 && bm_pattern_unpack(p, src, len) > 0)) empty_from(p);
-        a->dirty = 0;
     }
+    a->dirty = 0;
+    a->swaps++;
     a->set.last_pat = (uint8_t)to;
     a->set_dirty = 1;
     return 0;
@@ -342,6 +384,40 @@ int bm_app_lang_load(bm_app *a, int sub, uint32_t off, const uint8_t *d, uint32_
     return 0;
 }
 
+static void kit_use(bm_app *a)
+{
+    const uint8_t *p = a->pf.flash_map ? a->pf.flash_map(a->pf.user, BM_KIT_LO) : NULL;
+    bm_kit_use(p, BM_KIT_HI - BM_KIT_LO);
+}
+
+int bm_app_kit_load(bm_app *a, int sub, uint32_t off, const uint8_t *d, uint32_t n)
+{
+    const bm_flash_ops *f = a->pf.flash;
+    if (!f || app_playing(a) || a->njob) return -1;        /* escribir la flash corta el audio */
+    if (sub == 0 || sub == 3) {
+        bm_kit_use(NULL, 0);                                /* lo que se borra ya no se lee */
+        for (uint32_t s = BM_KIT_LO; s < BM_KIT_HI; s += BM_SECTOR) if (f->erase(s)) return -1;
+        if (sub == 3) app_toast(a, "DRUM HITS CLEARED");
+        return 0;
+    }
+    if (sub == 1) {
+        if (!d || off > BM_KIT_HI - BM_KIT_LO || n > BM_KIT_HI - BM_KIT_LO - off) return -1;
+        while (n) {                                         /* de a una página, sin cruzarla */
+            uint32_t addr = BM_KIT_LO + off, k = BM_PAGE - (addr % BM_PAGE);
+            if (k > n) k = n;
+            if (f->program(addr, d, k)) return -1;
+            off += k; d += k; n -= k;
+        }
+        return 0;
+    }
+    if (sub != 2) return -1;
+    const uint8_t *p = a->pf.flash_map ? a->pf.flash_map(a->pf.user, BM_KIT_LO) : NULL;
+    if (!bm_kit_valid(p, BM_KIT_HI - BM_KIT_LO)) { app_toast(a, "DRUM KIT IS DAMAGED"); return -1; }
+    kit_use(a);
+    app_toast(a, "DRUM KIT LOADED");
+    return 0;
+}
+
 int bm_app_sound_load(bm_app *a, int sub, uint32_t off, const uint8_t *d, uint32_t n)
 {
     const bm_flash_ops *f = a->pf.flash;
@@ -473,7 +549,34 @@ void app_job(bm_app *a, int type, int arg)
 void app_save_jobs(bm_app *a, int with_cur)
 {
     if (a->pend_obj >= 0) app_job(a, JOB_FLUSH_PEND, 0);
-    if (with_cur) app_job(a, JOB_SAVE_CUR, 0);
+    if (with_cur) {
+        app_job(a, JOB_SAVE_CUR, 0);
+        a->save_swaps = a->swaps;
+        if (app_playing(a)) a->keep = (uint8_t)(a->ctx.st.pattern + 1);
+    }
+}
+
+void app_save_song(bm_app *a)
+{
+    memcpy(a->saved_scene, a->song.scene, sizeof a->saved_scene);
+    app_job(a, JOB_SAVE_SONG, 0);
+}
+
+void app_save_as(bm_app *a, int obj)
+{
+    app_save_jobs(a, 0);
+    app_job(a, JOB_SAVE_AS, obj);
+    a->save_swaps = a->swaps;
+    if (app_playing(a)) a->keep = (uint8_t)(obj + 1);
+}
+
+static int flush_pend(bm_app *a)
+{
+    if (a->pend_obj >= 0) {
+        if (bm_store_write(&a->store, (uint8_t)a->pend_obj, a->pend, a->pend_len)) return -1;
+        a->pend_obj = -1;
+    }
+    return 0;
 }
 
 static int write_pattern(bm_app *a, int obj)
@@ -488,14 +591,12 @@ static int exec_job(bm_app *a, int type, int arg)
     char b[30];
     switch (type) {
     case JOB_FLUSH_PEND:
-        if (a->pend_obj >= 0) {
-            if (bm_store_write(&a->store, (uint8_t)a->pend_obj, a->pend, a->pend_len)) return -1;
-            a->pend_obj = -1;
-        }
-        return 0;
+        return flush_pend(a);
     case JOB_SAVE_CUR:
     case JOB_SAVE_AS: {
-        if (a->pend_obj >= 0) return -1;
+        if (flush_pend(a)) return -1;
+        a->keep = 0;
+        if (a->swaps != a->save_swaps) return 0;               /* cambiaste de patrón sonando: ya quedó en pend */
         int obj = type == JOB_SAVE_AS ? arg : a->ctx.st.pattern;
         if (write_pattern(a, obj)) return -1;
         if (type == JOB_SAVE_AS) { a->ctx.cur_pat = (uint8_t)obj; a->ctx.st.pattern = (uint8_t)obj; a->set.last_pat = (uint8_t)obj; a->set_dirty = 1; }
@@ -507,7 +608,7 @@ static int exec_job(bm_app *a, int type, int arg)
         buf[0] = BM_SONG_VER; buf[1] = a->song.n;
         memcpy(buf + 2, a->song.pat, BM_SONG_MAX);
         memcpy(buf + 2 + BM_SONG_MAX, a->song.rep, BM_SONG_MAX);
-        memcpy(buf + 2 + 2 * BM_SONG_MAX, a->song.scene, sizeof a->song.scene);
+        memcpy(buf + 2 + 2 * BM_SONG_MAX, a->saved_scene, sizeof a->saved_scene);
         if (bm_store_write(&a->store, BM_OBJ_SONG, buf, sizeof buf)) return -1;
         a->song_dirty = 0;
         return 0;
@@ -535,13 +636,10 @@ static int exec_job(bm_app *a, int type, int arg)
         uint8_t list[BM_TAKES + 8];
         int nl = bm_app_sources(a, list);
         for (int i = 0; i < nl; i++) if (list[i] == id) a->takes_row = (uint8_t)i;
-        if (app_kit_empty(a)) {                               /* el kit estaba vacío: la toma lo arma */
-            app_kit_from_take(a, id, 0);
-            snprintf(b, sizeof b, TF("TAKE %02d: KIT READY"), id + 1);
-        } else {                                              /* si no, queda entera en el pad elegido (EDIT > TRIM la corta) */
-            app_pad_take(a, a->sel_lane[1] & 15, id);
-            snprintf(b, sizeof b, TF("TAKE %02d ON PAD %d"), id + 1, (a->sel_lane[1] & 15) + 1);
-        }
+        /* 2026-10-29 (pedido del usuario): nada se reparte solo; la toma queda en EDIT > CHOP para que
+         * la cortes y pongas cada corte en el pad que quieras */
+        slicer_chop_take(a, id);
+        snprintf(b, sizeof b, TF("TAKE %02d READY TO CUT"), id + 1);
         app_toast(a, b);
         return 0;
     }
@@ -599,138 +697,196 @@ static void ev_set(bm_pattern *p, int t, int s, int k, int note, int vel, int le
     e->note = (uint8_t)note; e->vel = (uint8_t)vel; e->len = (uint8_t)len; e->prob = (uint8_t)prob;
 }
 
-/* Patrones de fábrica (2026-10-24, pedido del usuario): 1 DA FUNK, 2 BLADE, 3 ENJOY THE SILENCE.
- * Los canales como vienen (BR-8, Slicer vacío, BB-303, B-MINI, BITTAL, BUNO-6). Tempo y tono de cada
- * tema según Wikipedia, Hooktheory y bases de DJ; las líneas:
- *  - DA FUNK (Daft Punk, 111 BPM, Sol menor): no hay hoja publicada. La 303 usa las notas que da Attack
- *    Magazine (G A# C D# F, el primer 1/16 en silencio); el bajo es un Sol grave con cada bombo y el
- *    lead va en cuartas (Reverb Machine). El orden de las notas es nuestro, a oído.
- *  - BLADE (New Order, "Confusion", Pump Panel Reconstruction, 136 BPM, Sol menor): la 303 de la hoja
- *    de djjondent.blogspot.com (G y A#), con los acentos que propone un usuario en forums.adafruit.com.
- *  - ENJOY THE SILENCE (Depeche Mode, 113 BPM): la batería de drum-patterns.com y el estribillo de
- *    Hooktheory (Fm Ab Cm Eb, un compás cada uno; voces y bajo nuestros).
- * La escena B de todos los patrones es todo muteado (scenes_default). */
+/* Patrones de fábrica (2026-10-24, pedido del usuario): "Around the World" (Daft Punk, 1997) entera con
+ * solo dos patrones, las dos secuencias base: 1 VERSO y 2 ESTRIBILLO (lo único que cambia es el bajo).
+ * Las demás secciones son instrumentos que entran y salen: escenas. Los patrones 3-9 quedan libres.
+ * Fuentes: tempo y tono de Wikipedia (121.3 BPM, Mi menor). La armonía y la forma del bajo, de Attack
+ * Magazine ("Daft Punk basslines: the ultimate guide": verso Am C Em D con los acordes una semicorchea
+ * antes del tiempo, estribillo Em Em C Bm) y Ableton Learning Music (la escalera). Las notas de bajo,
+ * teclados, guitarra y voz están transcritas de las pistas separadas del tema (seguimiento de altura,
+ * rejilla de 1/16 a 121.3 BPM; los ecos de la guitarra quedaron para el delay). Coinciden con lo publicado.
+ * Lo nuestro: la batería (no venía separada: house de cuatro con el 909), los sonidos de cada máquina y
+ * las escenas.
+ * Canales: T1 BR-8 909 · T2 Slicer, la voz: TOMA 01 = "a-round the world, a-" y TOMA 02 = "-round the
+ * world" (un compás cada una; se suben aparte con tools/fm1/toma.py y nunca van en el firmware: sin ellas
+ * los pads no suenan) · T3 BB-303 el riff del teclado · T4 B-MINI el bajo · T5 BX-7 la guitarra ·
+ * T6 BUNO-6 los acordes del teclado. La escena B es todo muteado (scenes_default). */
 static void tr_on(bm_tr *d, int lane, const char *pat, uint8_t extra)
 {
     for (int s = 0; pat[s] && s < BM_STEPS; s++)
         if (pat[s] == 'x' || pat[s] == 'X') d->st[lane][s] = (uint8_t)(ST_ON | (pat[s] == 'X' ? ST_ACC : 0) | extra);
 }
 
-typedef struct { int8_t s, n; uint8_t acc, slide; } line303;   /* acento = vel 127, slide = LIGA hasta la siguiente */
-static void put303(bm_pattern *p, int t, const line303 *L, int n)
-{
-    for (int i = 0; i < n; i++)
-        ev_set(p, t, L[i].s, 0, L[i].n, L[i].acc ? BM_VEL_ACC : BM_VEL_NORMAL, 1 | (L[i].slide ? BM_LEN_TIE : 0), 100);
-}
-
-static void od_on(bm_pattern *p, int t, int gain)
-{
-    p->prm[t][AC_FX] = bm_acid_fx_set(p->prm[t][AC_FX], ACF_OD, 1);
-    p->prm[t][AC_OD_G] = (uint8_t)gain;
-}
-
 static void snd(bm_pattern *p, int t, int preset) { p->trk[t].source = (uint8_t)preset; bm_preset_apply(p, t, preset); }
 
-static void scene4(bm_song *song, int pat, uint8_t a, uint8_t c, uint8_t d)   /* A, C y D (la B es la de siempre) */
+/* una escena guardada: los canales muteados (bit = T1..T6) y los instrumentos muteados de la batería */
+static void scene_set(bm_song *song, int pat, int i, uint8_t trk, uint16_t drums)
 {
-    bm_scene *s = song->scene[pat];
-    s[0].flags = s[2].flags = s[3].flags = SCN_STORED;
-    s[0].trk_mute = a; s[2].trk_mute = c; s[3].trk_mute = d;
+    bm_scene *s = &song->scene[pat][i];
+    s->flags = SCN_STORED; s->trk_mute = trk; s->lane_mute[0] = drums;
 }
 
-static void factory_da_funk(bm_pattern *p, bm_song *song)
+/* una línea: paso, nota, largo en pasos; f = ATW_SL (liga con la siguiente: slide) o ATW_DN (nota muerta:
+ * suave y corta). Varias notas en el mismo paso van en casillas distintas (un acorde). */
+typedef struct { int8_t s, n, len, f; } atw_note;
+#define ATW_SL 1
+#define ATW_DN 2
+static void atw_put(bm_pattern *p, int t, const atw_note *L, int n, int vel, int length)
 {
-    p->meta.bpm_x10 = 1110; p->meta.swing = 54; p->meta.root = 7; p->meta.scale = 1;
-    p->meta.dly_time = 2; p->meta.dly_fb = 40; p->meta.dly_mix = 35; p->meta.rv_mix = 45;
-    bm_tr *d = &p->tr[0];                                                /* T1: 909, cuatro en el piso */
-    bm_kit_apply(d, 1); p->trk[0].source = 1;
-    tr_on(d, 0, "x...x...x...x...", 0);
-    tr_on(d, 5, "....x.......x...", 0);
-    tr_on(d, 2, "xxXxxxXxxxXxxxXx", 0); d->lane[2].level = 55;
-    /* T3: BB-303 ROBOT FUNK con OVERDRIVE (en el tema entra a la mitad: escena D) */
-    snd(p, 2, 8); od_on(p, 2, 100);
-    static const line303 F[] = {
-        {1, 43, 1, 0}, {2, 55, 0, 1}, {3, 43, 0, 0}, {4, 46, 0, 0}, {5, 43, 1, 0}, {6, 53, 0, 0}, {7, 43, 0, 0},
-        {8, 48, 0, 1}, {9, 51, 0, 0}, {10, 43, 1, 0}, {11, 41, 0, 0}, {12, 43, 0, 0}, {13, 58, 1, 1}, {14, 55, 0, 0}, {15, 53, 0, 0}};
-    put303(p, 2, F, (int)(sizeof F / sizeof F[0]));
-    p->trk[2].length = 16; p->trk[2].send = 30;
-    /* T4: B-MINI WIZARD BASS, el Sol grave con cada bombo */
-    snd(p, 3, 0); p->trk[3].length = 16;
-    for (int s = 0; s < 16; s += 4) ev_set(p, 3, s, 0, 31, 100, 1, 100);
-    /* T5: BITTAL CHORD STAB, la "insistencia": un Sol agudo en 1/16 con delay */
-    snd(p, 4, 8); p->trk[4].length = 16; p->trk[4].send = 55;
-    for (int s = 0; s < 16; s++) ev_set(p, 4, s, 0, 79, s % 4 == 2 ? 95 : 70, 1, 100);
-    /* T6: BUNO-6 POP RIFF con DISTORTION, el lead en cuartas (dos compases) */
-    snd(p, 5, 10); p->prm[5][PX_FX] |= 1u; p->prm[5][PX_DS_G] = 90;
-    p->trk[5].length = 32; p->trk[5].send = 20; p->trk[5].rsend = 30;
-    static const int8_t M[][3] = {
-        {0, 62, 2}, {2, 62, 1}, {3, 60, 1}, {4, 62, 2}, {6, 65, 2}, {8, 62, 2}, {10, 60, 1}, {11, 58, 1}, {12, 60, 2}, {14, 58, 1}, {15, 55, 1},
-        {16, 55, 2}, {18, 58, 1}, {19, 60, 1}, {20, 62, 2}, {22, 70, 2}, {24, 67, 2}, {26, 65, 2}, {28, 62, 2}, {30, 60, 1}, {31, 58, 1}};
-    for (unsigned i = 0; i < sizeof M / sizeof M[0]; i++) {
-        ev_set(p, 5, M[i][0], 0, M[i][1], 95, M[i][2], 100);
-        ev_set(p, 5, M[i][0], 1, M[i][1] + 5, 85, M[i][2], 100);
+    uint8_t k[BM_STEPS] = {0};
+    for (int i = 0; i < n; i++) {
+        int s = L[i].s;
+        if (k[s] >= BM_EVENTS) continue;
+        int l = L[i].len ? L[i].len : 1;
+        ev_set(p, t, s, k[s], L[i].n, (L[i].f & ATW_DN) ? 40 : vel, l | ((L[i].f & ATW_SL) ? BM_LEN_TIE : 0), 100);
+        if (L[i].f & ATW_DN) bm_ev(p, t, s, k[s])->gate = 35;
+        k[s]++;
     }
-    p->trk[0].level = 84; p->trk[2].level = 60; p->trk[3].level = 70; p->trk[4].level = 28; p->trk[5].level = 45;
-    scene4(song, 0, 0x00, 0x04, 0x30);          /* A todo · C sin la 303 (el principio) · D la 303 con batería y bajo */
+    p->trk[t].length = (uint8_t)length;
 }
+#define ATW_PUT(p, t, L, vel, length) atw_put(p, t, L, (int)(sizeof L / sizeof L[0]), vel, length)
 
-static void factory_blade(bm_pattern *p, bm_song *song)
+/* el bajo (B-MINI), transcrito: la escalera de la intro (un compás, el que abre la pista del bajo), el
+ * verso de cuatro compases (el cuarto es la misma escalera) y el estribillo de cuatro */
+static const atw_note ATW_RUN[] = {
+    {0, 42, 1, 0}, {2, 40, 1, 0}, {4, 38, 1, ATW_DN}, {6, 36, 1, 0}, {8, 35, 1, ATW_DN}, {10, 33, 1, 0}, {12, 31, 3, 0}, {15, 33, 1, 0}};
+static const atw_note ATW_VERSE[] = {
+    {4, 33, 2, 0}, {8, 33, 2, 0}, {12, 33, 2, 0}, {14, 35, 1, ATW_SL}, {15, 36, 2, 0},
+    {20, 36, 2, 0}, {24, 36, 2, 0}, {28, 36, 2, 0}, {30, 38, 1, ATW_SL}, {31, 40, 2, 0},
+    {36, 40, 2, 0}, {40, 40, 2, 0}, {44, 40, 2, 0},
+    {48, 42, 1, 0}, {50, 40, 1, 0}, {52, 38, 1, ATW_DN}, {54, 36, 1, 0}, {56, 35, 1, ATW_DN}, {58, 33, 1, 0}, {60, 31, 3, 0}, {63, 33, 2, 0}};
+static const atw_note ATW_CHORUS[] = {
+    {0, 40, 2, 0}, {2, 50, 1, 0}, {4, 52, 1, 0}, {6, 40, 1, 0}, {8, 50, 1, 0}, {10, 40, 1, 0}, {11, 50, 1, 0}, {13, 40, 1, 0}, {14, 50, 1, ATW_SL}, {15, 52, 1, 0},
+    {16, 36, 1, 0}, {18, 48, 1, 0}, {20, 36, 1, ATW_DN}, {21, 48, 1, 0}, {22, 36, 1, 0}, {24, 35, 1, ATW_DN}, {26, 35, 1, 0}, {28, 43, 1, ATW_SL}, {29, 45, 1, ATW_SL}, {30, 43, 2, 0},
+    {32, 40, 2, 0}, {34, 50, 1, 0}, {36, 52, 2, 0}, {40, 50, 1, 0}, {42, 40, 1, ATW_DN}, {43, 50, 1, 0}, {45, 40, 1, 0}, {46, 50, 1, ATW_SL}, {47, 52, 1, 0},
+    {48, 36, 1, ATW_DN}, {50, 48, 1, 0}, {52, 36, 1, ATW_DN}, {53, 48, 1, 0}, {54, 36, 1, 0}, {56, 47, 1, ATW_DN}, {57, 35, 2, 0}, {59, 45, 1, ATW_DN}, {60, 45, 1, ATW_SL}, {61, 47, 1, ATW_SL}, {62, 43, 2, 0}};
+/* los acordes del teclado (BUNO-6), dos compases: la voz de abajo baja Si, Mi, Re, Do#, Do */
+static const atw_note ATW_KEYS[] = {
+    {0, 54, 2, 0}, {0, 59, 2, 0}, {2, 52, 4, 0}, {2, 55, 4, 0}, {6, 52, 2, 0}, {6, 55, 2, 0}, {8, 50, 4, 0}, {8, 54, 4, 0},
+    {12, 50, 3, 0}, {12, 55, 3, 0}, {15, 49, 9, 0}, {15, 57, 3, 0}, {18, 55, 2, 0}, {22, 55, 2, 0},
+    {24, 48, 4, 0}, {24, 54, 4, 0}, {28, 48, 3, 0}, {28, 55, 3, 0}, {31, 54, 1, 0}, {31, 59, 1, 0}};
+/* el riff del teclado (BB-303), un compás: 3 + 4 + 2 + 4 + 3 */
+static const atw_note ATW_RIFF[] = {{0, 57, 3, 0}, {3, 55, 4, 0}, {7, 47, 2, 0}, {9, 50, 4, 0}, {13, 52, 3, 0}};
+/* la guitarra (BX-7), cuatro compases: dos frases; el Re5 sube como un bend (slide) */
+static const atw_note ATW_GTR[] = {
+    {0, 62, 1, ATW_DN}, {1, 64, 1, 0}, {4, 74, 1, ATW_SL}, {5, 76, 1, 0}, {6, 71, 1, 0}, {8, 69, 1, 0}, {10, 67, 1, 0}, {12, 69, 1, 0}, {14, 67, 1, 0}, {16, 69, 1, 0}, {17, 64, 1, 0},
+    {32, 62, 1, 0}, {33, 64, 1, 0}, {36, 72, 2, 0}, {40, 69, 1, 0}, {44, 69, 2, 0}, {46, 67, 1, 0}, {48, 69, 1, 0}, {49, 71, 2, 0}};
+
+/* Las dos baterías del tema (Dissect): la disco (bombo en negras y hats abiertos a contratiempo) y la de
+ * hats cerrados en corcheas; las dos con palmas. La pandereta suena una sola vez en el tema. Cada escena
+ * elige una muteando los carriles de la otra. 909: 0 KICK, 2 CL HH, 3 OP HH, 5 CLAP, 12 = la pandereta. */
+#define ATW_CHAT (1u << 2)
+#define ATW_OHAT (1u << 3)
+#define ATW_TAMB (1u << 12)
+#define ATW_DISCO (ATW_CHAT | ATW_TAMB)                                 /* lo que se mutea para cada batería */
+#define ATW_CLOSED (ATW_OHAT | ATW_TAMB)
+static void atw_drums(bm_pattern *p)
 {
-    p->meta.bpm_x10 = 1360; p->meta.swing = 50; p->meta.root = 7; p->meta.scale = 1;
-    p->meta.dly_time = 2; p->meta.dly_fb = 35; p->meta.dly_mix = 30; p->meta.rv_mix = 50;
     bm_tr *d = &p->tr[0];
     bm_kit_apply(d, 1); p->trk[0].source = 1;
     tr_on(d, 0, "x...x...x...x...", 0);
-    tr_on(d, 3, "..x...x...x...x.", 0); d->lane[3].level = 65;
-    tr_on(d, 2, "xx.xxx.xxx.xxx.x", 0); d->lane[2].level = 50;
+    tr_on(d, 2, "x.x.x.x.x.x.x.x.", 0); d->lane[2].level = 55;
+    tr_on(d, 3, "..x...x...x...x.", 0); d->lane[3].level = 60;
     tr_on(d, 5, "....x.......x...", 0);
-    /* T3: BB-303 PHILLY 95, cuadrada, corte alto y OVERDRIVE fuerte; Sol (G3) y La# (A#2, A#3) */
-    snd(p, 2, 7); od_on(p, 2, 115);
-    p->prm[2][AC_WAVE] = 1; p->trk[2].macro[0] = 95;
-    static const line303 B[] = {
-        {0, 55, 1, 0}, {3, 55, 1, 0}, {5, 46, 1, 0}, {6, 46, 1, 0}, {8, 46, 1, 0}, {10, 58, 1, 0}, {12, 58, 1, 0}, {13, 58, 1, 0}, {15, 58, 0, 0}};
-    put303(p, 2, B, (int)(sizeof B / sizeof B[0]));
-    bm_ev(p, 2, 0, 0)->len = 3; bm_ev(p, 2, 10, 0)->len = 2;          /* las notas sostenidas de la hoja */
-    p->trk[2].length = 16; p->trk[2].send = 25;
-    /* T5: BITTAL SIREN, una nota larga cada cuatro compases, baja */
-    snd(p, 4, 2); p->trk[4].length = 64; p->trk[4].rsend = 60;
-    ev_set(p, 4, 0, 0, 67, 80, 32, 100);
-    /* T6: BUNO-6 DARK RAVE, el acorde de Sol menor cada dos compases */
-    snd(p, 5, 14); p->trk[5].length = 32; p->trk[5].rsend = 45;
-    for (int k = 0; k < 3; k++) { static const int C[3] = {55, 58, 62}; ev_set(p, 5, 0, k, C[k], 100, 2, 100); ev_set(p, 5, 22, k, C[k], 90, 1, 100); }
-    p->trk[0].level = 88; p->trk[2].level = 62; p->trk[4].level = 22; p->trk[5].level = 34;
-    scene4(song, 1, 0x00, 0x38, 0x01);          /* A todo · C batería y 303 · D sin batería */
+    tr_on(d, 12, "xxXxxxXxxxXxxxXx", 0); d->lane[12].level = 50;     /* SHAKE como pandereta: semicorcheas */
 }
 
-static void factory_enjoy(bm_pattern *p, bm_song *song)
+/* La voz (Slicer). Cada toma es un compás que empieza en el "a-", y el "a-" dura un tiempo (la
+ * transcripción: "a" en los pasos 0-3 y 16-19, "round" en 4 y 20, "the" en 8 y 24, "world" en 12 y 28).
+ * En el tema la voz entra a contratiempo, con el "a-" antes del compás (pedido del usuario, 2026-10-26: "la
+ * primera al final del patrón"): "ROUND" cae en el 1. Pads 1 y 2 = la mitad entera de cada toma;
+ * 3-8 = sus sílabas para tocar: "a-", "round the world", "the world" de cada una. Un paso de la toma
+ * (16 kHz, 121.3 BPM) = 1978.6 muestras. */
+#define ATW_STEP16K(n) ((uint16_t)((n) * 1978.6 + 0.5))
+static void atw_vox_pads(bm_pattern *p)
 {
-    p->meta.bpm_x10 = 1130; p->meta.swing = 50; p->meta.root = 5; p->meta.scale = 1;
-    p->meta.dly_time = 1; p->meta.dly_fb = 30; p->meta.dly_mix = 25; p->meta.rv_mix = 55;
-    bm_tr *d = &p->tr[0];                                                /* T1: 909, la rejilla de dos compases */
-    bm_kit_apply(d, 1); p->trk[0].source = 1;
-    tr_on(d, 0, "X...X...x...X...", 0);
-    tr_on(d, 2, "X...X..X.x..X...", 0);
-    tr_on(d, 3, "..x...x...x...x.", 0); d->lane[3].level = 50;
-    tr_on(d, 4, "....X..X....X.......X.......X...", 0); d->lane[4].len = 32;
-    tr_on(d, 5, "....X..X....X.......X.......X...", 0); d->lane[5].len = 32; d->lane[5].level = 60;
-    /* el estribillo: Fm Ab Cm Eb, un compás cada uno */
-    static const int8_t R[4] = {41, 44, 36, 39}, C[4][3] = {{53, 56, 60}, {56, 60, 63}, {55, 60, 63}, {55, 58, 63}};
-    snd(p, 3, 14); p->trk[3].length = 64;                               /* T4: B-MINI HIGHWAY BASS en corcheas */
-    for (int b = 0; b < 4; b++) for (int s = 0; s < 16; s += 2) ev_set(p, 3, b * 16 + s, 0, R[b], s % 4 ? 85 : 100, 1, 100);
-    snd(p, 5, 3); p->trk[5].length = 64; p->trk[5].rsend = 55;          /* T6: BUNO-6 PWM STRINGS */
-    for (int b = 0; b < 4; b++) for (int k = 0; k < 3; k++) ev_set(p, 5, b * 16, k, C[b][k], 80, 16, 100);
-    p->trk[0].level = 84; p->trk[3].level = 72; p->trk[5].level = 36;
-    scene4(song, 2, 0x00, 0x20, 0x01);          /* A todo · C batería y bajo · D sin batería */
+    static const struct { uint8_t src; uint16_t start, len; } P[8] = {
+        {0, 0, 31600}, {1, 0, 31600},
+        {0, 0, ATW_STEP16K(4)}, {0, ATW_STEP16K(4), 31600 - ATW_STEP16K(4)}, {0, ATW_STEP16K(8), 31600 - ATW_STEP16K(8)},
+        {1, 0, ATW_STEP16K(4)}, {1, ATW_STEP16K(4), 31600 - ATW_STEP16K(4)}, {1, ATW_STEP16K(8), 31600 - ATW_STEP16K(8)}};
+    for (int i = 0; i < 8; i++) {
+        bm_pad *d = &p->pad[i];
+        bm_pad_clear(d);
+        d->src = P[i].src; d->start = P[i].start; d->len = P[i].len;
+        d->flags = PAD_TEMPO;                                           /* sigue el tempo (las tomas se suben a 121.3) */
+        p->tr[1].lane[i].choke = 1;                                     /* una palabra corta a la otra, como la voz */
+        p->tr[1].lane[i].level = 100;
+    }
 }
 
+static void atw_vox(bm_pattern *p)
+{
+    bm_tr *v = &p->tr[1];
+    v->st[0][28] = ST_ON; v->st[1][12] = ST_ON;                       /* el "a-" en el último tiempo: "ROUND" en el 1 */
+    v->lane[0].len = v->lane[1].len = 32;
+}
+
+static void atw_setup(bm_pattern *p)
+{
+    p->meta.bpm_x10 = 1213; p->meta.swing = 50; p->meta.root = 4; p->meta.scale = 1;
+    p->meta.dly_time = 1; p->meta.dly_fb = 40; p->meta.dly_mix = 35; p->meta.rv_mix = 40;   /* el eco de 1/8 de la guitarra */
+    atw_drums(p);
+    atw_vox_pads(p);
+    atw_vox(p);
+    snd(p, 2, 4);                                                       /* T3: BB-303 SYNTH BASS, abierto y corto: un pluck */
+    p->trk[2].macro[0] = 88; p->trk[2].macro[1] = 30; p->trk[2].macro[2] = 45; p->trk[2].macro[3] = 30;
+    snd(p, 3, 0);                                                       /* T4: B-MINI WIZARD BASS */
+    bm_track_set_engine(p, 4, ENG_FM); snd(p, 4, 15);                   /* T5: BX-7 PLUCKED */
+    p->trk[4].send = 45;
+    snd(p, 5, 6); p->trk[5].rsend = 45;                                 /* T6: BUNO-6 DEEP CHORDS */
+    p->trk[1].rsend = 20;
+    p->trk[1].duck = p->trk[2].duck = p->trk[3].duck = 0;              /* la voz, el riff y el bajo caen con el bombo: sin agacharse */
+    p->trk[5].duck = 0;
+    p->trk[0].level = 84; p->trk[1].level = 80; p->trk[2].level = 40; p->trk[3].level = 76; p->trk[4].level = 42; p->trk[5].level = 38;
+}
+
+/* La forma del tema, de lo que documentó la gente (2026-10-25, pedido del usuario: "partamos desde la
+ * documentación de las personas"): Dissect (The Ringer, episodio sobre el tema) cuenta dos baterías, una
+ * pandereta, dos bajos, tres sintes (el rebotón que baja = riff, el "wah" = guitarra y uno legato que baja,
+ * el único con armonía = acordes) y la voz por talk box, y el orden: la intro repite la cola del bajo con
+ * un pasa-bajos que se abre durante ~30 s; entran batería disco, bajo y riff; después el wah; después la
+ * voz; la batería pasa a hats cerrados; queda solo batería y bajo; vuelve la voz con los cerrados; el bajo
+ * pasa al funk (el del estribillo) con todo: el pico; ahí, una sola vez, la pandereta. Dónde entran los
+ * acordes no lo dice: aquí van con la voz y el bajo funk.
+ * Cada patrón usa los seis canales (pedido del usuario: aprovechar las pistas para armar las secciones):
+ * T4 lleva el bajo de la sección y T6 lo que la completa. Canales: T1 0x01, T2 voz 0x02, T3 riff 0x04,
+ * T4 bajo 0x08, T5 wah 0x10, T6 0x20. Escena B: todo muteado. Cada patrón entra con su escena A.
+ *  1 INTRO (T6 = la cola del bajo, en otra B-MINI, oscura: abre CUTOFF):
+ *      A INTRO solo T6 · C ENTRA: disco, bajo y riff · D + WAH
+ *  2 VERSO (T6 = los acordes):
+ *      A + VOZ: todo menos acordes, disco · C SOLO BATERÍA Y BAJO · D VUELVE LA VOZ: cerrados, voz y bajo
+ *  3 FUNK (el bajo funk; T6 = los acordes):
+ *      A PICO: disco, bajo, riff y wah · C PICO + PANDERETA · D ACORDES: cerrados, voz, bajo y acordes */
 #define BM_FACTORY_PATS 3
 static void factory_pattern(bm_pattern *p, bm_song *song, int i)
 {
     bm_pattern_init(p);
     p->meta.master = 4; p->meta.fill_every = 4;
-    if (i == 0) factory_da_funk(p, song);
-    else if (i == 1) factory_blade(p, song);
-    else factory_enjoy(p, song);
+    atw_setup(p);
+    ATW_PUT(p, 2, ATW_RIFF, 95, 16);
+    if (i == 2) ATW_PUT(p, 3, ATW_CHORUS, 100, 64);
+    else ATW_PUT(p, 3, ATW_VERSE, 100, 64);
+    ATW_PUT(p, 4, ATW_GTR, 95, 64);
+    if (i == 0) {                                                       /* T6: la cola del bajo en otra B-MINI */
+        bm_track_set_engine(p, 5, ENG_MINI); snd(p, 5, 0);
+        p->trk[5].macro[0] = 40;                                        /* CUTOFF cerrado: la intro lo abre */
+        p->trk[5].level = 76; p->trk[5].rsend = 0;
+        ATW_PUT(p, 5, ATW_RUN, 100, 16);
+        scene_set(song, i, 0, 0x1F, 0);
+        scene_set(song, i, 2, 0x32, ATW_DISCO);
+        scene_set(song, i, 3, 0x22, ATW_DISCO);
+        return;
+    }
+    ATW_PUT(p, 5, ATW_KEYS, 80, 32);
+    if (i == 1) {
+        scene_set(song, i, 0, 0x20, ATW_DISCO);
+        scene_set(song, i, 2, 0x36, ATW_DISCO);
+        scene_set(song, i, 3, 0x34, ATW_CLOSED);
+    } else {
+        scene_set(song, i, 0, 0x22, ATW_DISCO);
+        scene_set(song, i, 2, 0x22, ATW_CHAT);
+        scene_set(song, i, 3, 0x14, ATW_CLOSED);
+    }
 }
 
 /* La escena B de fábrica en todos los patrones: los seis canales muteados, la batería también (pedido del
@@ -740,6 +896,10 @@ static void scenes_default(bm_song *song)
     memset(song->scene, 0, sizeof song->scene);
     for (int p = 0; p < BM_PATTERNS; p++) { song->scene[p][1].flags = SCN_STORED; song->scene[p][1].trk_mute = (uint8_t)((1u << BM_TRACKS) - 1u); }
 }
+
+#ifdef BM_TEMAS
+#include "privado/bm_tema_ets.inc"     /* no está en el repositorio: ver tools/build.py */
+#endif
 
 /* 0.4: sin loops de fábrica. El sampler toca tomas: las que se graban o se suben con
  * tools/fm1/toma.py. (El código de las fuentes de ROM queda sin fuentes.) */
@@ -756,7 +916,7 @@ static void midi_out_cb(void *u, uint8_t b)
 static void settings_defaults(bm_settings *s)
 {
     memset(s, 0, sizeof *s);
-    s->ver = BM_FMT; s->factory = BM_FACTORY_VER; s->sync_ppqn = 2; s->drive = 25; s->led_dim = 1; s->autosave = 1; s->enter = 2;
+    s->ver = BM_FMT; s->factory = BM_FACTORY_VER; s->sync_ppqn = 2; s->drive = 25; s->led_dim = 1; s->autosave = 0; s->enter = 2;
     /* dual_core apagado: en 0.6.1 venía encendido y en el aparato iba más lento que un núcleo (123 %
      * contra ~105 %). Desde 0.6.2 usa el núcleo 1 por interrupción (hal/fm1/fm1_cpu1.c), a prueba. */
 }
@@ -809,6 +969,7 @@ void bm_app_init(bm_app *a, const bm_platform *pf, uint32_t now)
             ok = 0;
         }
         if (ok) a->set = s;
+        a->set.autosave = 0;                       /* AUTOSAVE no está en SYSTEM: apagado (solo SAVE guarda) */
         if (ok && a->set.factory != BM_FACTORY_VER) {   /* patrones de fábrica nuevos: los guardados se borran (tomas, sonidos y ajustes se quedan) */
             bm_store_format(&a->store, pf->flash);
             a->set.factory = BM_FACTORY_VER;
@@ -829,15 +990,25 @@ void bm_app_init(bm_app *a, const bm_platform *pf, uint32_t now)
         bm_takes_scan(pf->flash, pf->flash_map, pf->user, a->take);
     }
     bm_lang_use(a->set.lang ? bm_app_lang_pack(a) : NULL);
-    if (fresh) {                                   /* los de fábrica: el 1 queda cargado (se guarda solo), el 2 y el 3 se escriben ya */
+    kit_use(a);                                    /* la batería acústica: la del usuario donde la hay */
+    if (fresh) {                                   /* los de fábrica: se escriben ya; el 1 queda cargado */
         if (mounted) for (int i = 1; i < BM_FACTORY_PATS; i++) { factory_pattern(&a->pat, &a->song, i); write_pattern(a, i); }
         factory_pattern(&a->pat, &a->song, 0);
         a->set.last_pat = 0;
         a->dirty = 1; a->song_dirty = 1; a->set_dirty = 1; a->t_edit = now;
     }
+    memcpy(a->saved_scene, a->song.scene, sizeof a->saved_scene);
+    if (fresh && mounted) {                        /* el 1 y sus escenas, ya: cambiar de patrón no guarda */
+        if (!write_pattern(a, 0)) a->dirty = 0;
+        if (!exec_job(a, JOB_SAVE_SONG, 0)) a->song_dirty = 0;
+    }
+#ifdef BM_TEMAS
+    if (mounted) tema_ets_instalar(a);
+#endif
     a->set.last_pat %= BM_PATTERNS;
     a->ctx.cur_pat = a->set.last_pat;
     a->ctx.st.pattern = a->set.last_pat;
+    bm_scene_home(&a->ctx);                        /* arranca en su escena A, como al cambiar de patrón */
     bm_engines_sync(&a->ctx);
     bm_seq_set_bpm(&a->ctx, a->pat.meta.bpm_x10);
     apply_settings(a);
@@ -920,12 +1091,11 @@ void app_select_pattern(bm_app *a, int idx)
     idx = bm_clampi(idx, 0, BM_PATTERNS - 1);
     if (app_playing(a)) {
         if (idx == a->ctx.st.pattern) { app_push(a, CMD_QUEUE, 0xFF, 0, 0); return; }
-        if (a->dirty && a->pend_obj >= 0 && a->pend_obj != a->ctx.st.pattern) { app_toast(a, "STOP TO SAVE"); return; }
         app_push(a, CMD_QUEUE, (uint8_t)idx, 0, 0);
         snprintf(b, sizeof b, TF("A%02d QUEUED"), idx + 1);
     } else {
         if (idx == a->ctx.st.pattern) return;
-        app_save_jobs(a, a->dirty);
+        if (a->pend_obj >= 0) app_job(a, JOB_FLUSH_PEND, 0);   /* solo lo que mandaste guardar */
         app_job(a, JOB_LOAD, idx);
         snprintf(b, sizeof b, TF("PATTERN A%02d"), idx + 1);
     }
@@ -937,6 +1107,7 @@ void bm_app_tick(bm_app *a, uint32_t now)
 {
     a->now = now;
     bm_status *st = &a->ctx.st;
+    if (a->offq_n) offq_run(a, now, -1, -1);
     if (a->view == V_BOOT && now - a->boot_t >= UI_BOOT_MS) { a->view = V_HOME; a->scr.force = 1; }
     bm_gesture_poll(&a->ges, now);
     app_input_tick(a);
@@ -952,18 +1123,22 @@ void bm_app_tick(bm_app *a, uint32_t now)
     if (st->edits != a->edits_seen) { a->edits_seen = st->edits; app_edited(a); }
     if (st->clip) { st->clip = 0; a->clip_until = now + 200; }
     if (st->swap_fail) { st->swap_fail = 0; app_toast(a, "NO CHANGE: STOP AND SAVE"); }
+    if (a->save_lost) { a->save_lost = 0; app_toast(a, "NOT SAVED: STOP FIRST"); }
     if (st->smp_unsaved && !st->smp_rec && !app_playing(a) && !a->njob && a->pf.flash) {   /* toma nueva: al parar */
         app_job(a, JOB_SAVE_TAKE, 0);
         app_toast(a, "SAVING THE TAKE");
     }
     if (a->take_dirty && !app_playing(a) && !a->njob && a->pf.flash && now - a->t_edit > 1500)
         for (int i = 0; i < BM_TAKES; i++) if (a->take_dirty & (1u << i)) app_job(a, JOB_TAKE_META, i);
-    if (a->set.autosave && !app_playing(a) && !a->njob && (a->dirty || a->pend_obj >= 0 || a->song_dirty || a->set_dirty)
-        && now - a->t_edit > UI_AUTOSAVE_MS && a->pf.flash) {
-        app_save_jobs(a, a->dirty);
-        if (a->song_dirty) app_job(a, JOB_SAVE_SONG, 0);
+    /* parado y quieto 10 s: los ajustes (no tienen SAVE) y lo que SAVE dejó en RAM van a la flash; los
+     * patrones y las escenas solo con AUTOSAVE, que viene apagado (pedido del usuario, 2026-10-25) */
+    bool quiet = !app_playing(a) && !a->njob && a->pf.flash && now - a->t_edit > UI_AUTOSAVE_MS && now - a->t_key > UI_AUTOSAVE_MS;
+    bool pats = a->set.autosave && (a->dirty || a->song_dirty);
+    if (quiet && (pats || a->pend_obj >= 0 || a->set_dirty)) {
+        app_save_jobs(a, a->set.autosave && a->dirty);
+        if (a->set.autosave && a->song_dirty) app_save_song(a);
         if (a->set_dirty) app_job(a, JOB_SAVE_GLOB, 0);
-        a->autosave_until = now + UI_TOAST_MS;
+        if (pats) a->autosave_until = now + UI_TOAST_MS;
     }
     if (a->ext_take_del && !app_playing(a)) {      /* pedido de la consola: como N11 en TOMAS */
         int id = a->ext_take_del - 1;

@@ -96,6 +96,15 @@ def longrun(args):
     docker(GCC_IMAGE, cmd)
 
 
+def tema():
+    """tests/privado/test_tema_ets.c: las transcripciones privadas (core/privado/); el audio queda en build/out"""
+    os.makedirs(os.path.join(ROOT, 'build', 'out'), exist_ok=True)
+    docker(GCC_IMAGE,
+           cxx_objs('g++', 'build/obj') +
+           f'gcc {CFLAGS} -DBM_TEMAS=1 {SRC} tests/privado/test_tema_ets.c build/obj/*.o -lstdc++ -lm -o build/test_tema_ets && '
+           './build/test_tema_ets build/out')
+
+
 def web():
     lang()
     docker(EMSDK_IMAGE,
@@ -150,22 +159,28 @@ def fm1(app):
     out = os.path.join(ROOT, 'build', 'fm1')
     os.makedirs(out, exist_ok=True)
     env = dict(os.environ, MSYS_NO_PATHCONV='1')
-    cmd = ('ulimit -n 8096; make -s -C /src/hal/fm1/sdk SDK=/sdk OUT=/tmp/fm1 APP=%s && '
+    # BM_TEMAS=1: agrega las transcripciones de core/privado/. Ese firmware es solo para tu aparato: se queda
+    # en build/fm1/ con otro nombre y no pasa por web/fm1/ (lo que ofrece el instalador público).
+    temas = os.environ.get('BM_TEMAS') == '1'
+    cmd = ('ulimit -n 8096; make -s -C /src/hal/fm1/sdk SDK=/sdk OUT=/tmp/fm1 APP=%s %s && '
            'cp /tmp/fm1/app.bin /src/build/fm1/app-%s.bin && cp /tmp/fm1/sections.txt /src/build/fm1/sections-%s.txt && '
            'cp /tmp/fm1/sdk.elf /src/build/fm1/sdk-%s.elf'
-           % (app, app, app, app))
+           % (app, 'EXTRA_DEFINES=-DBM_TEMAS=1' if temas else '', app, app, app))
     r = subprocess.run(['docker', 'run', '--rm', '-v', ROOT.replace('\\', '/') + ':/src',
                         '-v', AC79_SDK.replace('\\', '/') + ':/sdk:ro', '-v', JIELI_VOLUME + ':/opt/jieli:ro',
                         GCC_IMAGE, 'bash', '-c', cmd], env=env)
     if r.returncode:
         sys.exit(r.returncode)
     ram_check(os.path.join(out, 'sections-%s.txt' % app))
-    base = 'bubba-%s-%s' % ('diag' if app == 'diag' else 'machine', version())
+    base = 'bubba-%s-%s%s' % ('diag' if app == 'diag' else 'machine', version(), '-privado' if temas else '')
     pkg = os.path.join(out, base + '.fwsc')
     r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'fm1', 'fwsc.py'), 'armar', FM1_V15,
                         os.path.join(out, 'app-%s.bin' % app), pkg, '--vm', '0xE5000:0x8000'])
     if r.returncode:
         sys.exit(r.returncode)
+    if temas:
+        print('firmware privado, no lo publiques: build/fm1/%s.fwsc' % base)
+        return
     # El .fwsc armado va a la release de GitHub (lo pide el FM-1 Firmware Hub) y desde 0.6 también al
     # sitio: el instalador web lo instala tal cual, sin pedir el V15 (plug and play). El app.bin queda
     # para versiones viejas y para armar el paquete en el navegador si alguien trae su propio V15.
@@ -240,6 +255,8 @@ def main():
         web()
     if what == 'longrun':
         longrun(sys.argv[2:])
+    if what == 'tema':
+        tema()
     if what == 'fm1':
         fm1(sys.argv[2] if len(sys.argv) > 2 else 'diag')
     if what in ('site', 'all'):

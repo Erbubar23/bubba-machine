@@ -46,7 +46,7 @@ enum {
 /* Lo que escribe el instalador es [0, 0x93000) y lo escribe el cargador oficial; el firmware
  * nunca toca eso. 0x97000-0xECFFF es la zona de datos (en el firmware de fábrica, toda era
  * la "VM" del SDK). Mapa de Bubba Machine:
- *   0x97000 patrones · 0xBF000 arranques · 0xC0000 tomas y sonidos del usuario · 0xD9000 idioma
+ *   0x97000 patrones · 0xB3000 batería del usuario · 0xBF000 arranques · 0xC0000 tomas y sonidos del usuario · 0xD9000 idioma
  *   0xDD000 ajustes globales
  *   0xE0000 cargador en espera · 0xE5000 VM del SDK (32 KiB, su tamaño por defecto)
  * Por encima de 0xED000 quedan BTIF, USR y la MAC del aparato: no se tocan nunca. */
@@ -113,6 +113,9 @@ void     fm1_keys_frame(uint8_t raw[FM1_NCOL], const uint8_t led[FM1_NCOL]);   /
 void fm1_scan_start(void);
 void fm1_scan_stop(void);
 int  fm1_scan_edge(int *down);                            /* un flanco (id 0..40) o -1 */
+int  fm1_scan_edge_t(int *down, uint32_t *t_us);         /* lo mismo con la hora del cambio (fm1_scan_now_us) */
+int  fm1_scan_pending(void);                             /* hay cambios de tecla sin leer */
+uint32_t fm1_scan_lost(void);                            /* cambios que no entraron en la cola */
 int  fm1_scan_encoder(int e);                             /* pasos de la perilla e desde la última vez */
 int  fm1_scan_is_down(int id);
 void fm1_scan_led(int id, uint8_t level);                 /* LED_OFF..LED_BREATH (core/bm_types.h) */
@@ -169,6 +172,11 @@ enum {
     FM1_STAT_NAN_FIX,       /* NaN resets in the mix (bm_status.nan_fix) */
     FM1_STAT_SCAN_LAT,      /* the longest delay of a scan interrupt, us (an LED that stayed on longer) */
     FM1_STAT_SCAN_KICK,     /* 0.9.2: times the main loop re-armed a stalled scan timer */
+    FM1_STAT_KEY_LAT, FM1_STAT_KEY_LAT_MAX,   /* 0.10.1: from the key change to the UI handling it, us (last, longest) */
+    FM1_STAT_KEY_LOST,      /* key changes that did not fit in the scan queue */
+    FM1_STAT_CMD_LOST,      /* UI -> audio commands that did not fit (bm_app.cmd_lost) */
+    FM1_STAT_OFF_LATE,      /* note-offs held back by the UI (queue full, or a tap shorter than the lag) */
+    FM1_STAT_COSTO0, FM1_STAT_COSTO_MIX = FM1_STAT_COSTO0 + 6,   /* µs por render de T1..T6 y de la mezcla (pico que baja 1/16) */
     FM1_STAT_N
 };
 
@@ -195,6 +203,7 @@ int  fm1_toma(int sub, uint32_t a, uint32_t b, const uint8_t *nib, uint32_t nn);
  * activar · 3 quitar (vuelve el inglés). Solo con el transporte parado. Devuelve 0 si se aceptó. */
 int  fm1_idioma(int sub, uint32_t off, const uint8_t *nib, uint32_t nn);
 int  fm1_sonido(int sub, uint32_t off, const uint8_t *nib, uint32_t nn);   /* consola 22: sonidos (.bsnap, bancos de BX-7) */
+int  fm1_kit(int sub, uint32_t off, const uint8_t *nib, uint32_t nn);      /* consola 24: la batería acústica del usuario */
 void fm1_lcd_speed(int fast);
 int  fm1_informe(int sub, int idx, uint8_t *out, int cap);   /* consola 23: memoria, tomas y sonidos */                       /* SPI de la pantalla: 30 MHz (1) o 12 MHz (0) */
 uint32_t fm1_scan_now_us(void);                     /* reloj de microsegundos (TIMER5) */

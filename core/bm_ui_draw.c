@@ -514,7 +514,7 @@ static void roll_layout(const bm_app *a, int t)
 static bool roll_sounding(const bm_app *a, int t, int note)
 {
     if (t >= BM_TR_TRACKS)
-        for (int k = 0; k < BM_EVENTS; k++) if (a->ctx.gate[t - BM_TR_TRACKS][k].ticks && a->ctx.gate[t - BM_TR_TRACKS][k].note == note) return true;
+        for (int k = 0; k < BM_GATES; k++) if (a->ctx.gate[t - BM_TR_TRACKS][k].ticks && a->ctx.gate[t - BM_TR_TRACKS][k].note == note) return true;
     for (int k = 0; k < BM_KEYS; k++)
         if (a->keys_down[k] && a->key_trk[k] == t)
             for (int i = 0; i < a->key_nn[k]; i++) if (a->key_notes[k][i] == note) return true;
@@ -1718,6 +1718,64 @@ static void slicer_trim(bm_gfx *g, const bm_app *a)
     slicer_knob_row(g, a, slicer_knobs(a), 152, 10);
 }
 
+/* CHOP: arriba la toma entera con el corte; en el medio la ventana grande con el corte entre corchetes
+ * y dónde empiezan los pads que ya tienen un trozo de esta toma (su número); abajo las cuatro perillas */
+static void slicer_chop_draw(bm_gfx *g, const bm_app *a)
+{
+    const bm_status *st = &a->ctx.st;
+    uint16_t col = bm_track_color(1);
+    bm_smp_src m;
+    uint32_t a0, n;
+    char b[8];
+    int src = slicer_chop(a, &m, &a0, &n);
+    if (src < 0) {
+        if (gfx_strip_hit(g, 80, 30)) {
+            gfx_text_c(g, 120, 80, T("NO TAKE"), col, 2);
+            gfx_text_c(g, 120, 100, T("SAMPLE ONE: BLACK 11"), C_GREY, 1);
+        }
+        slicer_knob_row(g, a, slicer_knobs(a), 152, 10);
+        return;
+    }
+    uint32_t a1 = a0 + n, v0, v1;
+    slicer_chop_view(a, &v0, &v1);
+    uint32_t span = v1 > v0 ? v1 - v0 : 1;
+    if (gfx_strip_hit(g, 38, 10)) {                             /* la toma entera */
+        wave_fill(&w_ov, &m, 0, m.len, false);
+        int s0 = (int)((uint64_t)a0 * WV_W / m.len), s1 = (int)((uint64_t)a1 * WV_W / m.len);
+        wave_draw(g, &w_ov, 38, 10, s0, s1 > s0 ? s1 : s0 + 1, C_DGREY, col);
+        int x0 = 4 + (int)((uint64_t)v0 * WV_W / m.len), x1 = 4 + (int)((uint64_t)v1 * WV_W / m.len);
+        if (v1 - v0 < m.len) gfx_rect(g, x0, 38, x1 - x0 > 2 ? x1 - x0 : 2, 10, C_WHITE);   /* la ventana de abajo */
+    }
+    int wy = 52, wh = 84;
+#define VX(q) (4 + (int)(((int64_t)(q) - (int64_t)v0) * WV_W / (int64_t)span))
+    if (gfx_strip_hit(g, wy, wh + 1)) {
+        wave_fill(&w_main, &m, v0, v1, false);
+        int bx0 = bm_clampi(VX(a0), 4, 236), bx1 = bm_clampi(VX(a1), 4, 236);
+        if (bx1 > bx0) gfx_fill(g, bx0, wy, bx1 - bx0, wh, C_DDGREY);
+        gfx_hline(g, 4, wy + wh / 2, WV_W, C_DDGREY);
+        wave_draw(g, &w_main, wy, wh, bx0 - 4, bx1 - 4, C_DGREY, col);
+        for (int i = 0; i < BM_LANES; i++) {                    /* los pads de esta toma: dónde empiezan */
+            const bm_pad *o = &a->pat.pad[i];
+            if (!bm_pad_ok(o) || o->src != src || o->start < v0 || o->start >= v1) continue;
+            int x = VX(o->start);
+            gfx_vline(g, x, wy, wh, C_GREY);
+            snprintf(b, sizeof b, "%d", i + 1);
+            gfx_small(g, x + 2, wy + wh - 7, b, C_GREY);
+        }
+        if (a0 >= v0 && a0 < v1) {                              /* el corte: corchetes */
+            int x = VX(a0);
+            gfx_vline(g, x, wy, wh, C_CYAN); gfx_hline(g, x, wy, 5, C_CYAN); gfx_hline(g, x, wy + wh - 1, 5, C_CYAN);
+        }
+        if (a1 > v0 && a1 <= v1) {
+            int x = VX(a1) - 1;
+            gfx_vline(g, x, wy, wh, C_CYAN); gfx_hline(g, x - 4, wy, 5, C_CYAN); gfx_hline(g, x - 4, wy + wh - 1, 5, C_CYAN);
+        }
+        if (st->smp_pos_src == src && st->smp_pos >= v0 && st->smp_pos < v1) gfx_vline(g, VX(st->smp_pos), wy, wh, C_ORANGE);   /* lo que suena */
+    }
+#undef VX
+    slicer_knob_row(g, a, slicer_knobs(a), 152, 10);
+}
+
 /* el pad entero (su tramo de la toma), al derecho o al revés como suena */
 static void slicer_pad_wave(bm_gfx *g, const bm_app *a, int y, int h, uint16_t c)
 {
@@ -1758,7 +1816,8 @@ static void draw_slicer(bm_gfx *g, const bm_app *a)
     case BXP_GLO: mach_list(g, a, 40, 38); return;
     default: break;
     }
-    if (slicer_sub(a) == 0) { slicer_trim(g, a); return; }
+    if (slicer_sub(a) == SLE_CHOP) { slicer_chop_draw(g, a); return; }
+    if (slicer_sub(a) == SLE_TRIM) { slicer_trim(g, a); return; }
     slicer_knob_row(g, a, slicer_knobs(a), 66, 18);              /* SOUND: las cuatro perillas y el pad como suena */
     slicer_pad_wave(g, a, 128, 64, col);
 }

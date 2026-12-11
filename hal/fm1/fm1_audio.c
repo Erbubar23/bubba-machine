@@ -22,7 +22,13 @@
  * computed right away (0.8.1: before, both halves went silent and the task slept a 10 ms tick, so
  * each late block was an audible gap). Only after LATE_SEGUIDOS late blocks in a row (the audio
  * cannot keep up at all) does the task leave the free half silent and give up one tick, so the
- * rest of the system (and the watchdog) still get time. */
+ * rest of the system (and the watchdog) still get time.
+ * 0.10.1: a reserve. The task computes RESERVA blocks ahead into a little queue and the interrupt
+ * copies the oldest one into the free half (2 KiB, a few µs). A render that takes longer than a half
+ * (a step where every machine starts a note at once) is made up by the light ones after it instead
+ * of being a gap: late now means the queue was empty when the half came due. Each reserve block costs
+ * one half more of latency (5.8 ms) and 2 KiB of RAM; with one, Around the World still ran dry every
+ * ~2 s (two dense steps in a row), so two. */
 #include <string.h>
 #include "app_config.h"
 #include "system/includes.h"
@@ -42,6 +48,11 @@ static volatile uint8_t libre;
 static int en_marcha, tarea, mudo;
 static OS_SEM sem;
 
+#define RESERVA 3u                                        /* bloques listos por adelantado (2 de reserva) */
+#define COLA_PALABRAS (256u * 2u)                         /* fm1_main.c HALF_FRAMES, estéreo */
+static int32_t cola[RESERVA][COLA_PALABRAS];
+static volatile uint32_t cola_w, cola_r;                  /* bloques escritos (la tarea) y sacados (la interrupción) */
+
 static void codec_linea(uint32_t io, int v)
 {
     gpio_set_die(io, 1);
@@ -57,6 +68,17 @@ static ___interrupt void alnk0_isr(void)
         return;
     libre = (uint8_t)(((JL_ALNK0->CON0 >> 15) & 1u) ^ 1u);   /* la mitad que no suena */
     JL_ALNK0->CON2 |= 0x08u;
+    if (!mudo) {
+        int32_t *h = buf + (uint32_t)libre * half_words;
+        if (cola_w != cola_r) {
+            memcpy(h, cola[cola_r % RESERVA], half_words * 4u);
+            cola_r++;
+        } else {
+            memset(h, 0, half_words * 4u);
+            if (cola_r)                                   /* (antes del primer bloque no cuenta) */
+                late++;
+        }
+    }
     seq++;
     os_sem_post(&sem);
 }
@@ -76,37 +98,35 @@ static void audio_task(void *p)
             os_time_dly(1);
             continue;
         }
-        os_sem_pend(&sem, 0);
-        uint32_t s = seq, t0 = fm1_scan_now_us();
-        int32_t *h = buf + (uint32_t)libre * half_words;
-        calculando = 1;
-        if (render && en_marcha)
-            render(h, half_words / 2u);
-        else
-            memset(h, 0, half_words * 4u);
-        halves++;
-        calculando = 0;
-        uint32_t dt = fm1_scan_now_us() - t0;
-        if (dt > 1000000u)
-            dt = 0;                                       /* el reloj no anda (barrido apagado) */
-        fm1_stat[FM1_STAT_RENDER_LAST] = dt;
-        if (dt > fm1_stat[FM1_STAT_RENDER_MAX])
-            fm1_stat[FM1_STAT_RENDER_MAX] = dt;
-        fm1_stat[FM1_STAT_RENDER_AVG] = (fm1_stat[FM1_STAT_RENDER_AVG] * 15u + dt) / 16u;
-        fm1_stat[FM1_STAT_AUDIO_CPU] = current_cpu_id();
-        if (seq != s) {                                   /* se liberó otra mitad mientras calculaba */
-            late++;
-            if (seq - s > 1u)                             /* more than one behind: only the next one counts */
-                os_sem_set(&sem, 1);
-            if (++seguidos >= LATE_SEGUIDOS) {
+        while (cola_w - cola_r < RESERVA) {               /* la cola llena: el que suena y la reserva */
+            uint32_t l0 = late, t0 = fm1_scan_now_us();
+            int32_t *h = cola[cola_w % RESERVA];
+            calculando = 1;
+            if (render && en_marcha)
+                render(h, half_words / 2u);
+            else
+                memset(h, 0, half_words * 4u);
+            halves++;
+            calculando = 0;
+            cola_w++;
+            uint32_t dt = fm1_scan_now_us() - t0;
+            if (dt > 1000000u)
+                dt = 0;                                   /* el reloj no anda (barrido apagado) */
+            fm1_stat[FM1_STAT_RENDER_LAST] = dt;
+            if (dt > fm1_stat[FM1_STAT_RENDER_MAX])
+                fm1_stat[FM1_STAT_RENDER_MAX] = dt;
+            fm1_stat[FM1_STAT_RENDER_AVG] = (fm1_stat[FM1_STAT_RENDER_AVG] * 15u + dt) / 16u;
+            fm1_stat[FM1_STAT_AUDIO_CPU] = current_cpu_id();
+            /* the queue ran dry while it computed, LATE_SEGUIDOS times in a row: the audio cannot keep
+             * up at all; one tick for the rest of the system (and the watchdog) */
+            if (late == l0)
                 seguidos = 0;
-                os_sem_set(&sem, 0);
-                memset(buf + (uint32_t)libre * half_words, 0, half_words * 4u);   /* the free half only */
+            else if (++seguidos >= LATE_SEGUIDOS) {
+                seguidos = 0;
                 os_time_dly(1);
             }
-        } else {
-            seguidos = 0;
         }
+        os_sem_pend(&sem, 0);
     }
 }
 
@@ -115,8 +135,11 @@ void fm1_audio_start(int32_t *dma, uint32_t frames_per_half, fm1_audio_render cb
     fm1_stat[FM1_STAT_BUDGET] = frames_per_half * 1000000u / BM_FS_OUT_HZ;
     buf = dma;
     half_words = frames_per_half * 2u;
+    if (half_words > COLA_PALABRAS)
+        half_words = COLA_PALABRAS;
     render = cb;
     memset(buf, 0, half_words * 2u * 4u);
+    cola_r = cola_w;                                      /* lo que quedó en la cola, fuera */
 
     codec_linea(IO_PORTC_06, 0);                          /* codec deshabilitado mientras se configura */
     os_time_dly(1);

@@ -4,13 +4,17 @@
  * teníamos (cada pad, su inicio y su largo dentro de una toma; pueden encimarse). Sus botones:
  *   SEQ        la rejilla por pasos (V_CH, la de la batería); SEQ otra vez: LENGTH AND SPEED
  *   LFO, SCL   en la rejilla: ACCENTS y MUTE PADS
- *   EDIT       TRIM: la onda de la toma con el pad, START LENGTH ZOOM; negras AUTO, 8 y 16 cortan la
- *              toma del pad en los pads 1..n y escriben la secuencia que suena como ella; la negra 11
- *              (SAMPLE) graba lo que suena (K4: cuántos compases) · SOUND: PITCH LEVEL MODE REVERSE
+ *   EDIT       CHOP: la toma entera y un corte que se arma con START LENGTH (ZOOM); una blanca lo pone
+ *              en ese pad (y suena) y el corte siguiente empieza donde terminó; la negra 6 (PLAY) lo
+ *              escucha; PRESETS elige la toma · TRIM: la onda de la toma con el pad, START LENGTH ZOOM ·
+ *              en las dos, negras AUTO, 8 y 16 cortan la toma en los pads 1..n y escriben la secuencia
+ *              que suena como ella; la negra 11 (SAMPLE) graba lo que suena (K4: cuántos compases) ·
+ *              SOUND: PITCH LEVEL MODE REVERSE
  *   ENV        ATTACK RELEASE y el loop del modo LOOP (LOOP START / END)
  *   FX         como las de panel: DISTORTION; pág 2 CHORUS y REVERB (el DELAY, desde HOME)
  *   GLO        LENGTH (todos los pads), MIDI CH, MIDI OUT; pág 2 RESET
- *   blancas    los 16 pads (suena y se elige) · ALGORITHM el pad · PRESETS su toma (entera)
+ *   blancas    los 16 pads (suena y se elige; en CHOP, además recibe el corte) · ALGORITHM el pad ·
+ *              PRESETS su toma (entera; en CHOP, la toma que se corta)
  * Un menú con páginas no se sale: su botón otra vez pasa a la siguiente; el de una página, otra vez,
  * vuelve a la rejilla. HOME sale a la consola. */
 #include <stdio.h>
@@ -27,13 +31,15 @@ static const char *const DIRS[2] = {"FWD", "REV"};
 static const char *const ZOOMS[4] = {"X1", "X2", "X4", "X8"};
 
 /* lo que mueve cada perilla del Slicer (además de las de siempre: K_PRM, K_ON, K_TRK) */
-enum { S_START = 1, S_LEN, S_ZOOM, S_BARS, S_PITCH, S_LEVEL, S_MODE, S_REV, S_ATK, S_REL, S_LOOPS, S_LOOPE, S_KLEN, S_RST };
+enum { S_START = 1, S_LEN, S_ZOOM, S_BARS, S_PITCH, S_LEVEL, S_MODE, S_REV, S_ATK, S_REL, S_LOOPS, S_LOOPE, S_KLEN, S_RST, S_CIN, S_CLEN };
 #define SK(n, id, mx) {n, K_SLICE, id, 0, mx, F_INT, NULL}
 
-static const bxp SL_EDIT[2][4] = {
+static const bxp SL_EDIT[3][4] = {
+    {SK("START", S_CIN, 255), SK("LENGTH", S_CLEN, 255), SK("ZOOM", S_ZOOM, 3), SK("SAMPLE", S_BARS, 2)},
     {SK("START", S_START, 255), SK("LENGTH", S_LEN, 255), SK("ZOOM", S_ZOOM, 3), SK("SAMPLE", S_BARS, 2)},
     {SK("PITCH", S_PITCH, 48), SK("LEVEL", S_LEVEL, 127), SK("MODE", S_MODE, PAD_MODES - 1), SK("REVERSE", S_REV, 1)}};
-static const char *const SL_EDIT_N[2] = {"TRIM", "SOUND"};
+static const char *const SL_EDIT_N[3] = {"CHOP", "TRIM", "SOUND"};
+#define CHOP_PLAY 5                                   /* la negra 6: escuchar el corte */
 static const bxp SL_ENV[4] = {SK("ATTACK", S_ATK, 127), SK("RELEASE", S_REL, 127), SK("LOOP IN", S_LOOPS, 254), SK("LOOP OUT", S_LOOPE, 255)};
 static const bxp SL_FX[2][4] = {
     {{"DRIVE", K_PRM, PX_DS_G, 0, 127, F_PCT, NULL}, {"TONE", K_PRM, PX_DS_T, 0, 127, F_PCT, NULL},
@@ -61,8 +67,9 @@ int slicer_page_of(int btn)
     }
 }
 
-static int pages(int p) { return p == BXP_ENV ? 1 : 2; }
+static int pages(int p) { return p == BXP_ENV ? 1 : p == BXP_MAIN ? 3 : 2; }
 int slicer_sub(const bm_app *a) { return a->bx.sub[a->bx.page % BXP_N] % pages(a->bx.page); }
+static bool chop_on(const bm_app *a) { return a->bx.page == BXP_MAIN && slicer_sub(a) == SLE_CHOP; }
 
 const bxp *slicer_knobs(const bm_app *a)
 {
@@ -84,16 +91,63 @@ bool slicer_take(const bm_app *a, int pad, bm_smp_src *m)
 
 /* la ventana de la onda: la toma entera (X1) o, con zoom, alrededor del inicio del pad (a un tercio,
  * para ver más de lo que sigue) */
+static void view_at(uint32_t len, uint32_t at, int zoom, uint32_t *v0, uint32_t *v1)
+{
+    uint32_t span = len >> (zoom & 3);
+    if (span < 232) span = len < 232 ? len : 232;
+    uint32_t s = at > span / 3 ? at - span / 3 : 0;
+    if (s + span > len) s = len - span;
+    *v0 = s; *v1 = s + span;
+}
+
 void slicer_view(const bm_app *a, uint32_t *v0, uint32_t *v1)
 {
     bm_smp_src m;
     *v0 = *v1 = 0;
-    if (!slicer_take(a, pad_sel(a), &m)) return;
-    uint32_t span = m.len >> (a->bx.szoom & 3), at = cpad(a)->start;
-    if (span < 232) span = m.len < 232 ? m.len : 232;
-    uint32_t s = at > span / 3 ? at - span / 3 : 0;
-    if (s + span > m.len) s = m.len - span;
-    *v0 = s; *v1 = s + span;
+    if (slicer_take(a, pad_sel(a), &m)) view_at(m.len, cpad(a)->start, a->bx.szoom, v0, v1);
+}
+
+/* ------------------------------------------------------------ CHOP: un corte sobre una toma */
+static uint32_t take_end(const bm_smp_src *m) { return m->len > 0xFFFFu ? 0xFFFFu : m->len; }   /* lo que un pad alcanza */
+
+/* la toma que se corta: la elegida (con el corte armado); si no, la del pad elegido o la primera */
+static int chop_src(const bm_app *a)
+{
+    if (a->bx.clen && a->bx.csrc < BM_TAKES && a->take[a->bx.csrc].valid) return a->bx.csrc;
+    const bm_pad *p = cpad(a);
+    if (bm_pad_ok(p) && p->src < BM_TAKES && a->take[p->src].valid) return p->src;
+    for (int i = 0; i < BM_TAKES; i++) if (a->take[i].valid) return i;
+    return -1;
+}
+
+/* el corte: sin armar (o de otra toma), la toma entera */
+int slicer_chop(const bm_app *a, bm_smp_src *m, uint32_t *in, uint32_t *len)
+{
+    int s = chop_src(a);
+    if (s < 0 || !bm_app_src_info(a, (uint8_t)s, m) || !m->len) return -1;
+    uint32_t e = take_end(m), i = a->bx.cin, n = a->bx.clen;
+    if (s != a->bx.csrc || !n || i >= e) { i = 0; n = e; }
+    if (i + n > e) n = e - i;
+    *in = i; *len = n;
+    return s;
+}
+
+void slicer_chop_view(const bm_app *a, uint32_t *v0, uint32_t *v1)
+{
+    bm_smp_src m;
+    uint32_t i, n;
+    *v0 = *v1 = 0;
+    if (slicer_chop(a, &m, &i, &n) >= 0) view_at(m.len, i, a->bx.szoom, v0, v1);
+}
+
+/* el corte queda armado (para moverlo o ponerlo en un pad) */
+static int chop_fix(bm_app *a, bm_smp_src *m)
+{
+    uint32_t i, n;
+    int s = slicer_chop(a, m, &i, &n);
+    if (s < 0) return -1;
+    a->bx.csrc = (uint8_t)s; a->bx.cin = (uint16_t)i; a->bx.clen = (uint16_t)n;
+    return s;
 }
 
 /* compases que entran en una toma nueva (SAMPLE): 1, 2 o 4, los que caben en la RAM de grabación */
@@ -127,6 +181,12 @@ int slicer_get(const bm_app *a, const bxp *p)
     case S_LOOPS: return d->loop_s;
     case S_LOOPE: return d->loop_e;
     case S_KLEN: return tr->lane[pad_sel(a)].len ? tr->lane[pad_sel(a)].len : 16;
+    case S_CIN: case S_CLEN: {
+        bm_smp_src m;
+        uint32_t i, n;
+        if (slicer_chop(a, &m, &i, &n) < 0) return 0;
+        return (int)(p->idx == S_CIN ? i : n);
+    }
     default: return 0;
     }
 }
@@ -140,6 +200,7 @@ bool slicer_live(const bm_app *a, const bxp *p)
     switch (p->idx) {
     case S_LOOPS: case S_LOOPE: return ok && cpad(a)->mode == PAD_LOOP;
     case S_START: case S_LEN: case S_PITCH: case S_MODE: case S_REV: case S_ATK: case S_REL: return ok;
+    case S_CIN: case S_CLEN: return chop_src(a) >= 0;
     default: return true;
     }
 }
@@ -155,7 +216,7 @@ void slicer_fmt(const bm_app *a, const bxp *p, int v, char *b, int cap)
 {
     if (p->kind != K_SLICE) { mach_fmt(p, v, b, cap); return; }
     switch (p->idx) {
-    case S_START: case S_LEN: ms(b, cap, (uint32_t)v); break;
+    case S_START: case S_LEN: case S_CIN: case S_CLEN: ms(b, cap, (uint32_t)v); break;
     case S_ZOOM: snprintf(b, (size_t)cap, "%s", ZOOMS[v & 3]); break;
     case S_BARS: snprintf(b, (size_t)cap, v ? "%d BARS" : "%d BAR", bars_of(v)); break;
     case S_PITCH: snprintf(b, (size_t)cap, v > 24 ? "+%d ST" : "%d ST", v - 24); break;   /* el snprintf del SDK no tiene %+d */
@@ -178,6 +239,10 @@ int slicer_pct(const bm_app *a, const bxp *p, int v)
     switch (p->idx) {
     case S_START: return slicer_take(a, pad_sel(a), &m) ? (int)((uint32_t)v * 255u / m.len) : 0;
     case S_LEN: return slicer_take(a, pad_sel(a), &m) ? (int)((uint32_t)v * 255u / m.len) : 0;
+    case S_CIN: case S_CLEN: {
+        uint32_t i, n;
+        return slicer_chop(a, &m, &i, &n) >= 0 ? (int)((uint32_t)v * 255u / m.len) : 0;
+    }
     case S_BARS: return v * 127;
     case S_KLEN: return (v - 1) * 255 / (BM_STEPS - 1);
     default: return p->max ? v * 255 / p->max : 0;
@@ -222,6 +287,24 @@ static int trim(bm_app *a, int which, int d)
     return which ? p->len : p->start;
 }
 
+/* K de CHOP: igual que TRIM, sobre el corte (no toca ningún pad hasta que una blanca lo recibe) */
+static int chop_trim(bm_app *a, int which, int d)
+{
+    bm_smp_src m;
+    if (chop_fix(a, &m) < 0) return -1;
+    int32_t top = (int32_t)take_end(&m);
+    if (top < 64) return -1;
+    uint32_t v0, v1;
+    slicer_chop_view(a, &v0, &v1);
+    int32_t px = (int32_t)((v1 - v0) / 116u);
+    if (px < 8) px = 8;
+    int32_t s = a->bx.cin, end = s + a->bx.clen;
+    if (which == 0) s = bm_clampi(s + d * px, 0, end - 64);
+    else end = bm_clampi(end + d * px, s + 64, top);
+    a->bx.cin = (uint16_t)s; a->bx.clen = (uint16_t)(end - s);
+    return which ? a->bx.clen : a->bx.cin;
+}
+
 int slicer_turn(bm_app *a, const bxp *p, int d)
 {
     if (p->kind != K_SLICE) return mach_turn(a, p, d);
@@ -232,6 +315,8 @@ int slicer_turn(bm_app *a, const bxp *p, int d)
     switch (p->idx) {
     case S_START: return trim(a, 0, d);
     case S_LEN: return trim(a, 1, d);
+    case S_CIN: return chop_trim(a, 0, d);
+    case S_CLEN: return chop_trim(a, 1, d);
     case S_ZOOM: v = bm_clampi(cur + step, 0, 3); a->bx.szoom = (uint8_t)v; return v == cur ? -1 : v;
     case S_BARS: v = bm_clampi(cur + step, 0, bars_max(a)); a->bx.sbars = (uint8_t)v; return v == cur ? -1 : v;
     case S_RST: sound_reset(a); return -1;
@@ -285,11 +370,19 @@ void slicer_grid_knob(bm_app *a, int k, int d) { if (k >= 0 && k < 4) turned(a, 
 void slicer_grid_legend(const bm_app *a, bm_legend L[4]) { slicer_legend_of(a, SL_GRID, L); }
 
 /* ------------------------------------------------------------ cortar y grabar */
+/* la toma que cortan AUTO, 8 y 16: en CHOP la que se corta; en TRIM la del pad (vacío: ninguna) */
+static int cut_src(const bm_app *a)
+{
+    if (chop_on(a)) return chop_src(a);
+    const bm_pad *p = cpad(a);
+    return bm_pad_ok(p) && p->src < BM_TAKES ? p->src : -1;
+}
+
 static void cut(bm_app *a, int how)
 {
-    const bm_pad *p = cpad(a);
-    if (!bm_pad_ok(p) || p->src >= BM_TAKES) return;      /* pad vacío: no hay qué cortar */
-    int n = app_kit_from_take(a, p->src, how);
+    int src = cut_src(a);
+    if (src < 0) return;                                  /* no hay qué cortar */
+    int n = app_kit_from_take(a, src, how);
     char b[30];
     snprintf(b, sizeof b, TF("%d PADS + SEQUENCE"), n);
     app_toast(a, b);
@@ -307,6 +400,64 @@ static void sample(bm_app *a)
     if (cap > bm_app_rec_room(a)) { app_toast(a, "NO ROOM: DELETE A TAKE"); return; }
     app_push_i(a, CMD_SMP_REC, 2, 0, 0, (int32_t)cap);
     app_toast(a, app_playing(a) ? "SAMPLE: NEXT BAR" : "SAMPLE ARMED: PRESS PLAY");
+}
+
+/* CHOP: la blanca recibe el corte (el resto del pad queda: tono, modo, envolvente) y suena; el corte
+ * siguiente empieza donde terminó este, del mismo largo (lo que quede de la toma) */
+static void chop_put(bm_app *a, int k, int w)
+{
+    bm_smp_src m;
+    if (chop_fix(a, &m) < 0) { app_pad_down(a, k, w); return; }   /* sin tomas: la tecla solo toca */
+    bm_pad *p = &a->pat.pad[w & 15];
+    if (!bm_pad_ok(p)) bm_pad_clear(p);
+    p->src = a->bx.csrc; p->start = a->bx.cin; p->len = a->bx.clen;
+    app_edited(a);
+    app_pad_down(a, k, w);
+    uint32_t e = take_end(&m), s = (uint32_t)a->bx.cin + a->bx.clen;
+    if (s + 64 <= e) {
+        a->bx.cin = (uint16_t)s;
+        if (s + a->bx.clen > e) a->bx.clen = (uint16_t)(e - s);
+    }
+    char b[24];
+    snprintf(b, sizeof b, TF("CUT ON PAD %d"), (w & 15) + 1);
+    app_toast(a, b);
+}
+
+/* PLAY: el corte suena mientras se sostiene */
+static void chop_play(bm_app *a, int k)
+{
+    bm_smp_src m;
+    if (chop_fix(a, &m) < 0) return;
+    a->bx.cplay = (uint8_t)(k + 1);
+    app_push_i(a, CMD_SMP_PREVIEW, 1, a->bx.csrc, 0, (int32_t)((uint32_t)a->bx.cin | (uint32_t)a->bx.clen << 16));
+}
+
+void slicer_key_up(bm_app *a, int k)
+{
+    if (a->bx.cplay != k + 1) return;
+    a->bx.cplay = 0;
+    app_push_i(a, CMD_SMP_PREVIEW, 0, 0, 0, 0);
+}
+
+/* PRESETS en CHOP: la toma que se corta (entera) */
+static void chop_pick(bm_app *a, int d)
+{
+    uint8_t list[BM_TAKES];
+    int n = 0, s = chop_src(a), i = 0;
+    for (int t = 0; t < BM_TAKES; t++) if (a->take[t].valid) list[n++] = (uint8_t)t;
+    if (!n) { app_toast(a, "NO TAKE"); return; }
+    while (i < n && list[i] != s) i++;
+    i = i >= n ? 0 : ((i + app_lst(a, d)) % n + n) % n;
+    slicer_chop_take(a, list[i]);
+    a->ov.on = 0;                                         /* la cabecera dice cuál */
+}
+
+/* la toma nueva (o la elegida) queda lista para cortar, entera */
+void slicer_chop_take(bm_app *a, int src)
+{
+    bm_smp_src m;
+    if (src < 0 || src >= BM_TAKES || !bm_app_src_info(a, (uint8_t)src, &m) || !m.len) return;
+    a->bx.csrc = (uint8_t)src; a->bx.cin = 0; a->bx.clen = (uint16_t)take_end(&m);
 }
 
 /* ------------------------------------------------------------ botones, teclas y perillas */
@@ -334,12 +485,16 @@ bool slicer_button(bm_app *a, int id, bm_gkind k)
 
 void slicer_key(bm_app *a, int k, int w, int b)
 {
-    if (w >= 0) { app_pad_down(a, k, w); return; }        /* blancas: los pads */
-    if (a->bx.page != BXP_MAIN || slicer_sub(a) != 0) return;   /* las negras, solo en TRIM */
+    if (w >= 0) {                                         /* blancas: los pads (en CHOP, reciben el corte) */
+        if (chop_on(a)) chop_put(a, k, w); else app_pad_down(a, k, w);
+        return;
+    }
+    if (a->bx.page != BXP_MAIN || slicer_sub(a) == SLE_SOUND) return;   /* las negras, solo en CHOP y TRIM */
     switch (b) {
     case 0: cut(a, 0); return;                            /* AUTO: en los golpes */
     case 1: cut(a, 8); return;
     case 2: cut(a, 16); return;
+    case CHOP_PLAY: if (chop_on(a)) chop_play(a, k); return;
     case 10: sample(a); return;
     default: return;
     }
@@ -360,7 +515,9 @@ void slicer_encoder(bm_app *a, int id, int d)
         else app_overlay(a, -1, ti, b, "", v * 17, -1, bm_track_color(SL));
         return;
     }
-    case ENC_PRESETS: app_enc_source(a, SL, d); return;   /* la toma del pad, entera */
+    case ENC_PRESETS:                                     /* la toma del pad, entera (en CHOP: la que se corta) */
+        if (chop_on(a)) chop_pick(a, d); else app_enc_source(a, SL, d);
+        return;
     default: break;
     }
     int k = id - ENC_K1;
@@ -395,13 +552,14 @@ const char *slicer_title(const bm_app *a, char *buf, int cap)
     case BXP_ENV: snprintf(buf, (size_t)cap, "%s", "ENV"); break;
     case BXP_FX: snprintf(buf, (size_t)cap, "FX %d/2 %s", s + 1, T(s ? "CHORUS REVERB" : "DISTORTION")); break;
     case BXP_GLO: snprintf(buf, (size_t)cap, "GLO %d/2", s + 1); break;
-    default: snprintf(buf, (size_t)cap, "%s %d/2", T(SL_EDIT_N[s]), s + 1); break;
+    default: snprintf(buf, (size_t)cap, "%s %d/3", T(SL_EDIT_N[s]), s + 1); break;
     }
     return buf;
 }
 
-/* las blancas son los 16 pads: el elegido ON, con toma MID (destella al sonar), vacío OFF. En TRIM, las
- * negras AUTO, 8 y 16 (con un pad que tenga toma) y SAMPLE (armado respira, grabando ON). */
+/* las blancas son los 16 pads: el elegido ON, con toma MID (destella al sonar), vacío OFF (en CHOP DIM:
+ * puede recibir el corte). En CHOP y TRIM, las negras AUTO, 8 y 16 (con una toma que cortar), en CHOP
+ * PLAY, y SAMPLE (armado respira, grabando ON). */
 void slicer_keys(const bm_app *a, bm_keyfn K[BM_KEYS])
 {
     memset(K, 0, sizeof(bm_keyfn) * BM_KEYS);
@@ -412,17 +570,22 @@ void slicer_keys(const bm_app *a, bm_keyfn K[BM_KEYS])
         bool ok = bm_pad_ok(&a->pat.pad[w]);
         snprintf(b, sizeof b, "P%d", w + 1);
         snprintf(f->label, sizeof f->label, "%s", b);
-        f->led = w == pad_sel(a) ? LED_ON : ok ? LED_MID : LED_OFF;
+        f->led = w == pad_sel(a) ? LED_ON : ok ? LED_MID : chop_on(a) ? LED_DIM : LED_OFF;
         f->color = col;
         f->live = (uint8_t)(ok && a->now < a->lane_flash[SL][w]);
     }
-    if (a->bx.page != BXP_MAIN || slicer_sub(a) != 0) return;
-    bool ok = bm_pad_ok(cpad(a)) && cpad(a)->src < BM_TAKES;
+    if (a->bx.page != BXP_MAIN || slicer_sub(a) == SLE_SOUND) return;
+    bool ok = cut_src(a) >= 0;
     static const char *const CUT[3] = {"AUTO", "8", "16"};
     for (int i = 0; i < 3; i++) {
         bm_keyfn *f = &K[bm_black_key(i)];
         snprintf(f->label, sizeof f->label, "%s", CUT[i]);
         f->led = ok ? LED_MID : LED_OFF; f->color = C_CYAN;
+    }
+    if (chop_on(a)) {
+        bm_keyfn *f = &K[bm_black_key(CHOP_PLAY)];
+        snprintf(f->label, sizeof f->label, "%s", "PLAY");
+        f->led = a->bx.cplay ? LED_ON : ok ? LED_MID : LED_OFF; f->color = C_GREEN;
     }
     const bm_status *st = &a->ctx.st;
     bm_keyfn *f = &K[bm_black_key(10)];
@@ -430,7 +593,8 @@ void slicer_keys(const bm_app *a, bm_keyfn K[BM_KEYS])
     f->led = st->smp_rec ? LED_ON : st->smp_armed ? LED_BREATH : LED_DIM; f->color = C_RED;
 }
 
-/* la cabecera: lo que graba SAMPLE, o el pad elegido y su toma */
+/* la cabecera: lo que graba SAMPLE; en CHOP la toma que se corta y qué hacen las blancas; si no, el
+ * pad elegido y su toma */
 void slicer_status(const bm_app *a, char *b, int cap, uint16_t *col)
 {
     const bm_status *st = &a->ctx.st;
@@ -443,6 +607,13 @@ void slicer_status(const bm_app *a, char *b, int cap, uint16_t *col)
     }
     if (st->smp_armed) { snprintf(b, (size_t)cap, "%s", T(app_playing(a) ? "SAMPLE: NEXT BAR" : "SAMPLE ARMED")); *col = C_RED; return; }
     char tk[16];
+    if (chop_on(a)) {
+        int s = chop_src(a);
+        if (s < 0) { snprintf(b, (size_t)cap, "%s", T("NO TAKE")); return; }
+        bm_app_src_name(a, (uint8_t)s, tk, sizeof tk);
+        snprintf(b, (size_t)cap, TF("%s  WHITE = PUT CUT"), tk);
+        return;
+    }
     if (bm_pad_ok(cpad(a))) bm_app_src_name(a, cpad(a)->src, tk, sizeof tk); else snprintf(tk, sizeof tk, "%s", T("EMPTY"));
     snprintf(b, (size_t)cap, "P%d %s", pad_sel(a) + 1, tk);
 }

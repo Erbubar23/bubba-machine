@@ -148,6 +148,17 @@ static int held_off(bm_engine *e, uint8_t note)
     return e->nheld ? e->held[e->nheld - 1] : 0xFF;
 }
 
+/* otra tecla en vivo de la pista sigue apretada (además de note) */
+static bool live_other(const bm_ctx *c, int t, uint8_t note)
+{
+    for (int w = 0; w < 4; w++) {
+        uint32_t m = c->live_held[t][w];
+        if (w == (note & 127) >> 5) m &= ~(1u << (note & 31));
+        if (m) return true;
+    }
+    return false;
+}
+
 static bool track_gated(const bm_ctx *c, int t)
 {
     for (int i = 0; i < BM_VOICES; i++) if (c->voice[i].active && c->voice[i].track == t && c->voice[i].gate && !c->voice[i].fade) return true;
@@ -248,7 +259,8 @@ static void acid_note_on(bm_engine *e, uint8_t note, uint8_t vel)
     held_on(e, note, track_gated(c, e->track));
     for (int i = 0; i < BM_VOICES; i++) {                       /* mono: la misma voz */
         bm_voice *v = &c->voice[i];
-        if (v->active && v->track == e->track && !v->fade) { acid_voice_start(e, v, note, vel, lk, (slide || e->live_next) && v->gate); return; }
+        /* del teclado, ligada solo si otra tecla sigue apretada: una nota del patrón sonando no la hace deslizar */
+        if (v->active && v->track == e->track && !v->fade) { acid_voice_start(e, v, note, vel, lk, (slide || (e->live_next && live_other(c, e->track, note))) && v->gate); return; }
     }
     bm_voice *v = bm_voice_get(c, e->track, note, vel, lk, 0);
     if (v) acid_voice_start(e, v, note, vel, lk, 0);
@@ -296,6 +308,7 @@ static void acid_init(bm_engine *e) { common_init(e); bm_acid_init((float)BM_FS)
 #define DRUM_GAIN 30000.0f
 
 static int drum_mod(int base, int macro) { return bm_clampi(base + macro - 64, 0, 127); }
+static uint32_t hum_;                      /* el azar de cada golpe: arranca igual en cada arranque (drum_init) */
 
 static void drum_voice_start(bm_engine *e, bm_voice *v, uint8_t note, uint8_t vel, const uint8_t lk[4], uint8_t legato)
 {
@@ -313,8 +326,13 @@ static void drum_voice_start(bm_engine *e, bm_voice *v, uint8_t note, uint8_t ve
     int model = ln->model % DRM_COUNT;
     float semis = (float)(drum_mod(ln->tune, eff(v, t, 1)) - 64) * 0.375f;
     float hz = (float)bm_drm_base_hz[model] * exp2f(semis / 12.0f);
-    bm_drm_trigger((int)(v - c->voice), model, hz, drum_mod(ln->tone, eff(v, t, 0)) / 127.0f,
-                   drum_mod(ln->decay, eff(v, t, 2)) / 127.0f, drum_mod(ln->color, eff(v, t, 3)) / 127.0f, vel / 127.0f);
+    /* lo orgánico (2026-10-26): ningún golpe sale idéntico, como en una máquina analógica: ±0.4 % de tono,
+     * ±1 % de caída y ±3 % de golpe, al azar */
+    float r[3];
+    for (int i = 0; i < 3; i++) { hum_ = hum_ * 1664525u + 1013904223u; r[i] = (float)(int32_t)hum_ * (1.0f / 2147483648.0f); }
+    float dec = drum_mod(ln->decay, eff(v, t, 2)) / 127.0f + 0.01f * r[1], acc = vel / 127.0f * (1.0f + 0.03f * r[2]);
+    bm_drm_trigger((int)(v - c->voice), model, hz * (1.0f + 0.004f * r[0]), drum_mod(ln->tone, eff(v, t, 0)) / 127.0f,
+                   dec < 0.0f ? 0.0f : dec > 1.0f ? 1.0f : dec, drum_mod(ln->color, eff(v, t, 3)) / 127.0f, acc > 1.0f ? 1.0f : acc);
 }
 
 static void drum_note_on(bm_engine *e, uint8_t note, uint8_t vel)
@@ -331,7 +349,7 @@ static void drum_note_on(bm_engine *e, uint8_t note, uint8_t vel)
         if (v->active && v->track == e->track && (v->sound == snd || (choke && v->choke == choke))) bm_voice_fade(v);
     }
     int m = ln->model % DRM_COUNT;
-    if ((m == DRM_BD_ANALOG || m == DRM_BD_SINTE) && e->track == 0 && c->sc_trig_at < 0) c->sc_trig_at = (int16_t)c->blk_off;
+    if ((m == DRM_BD_ANALOG || m == DRM_BD_SINTE || m == DRM_AC_KICK) && e->track == 0 && c->sc_trig_at < 0) c->sc_trig_at = (int16_t)c->blk_off;
     bm_voice *v = bm_voice_get(c, e->track, (uint8_t)snd, vel, lk, 0);
     if (v) drum_voice_start(e, v, (uint8_t)snd, vel, lk, 0);
 }
@@ -363,7 +381,7 @@ static bool drum_process(bm_engine *e, int32_t *buf, uint16_t frames)
     return any;
 }
 
-static void drum_init(bm_engine *e) { common_init(e); }
+static void drum_init(bm_engine *e) { common_init(e); hum_ = 0x1234567u; }
 
 const bm_engine_vt bm_eng_drum = {drum_init, drum_note_on, drum_note_off, common_set_macro, drum_process, drum_voice_start};
 
@@ -644,6 +662,16 @@ static int wv_mode(const bm_ctx *c, int t)
     return WM_POLY;
 }
 
+/* una sola voz (la 303, el B-MINI, BITTAL en MONO/LEGATO, la BX-7 en MONO): el secuenciador corta
+ * la nota anterior de la casilla en vez de dejarla terminar (si no, la pila de teclas la traería de vuelta) */
+bool bm_engine_mono(const bm_ctx *c, int t)
+{
+    const bm_track *tr = &c->pat->trk[t];
+    if (tr->engine == ENG_ACID) return true;
+    if (tr->engine == ENG_FM) return c->pat->prm[t][BX_MONO] != 0;
+    return wv_mode(c, t) != WM_POLY;
+}
+
 static void wv_note_on(bm_engine *e, uint8_t note, uint8_t vel)
 {
     bm_ctx *c = e->ctx;
@@ -819,6 +847,7 @@ static void fm_note_on(bm_engine *e, uint8_t note, uint8_t vel)
     uint8_t legato = e->legato_next;
     e->legato_next = 0;
     if (c->pat->prm[e->track][BX_MONO]) {                 /* MONO (EDIT): una voz; con otra sostenida, sigue con glide */
+        held_on(e, note, track_gated(c, e->track));       /* la pila: al soltar vuelve a la que sigue apretada */
         bm_voice *last = NULL;
         for (int i = 0; i < BM_VOICES; i++) {
             bm_voice *v = &c->voice[i];
@@ -846,10 +875,12 @@ static void fm_note_on(bm_engine *e, uint8_t note, uint8_t vel)
 static void fm_note_off(bm_engine *e, uint8_t note)
 {
     bm_ctx *c = e->ctx;
+    int back = c->pat->prm[e->track][BX_MONO] ? held_off(e, note) : 0xFF;
     for (int i = 0; i < BM_VOICES; i++) {
         bm_voice *v = &c->voice[i];
         if (v->pend && v->pend_track == e->track && v->pend_note == note) v->pend = 0;
         if (v->active && v->track == e->track && v->note == note && v->gate) {
+            if (back != 0xFF) { fm_voice_start(e, v, (uint8_t)back, v->vel, v->lk, 1); continue; }   /* MONO: a la que sigue apretada */
             v->gate = 0; v->stage = ENV_REL;
             bm_fm_release(i);
         }

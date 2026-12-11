@@ -59,6 +59,8 @@ struct Acid {
     float acc, lvl;                /* accent gain of the note (0 = none), level for quiet notes */
     float mc, kslew, scaler, offset, cut_hz, rskew;
     uint8_t key[4];                /* the knobs the cached coefficients came from */
+    float drift;                   /* the VCO's slow drift (bm_acid_render) */
+    uint32_t rng;
     uint8_t gate, accent, fresh, kslide;
 };
 static_assert(sizeof(Acid) <= BM_VPOOL_BYTES && alignof(Acid) <= 8, "BB-303 voice does not fit the shared pool (bm_vpool.h)");
@@ -222,7 +224,11 @@ int bm_acid_render(int v, const bm_acid_par *p, float *out, int n)
     const bool sq = (p->wave & 1) != 0;
     const float krel = z.accent ? k_rel_a : k_rel_n, kslew = z.kslew;
     const float ampenv = 0.45f + 4.0f * z.acc;        /* the MEG into the VCA (more with an accent) */
-    const float fm = p->lfo_fm, lfo_oct = p->lfo_oct;
+    /* lo orgánico (2026-10-26): el VCO de la 303 deriva un poco (±3 cents, lento) */
+    z.rng = z.rng * 1664525u + 1013904223u;
+    z.drift += 0.15f * (float)n * (1.0f / 256.0f) * ((float)(int32_t)z.rng * (1.0f / 2147483648.0f)) - 0.01f * (float)n * (1.0f / 256.0f) * z.drift;
+    if (z.drift > 2.0f) z.drift = 2.0f; else if (z.drift < -2.0f) z.drift = -2.0f;
+    const float fm = p->lfo_fm * (1.0f + 3.0f * z.drift * 0.000577623f), lfo_oct = p->lfo_oct;
     float gout = GAIN * z.lvl * p->amp0, dlast = 0.0f;
     const float gstep = GAIN * z.lvl * (p->amp1 - p->amp0) / (float)n;   /* the LFO on the level: a ramp, no clicks */
     for (int i0 = 0; i0 < n; i0 += 8) {
@@ -248,6 +254,8 @@ int bm_acid_render(int v, const bm_acid_par *p, float *out, int n)
             float fb = k * z.y4;
             z.fby = hp_fb.b0 * (fb - z.fbx) + hp_fb.a1 * z.fby; z.fbx = fb;
             float y0 = x - z.fby;
+            y0 = y0 < -2.0f ? -2.0f : (y0 > 2.0f ? 2.0f : y0);
+            y0 -= 0.06f * y0 * y0 * y0;                    /* los diodos de la escalera se saturan de a poco */
             z.y1 += b2 * (y0 - z.y1 + z.y2);
             z.y2 += b0 * (z.y1 - 2.0f * z.y2 + z.y3);
             z.y3 += b0 * (z.y2 - 2.0f * z.y3 + z.y4);

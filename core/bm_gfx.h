@@ -85,6 +85,11 @@ typedef struct {
     uint32_t bytes_last;     /* bytes enviados en el último frame (para medir el SPI) */
     uint32_t frames;         /* cuadros dibujados: el HAL sabe si un tick dibujó (y cuánto tardó el cuadro) */
     uint32_t t_next;         /* bm_screen_due: cuándo toca el próximo cuadro */
+    uint16_t frame_ms;       /* 0 = BM_SCR_FRAME_MS; el HAL lo alarga con el audio cargado */
+    /* 0.10.1: entre franja y franja, si brk dice que llegó una tecla, el cuadro sigue en el próximo
+     * tick (como con el presupuesto): la tecla no espera a que termine el dibujo */
+    int (*brk)(void *user);
+    void *brk_user;
 } bm_screen;
 
 void bm_screen_render(bm_screen *s, bm_draw_fn draw, void *user, bm_blit_fn blit, void *blit_user);

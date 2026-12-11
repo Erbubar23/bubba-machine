@@ -25,7 +25,9 @@ const st = {
   ],
   lang: null, boot: Date.now() - 754000, log: "Bubba Machine 0.10.0-beta\nflash: zona de tomas leida, 3 tomas\nnucleo 1: listo\naudio: sonando\n",
   buf: [], arena: [], refused: [],
+  kit: new Uint8Array(0xC000).fill(0xFF),          /* la zona de la batería del usuario (0xB3000): vacía = de fábrica */
 };
+const KIT_LO = 0xB3000;
 
 function used() {
   return st.takes.reduce((a, t) => a + (t ? takeSect(t.len) : 0), 0) + st.snds.reduce((a, s) => a + sndSect(s.size), 0);
@@ -63,6 +65,23 @@ function trabajo(fn, ms = 600) {
 
 function answer(cmd, d) {
   if (cmd === 0x01) return stats();
+  if (cmd === 0x03) {                              /* la flash: solo la zona de la batería, lo demás borrado */
+    const adr = (d[0] << 24 | d[1] << 16 | d[2] << 8 | d[3]) >>> 0, n = Math.min(64, d[4]), out = [];
+    for (let i = 0; i < n; i++) { const o = adr + i - KIT_LO; out.push(o >= 0 && o < st.kit.length ? st.kit[o] : 0xFF); }
+    return [d[0], d[1], d[2], d[3], n, ...out];
+  }
+  if (cmd === 0x24) {
+    const sub = d[0], off = (d[1] << 24 | d[2] << 16 | d[3] << 8 | d[4]) >>> 0, body = d.slice(7);
+    if (st.playing || st.busy) { st.refused.push([cmd, sub]); return [sub, 0, 0, 0, 0]; }
+    if (sub === 0 || sub === 3) { st.kit.fill(0xFF); log(sub === 3 ? "FACTORY DRUM KIT" : "consola: batería, paso 0"); return [sub, 1, 0, 0, 0]; }
+    if (sub === 1) { if (off + body.length > st.kit.length) return [1, 0, 0, 0, 0]; st.kit.set(body, off); return [1, 1, 0, 0, 0]; }
+    if (sub === 2) {
+      const ok = st.kit[0] === 0x42 && st.kit[1] === 0x4D && st.kit[2] === 0x4B && st.kit[3] === 0x31;
+      log(ok ? "DRUM KIT LOADED" : "DRUM KIT IS DAMAGED");
+      return [2, ok ? 1 : 0, 0, 0, 0];
+    }
+    return [sub, 0, 0, 0, 0];
+  }
   if (cmd === 0x07) {
     const off = d[0] << 8 | d[1], b = new TextEncoder().encode(st.log).subarray(off, off + 64);
     return [d[0], d[1], b.length, ...b];

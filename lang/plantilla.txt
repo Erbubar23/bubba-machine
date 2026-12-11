@@ -17,6 +17,9 @@
 # core/bm_ui_draw.c
 %d+%d, FREE %u.%uS
 
+# core/bm_slicer.c
+%s  WHITE = PUT CUT
+
 # core/bm_input.c
 %s ALREADY ON T%d
 
@@ -53,6 +56,48 @@
 # core/bm_app.c
 A%02d QUEUED
 
+# core/bm_drums.cpp
+AC BD
+
+# core/bm_drums.cpp
+AC CH
+
+# core/bm_params.c
+AC CL HAT
+
+# core/bm_params.c
+AC CRASH
+
+# core/bm_params.c
+AC HI TOM
+
+# core/bm_drums.cpp
+AC HT
+
+# core/bm_params.c
+AC KICK
+
+# core/bm_params.c
+AC LO TOM
+
+# core/bm_drums.cpp
+AC LT
+
+# core/bm_drums.cpp
+AC OH
+
+# core/bm_params.c
+AC OP HAT
+
+# core/bm_params.c
+AC RIDE
+
+# core/bm_drums.cpp
+AC SD
+
+# core/bm_params.c
+AC SNARE
+
 # core/bm_ui_draw.c
 ACC
 
@@ -61,6 +106,30 @@ ACCENT
 
 # core/bm_input.c
 ACCENTS
+
+# core/bm_drums.cpp
+ACOUSTIC CL HAT
+
+# core/bm_drums.cpp
+ACOUSTIC CRASH
+
+# core/bm_drums.cpp
+ACOUSTIC HI TOM
+
+# core/bm_drums.cpp
+ACOUSTIC KICK
+
+# core/bm_drums.cpp
+ACOUSTIC LO TOM
+
+# core/bm_drums.cpp
+ACOUSTIC OP HAT
+
+# core/bm_drums.cpp
+ACOUSTIC RIDE
+
+# core/bm_drums.cpp
+ACOUSTIC SNARE
 
 # core/bm_bx7.c core/bm_ui_draw.c
 ALG
@@ -167,6 +236,12 @@ BLOCK
 # core/bm_input.c
 BLP
 
+# core/bm_kit.c
+BMK1
+
+# core/bm_drums.cpp
+BODY
+
 # core/bm_params.c
 BOMBAY 82
 
@@ -241,6 +316,9 @@ CHIMES
 
 # core/bm_params.c
 CHOKE
+
+# core/bm_slicer.c
+CHOP
 
 # core/bm_bx7.c core/bm_panel.c core/bm_params.c core/bm_slicer.c
 CHORUS
@@ -317,17 +395,23 @@ CPU!
 # core/bm_input.c
 CR
 
-# core/bm_params.c
+# core/bm_drums.cpp core/bm_params.c
 CRASH
 
 # core/gen/bm_fm_rom.c
 CRISP BS
+
+# core/bm_drums.cpp
+CROSS STICK
 
 # core/bm_bx7.c
 CURVES
 
 # core/bm_ui_draw.c
 CUT OFF
+
+# core/bm_slicer.c
+CUT ON PAD %d
 
 # core/bm_b303.c core/bm_bx7.c core/bm_panel.c core/bm_params.c
 CUTOFF
@@ -400,6 +484,15 @@ DOWN
 
 # core/bm_b303.c core/bm_panel.c core/bm_params.c core/bm_slicer.c
 DRIVE
+
+# core/bm_app.c
+DRUM HITS CLEARED
+
+# core/bm_app.c
+DRUM KIT IS DAMAGED
+
+# core/bm_app.c
+DRUM KIT LOADED
 
 # core/bm_params.c
 E.BASS A
@@ -929,7 +1022,7 @@ NO ROOM: DELETE A TAKE
 # core/bm_app.c
 NO ROOM: DELETE A TAKE OR A SOUND
 
-# core/bm_input.c
+# core/bm_input.c core/bm_slicer.c core/bm_ui_draw.c
 NO TAKE
 
 # core/bm_drums.cpp core/bm_panel.c core/bm_params.c
@@ -943,6 +1036,9 @@ NORMAL
 
 # core/bm_app.c
 NOT A USER SOUND
+
+# core/bm_app.c
+NOT SAVED: STOP FIRST
 
 # core/bm_input.c
 NZ
@@ -1136,7 +1232,7 @@ PITCH RATES
 # core/bm_bx7.c
 PLACED
 
-# core/bm_ui_draw.c
+# core/bm_slicer.c core/bm_ui_draw.c
 PLAY
 
 # core/bm_input.c
@@ -1298,11 +1394,17 @@ REVERB
 # core/bm_slicer.c
 REVERSE
 
-# core/bm_params.c
+# core/bm_drums.cpp core/bm_params.c
 RIDE
 
-# core/bm_params.c
+# core/bm_input.c core/bm_params.c
 RIM
+
+# core/bm_drums.cpp
+RIMSH
+
+# core/bm_drums.cpp core/bm_params.c
+RIMSHOT
 
 # core/bm_params.c
 ROBOT FUNK
@@ -1327,6 +1429,9 @@ SAMPLE ARMED
 
 # core/bm_slicer.c
 SAMPLE ARMED: PRESS PLAY
+
+# core/bm_ui_draw.c
+SAMPLE ONE: BLACK 11
 
 # core/bm_slicer.c
 SAMPLE STOPPED
@@ -1448,6 +1553,9 @@ SHARK
 # core/bm_bx7.c core/bm_panel.c core/bm_params.c
 SINE
 
+# core/bm_drums.cpp
+SIZZLE
+
 # core/gen/bm_fm_rom.c
 SKETCHBS
 
@@ -1529,16 +1637,13 @@ STEPS
 # core/bm_ui_draw.c
 STEREO
 
-# core/bm_app.c
-STOP TO SAVE
-
 # core/bm_slicer.c
 STOP: THE LAST SAMPLE IS SAVED FIRST
 
 # core/gen/bm_fm_rom.c
 STRINGS
 
-# core/bm_input.c core/bm_panel.c core/bm_params.c
+# core/bm_drums.cpp core/bm_input.c core/bm_panel.c core/bm_params.c
 SUB
 
 # core/gen/bm_fm_rom.c
@@ -1593,13 +1698,10 @@ TABLE
 TAKE
 
 # core/bm_app.c
-TAKE %02d ON PAD %d
+TAKE %02d READY TO CUT
 
 # core/bm_app.c
 TAKE %02d%s
-
-# core/bm_app.c
-TAKE %02d: KIT READY
 
 # core/bm_ui_draw.c
 TAKES+SOUNDS
@@ -1771,6 +1873,15 @@ WIDE
 
 # core/bm_params.c
 WINDSOR 93
+
+# core/bm_params.c
+X-STICK
+
+# core/bm_input.c
+XS
+
+# core/bm_drums.cpp
+XSTCK
 
 # core/bm_params.c
 YES

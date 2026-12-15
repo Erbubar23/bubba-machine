@@ -65,7 +65,7 @@ static const bxp *cur(const bm_app *a, int *n)
     switch (u->page) {
     case BXP_SEQ: *n = 1; return MACH_SEQ;
     case BXP_FX: *n = 2; return P_FX[u->sub[BXP_FX] % 2];
-    case BXP_LFO: *n = 1; return P_LFO;
+    case BXP_LFO: *n = 2; return (u->sub[BXP_LFO] % 2) ? P_NONE : P_LFO;
     case BXP_SCL: *n = 1; return P_NONE;
     case BXP_GLO: *n = 2; return MACH_GLO[u->sub[BXP_GLO] % 2];
     case BXP_ARP: *n = 2; return MACH_ARP[u->sub[BXP_ARP] % 2];
@@ -92,7 +92,7 @@ bool b303_button(bm_app *a, int id, bm_gkind k)
     if (p < 0) return true;                                   /* lo demás no hace nada en la 303 */
     if (k != G_TAP && k != G_HOLD) return true;
     bm_bx7ui *u = &a->bx;
-    int n = p == BXP_MAIN || p == BXP_FX || p == BXP_SCL || p == BXP_ARP || p == BXP_GLO ? 2 : 1;   /* sus páginas */
+    int n = p == BXP_MAIN || p == BXP_FX || p == BXP_LFO || p == BXP_SCL || p == BXP_ARP || p == BXP_GLO ? 2 : 1;   /* sus páginas */
     if (u->page != p) {                                       /* otro menú: entra en su página 1 */
         u->page = (uint8_t)p;
         u->sub[p] = 0;
@@ -216,6 +216,7 @@ const char *b303_title(const bm_app *a, char *buf, int cap)
     cur(a, &n);
     const bm_bx7ui *u = &a->bx;
     if (u->page == BXP_FX) snprintf(buf, (size_t)cap, "FX %d/2 %s", u->sub[BXP_FX] % 2 + 1, T(u->sub[BXP_FX] % 2 ? "DELAY REVERB" : "OVERDRIVE"));
+    else if (u->page == BXP_LFO) snprintf(buf, (size_t)cap, "LFO %d/2 %s", u->sub[BXP_LFO] % 2 + 1, T(u->sub[BXP_LFO] % 2 ? "MOTION" : "LFO"));
     else if (u->page == BXP_SCL) snprintf(buf, (size_t)cap, "%s %d-%d", T(u->sub[BXP_SCL] % 2 ? "SLIDE" : "ACCENT"), u->blk * 16 + 1, u->blk * 16 + 16);
     else if (n > 1) snprintf(buf, (size_t)cap, "%s %d/%d", T(PAGE_NAMES[u->page % BXP_N]), u->sub[u->page % BXP_N] % n + 1, n);
     else snprintf(buf, (size_t)cap, "%s", T(PAGE_NAMES[u->page % BXP_N]));

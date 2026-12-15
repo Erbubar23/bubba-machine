@@ -1,0 +1,12 @@
+{
+  "name": "Bubba Machine",
+  "version": "0.11.0-beta",
+  "device": "M-VAVE FM-1",
+  "author": "Erbubar23",
+  "license": "GPL-3.0-or-later",
+  "description": "6-track groovebox firmware for the M-VAVE FM-1: BR-8 drums (Morph A/B, Ghost Notes, Euclidean), BP-1 24 kHz IMA-ADPCM sampler, BB-303, B-MINI, BUNO-6, BITTAL, BX-7, CUERDA & MODAL physical modeling, Tape Delay, Master Compressor, HOME Morph A-B, and LFO Motion.",
+  "editor": "web/control.html",
+  "play": "web/emulador.html",
+  "install": "web/instalar.html",
+  "repository": "https://github.com/Erbubar23/bubba-machine"
+}

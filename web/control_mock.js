@@ -7,15 +7,15 @@
 // desde la consola del navegador o desde una prueba (bmMock.playing = 1, bmMock.busy = 1, …).
 // control.js solo lo carga con ?mock=1.
 
-const SECTOR = 4096, ZONE = 25, TAKE_HDR = 128, REC_MAX = 49152, TAKES_CAP = 96000, RATE = 16000, USER_MAX = 12;
+const SECTOR = 4096, ZONE = 25, TAKE_HDR = 128, REC_MAX = 96768, TAKES_CAP = 188928, RATE = 24000, USER_MAX = 12;
 const le32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
 const le16 = (v) => [v & 255, (v >> 8) & 255];
 const txt = (t, n) => { const a = new Array(n).fill(0); for (let i = 0; i < t.length && i < n; i++) a[i] = t.charCodeAt(i); return a; };
-const takeSect = (len) => Math.ceil((TAKE_HDR + len) / SECTOR);
+const takeSect = (len) => Math.ceil((TAKE_HDR + Math.ceil(len / 504) * 256) / SECTOR);
 const sndSect = (size) => Math.ceil((size + 4) / SECTOR);
 
 const st = {
-  version: "0.10.0-beta", playing: 0, cpu: 38, dual: 0, heap: 96 * 1024, heapMin: 81 * 1024, busy: 0, late: 0,
+  version: "0.11.0-beta", playing: 0, cpu: 38, dual: 0, heap: 96 * 1024, heapMin: 81 * 1024, busy: 0, late: 0,
   takes: [{ len: 23851, bpm: 1610, bars: 1, pads: 8 }, { len: 16000, bpm: 1200, bars: 1, pads: 0 }, { len: 12000, bpm: 1280, bars: 1, pads: 0 },
     null, null, null, null, null],
   snds: [
@@ -69,6 +69,12 @@ function answer(cmd, d) {
     const adr = (d[0] << 24 | d[1] << 16 | d[2] << 8 | d[3]) >>> 0, n = Math.min(64, d[4]), out = [];
     for (let i = 0; i < n; i++) { const o = adr + i - KIT_LO; out.push(o >= 0 && o < st.kit.length ? st.kit[o] : 0xFF); }
     return [d[0], d[1], d[2], d[3], n, ...out];
+  }
+  if (cmd === 0x25) {
+    const sub = d[0];
+    if (st.playing || st.busy) return [sub, 0, 0, 0, 0];
+    if (sub === 2) log("consola: respaldo restaurado (mock)");
+    return [sub, 1, 0, 0, 0];
   }
   if (cmd === 0x24) {
     const sub = d[0], off = (d[1] << 24 | d[2] << 16 | d[3] << 8 | d[4]) >>> 0, body = d.slice(7);

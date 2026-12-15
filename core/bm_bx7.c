@@ -112,7 +112,7 @@ static const bxp *cur(const bm_app *a, int *n)
     switch (u->page) {
     case BXP_SEQ: *n = 1; return MACH_SEQ;
     case BXP_ENV: *n = 1; return P_ENV[0];
-    case BXP_LFO: *n = 2; return P_LFO[u->sub[BXP_LFO] % 2];
+    case BXP_LFO: *n = 3; return u->sub[BXP_LFO] % 3 < 2 ? P_LFO[u->sub[BXP_LFO] % 3] : P_LFO[0];
     case BXP_GLO: *n = 2; return u->sub[BXP_GLO] % 2 ? P_GLO2 : MACH_GLO[0];
     case BXP_ARP: *n = 2; return MACH_ARP[u->sub[BXP_ARP] % 2];
     case BXP_FX: *n = 1; return P_FX[fx_at(a, u->fxpos)];
@@ -289,6 +289,7 @@ const char *bx7_title(const bm_app *a, char *buf, int cap)
         if (u->edit <= BXE_OP6) snprintf(buf, (size_t)cap, "OP%d %s", u->edit + 1, T(OP_PAGES[u->esub[u->edit] % 6]));
         else snprintf(buf, (size_t)cap, "%s", u->edit == BXE_PIT ? (u->esub[BXE_PIT] % 2 ? "PITCH LEVELS" : "PITCH RATES") : "VOICE");
     } else if (u->page == BXP_FX) snprintf(buf, (size_t)cap, "FX %s", T(bx7_fx_names[fx_at(a, u->fxpos)]));
+    else if (u->page == BXP_LFO && u->sub[BXP_LFO] % 3 == 2) snprintf(buf, (size_t)cap, "LFO 3/3 %s", T("MOTION"));
     else if (n > 1) snprintf(buf, (size_t)cap, "%s %d/%d", T(PAGE_NAMES[u->page % BXP_N]), sub_of(a) % n + 1, n);
     else snprintf(buf, (size_t)cap, "%s", T(PAGE_NAMES[u->page % BXP_N]));
     (void)page_btn;

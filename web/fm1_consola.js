@@ -41,7 +41,11 @@ function pedirPuerto(out, inp, cmd, data, ms) {
         ok(r);
       }
     };
-    out.send(sysex(cmd, data));
+    try {
+      out.send(sysex(cmd, data));
+    } catch (err) {
+      clearTimeout(t); inp.onmidimessage = prev; bad(err);
+    }
   });
 }
 
@@ -83,4 +87,71 @@ export async function esperar(access, ms = 15000) {
     await new Promise((r) => setTimeout(r, 700));
   }
   return false;
+}
+
+/* ---------------- respaldo y restauración completa (.bmbak) ----------------
+ * Formato .bmbak: "BMBK" + ver(1) + rsv(3) + crc32(4) + region0(0x097000..0x0BF000 = 160 KiB)
+ *                 + region1(0x0C0000..0x0E0000 = 128 KiB). Jamás toca el sector 0x0BF000 (arranque). */
+export const BAK_REGIONS = [[0x097000, 0x028000], [0x0C0000, 0x020000]];
+export const BAK_BODY_LEN = BAK_REGIONS.reduce((a, r) => a + r[1], 0);
+const CRC32_T = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[i] = c >>> 0; }
+  return t;
+})();
+export function crc32(u8) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < u8.length; i++) c = CRC32_T[(c ^ u8[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+export async function crearBackup(access, avance) {
+  const body = new Uint8Array(BAK_BODY_LEN);
+  let pos = 0;
+  for (const [base, len] of BAK_REGIONS) {
+    for (let off = 0; off < len; off += 64) {
+      const n = Math.min(64, len - off);
+      const r = await pedir(access, 0x03, [...be32(base + off), n], 3000);
+      if (r.length < 5 + n || r[4] !== n) throw fallo("rejected", "flash read failed at 0x" + (base + off).toString(16));
+      body.set(r.slice(5, 5 + n), pos);
+      pos += n;
+      if (avance && (off & 1023) === 0) avance(pos / BAK_BODY_LEN);
+    }
+  }
+  const out = new Uint8Array(12 + BAK_BODY_LEN);
+  out.set([0x42, 0x4D, 0x42, 0x4B, 1, 0, 0, 0], 0);
+  const c = crc32(body);
+  out[8] = c & 255; out[9] = (c >> 8) & 255; out[10] = (c >> 16) & 255; out[11] = (c >>> 24) & 255;
+  out.set(body, 12);
+  if (avance) avance(1);
+  return out;
+}
+
+export async function restaurarBackup(access, raw, avance) {
+  if (!(raw instanceof Uint8Array) || raw.length !== 12 + BAK_BODY_LEN ||
+      raw[0] !== 0x42 || raw[1] !== 0x4D || raw[2] !== 0x42 || raw[3] !== 0x4B || raw[4] !== 1)
+    throw fallo("rejected", "invalid .bmbak file");
+  const body = raw.subarray(12);
+  const expect = (raw[8] | raw[9] << 8 | raw[10] << 16 | raw[11] << 24) >>> 0;
+  if (crc32(body) !== expect) throw fallo("rejected", ".bmbak CRC32 mismatch");
+  let pos = 0;
+  const paso = async (sub, addr, chunk) => {
+    const r = await pedir(access, 0x25, [sub, ...be32(addr), 0, 0, ...chunk], 5000);
+    if (r[1] !== 1) throw fallo("rejected", "restore refused at 0x" + addr.toString(16));
+  };
+  for (const [base, len] of BAK_REGIONS) {
+    for (let s = 0; s < len; s += 4096) {
+      await paso(0, base + s, []);
+      for (let off = 0; off < 4096; off += 64) {
+        const chunk = body.subarray(pos, pos + 64);
+        let blank = true;
+        for (let i = 0; i < chunk.length; i++) if (chunk[i] !== 0xFF) { blank = false; break; }
+        if (!blank) await paso(1, base + s + off, chunk);
+        pos += 64;
+      }
+      if (avance) avance(pos / BAK_BODY_LEN);
+    }
+  }
+  await paso(2, 0, []);
+  if (avance) avance(1);
 }

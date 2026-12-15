@@ -25,14 +25,22 @@ jobs:
 
       - name: Los paquetes de idioma están al día con el código
         run: |
-          python tools/gen_lang.py
+          python tools/gen_lang.py --estricto
           git diff --exit-code -- lang web/lang
 
-      - name: Pruebas del núcleo
-        run: python tools/build.py test
+      - name: Pruebas del núcleo (nativo)
+        run: python tools/build.py --native test
+
+      - name: Smoke de audio con ASan/UBSan
+        run: python tools/build.py --native longrun 0.2 demo asan
 
       - name: El conversor de sonidos (Vital y DX7)
         run: node tests/test_bsnap.mjs
+
+      - name: Empaquetador .fwsc (Python vs navegador)
+        run: |
+          python tools/fm1/fwsc.py armar --vm 0xE5000:0x8000 web/fm1/bubba-machine-0.10.0-beta.fwsc web/fm1/bubba-diag-0.10.0-beta.bin /tmp/test_pack.fwsc
+          node tests/test_pack.mjs web/fm1/bubba-machine-0.10.0-beta.fwsc web/fm1/bubba-diag-0.10.0-beta.bin /tmp/test_pack.fwsc
 
       - name: Rescate del FM-1 contra un chip simulado
         run: python tests/test_rescate.py

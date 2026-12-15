@@ -47,6 +47,34 @@
   <main class="doc">
 <h1 id="changelog">Changelog</h1>
 <p>Every version of Bubba Machine. The format follows <a href="https://keepachangelog.com/en/1.1.0/">Keep a Changelog</a> and versions follow <a href="https://semver.org/">semantic versioning</a>: while the version starts with 0, any minor version may change how it plays or the pattern format.</p>
+<h2 id="0110-beta---2026-12-14">[0.11.0-beta] - 2026-12-14</h2>
+<p><strong>Hi-fi redesign: physical modeling engines, 24 kHz IMA-ADPCM sampler, live morphing &amp; motion sequencing, 2026 FM-1 hardware support, and deep-audit stability hardening.</strong></p>
+<h3 id="added">Added</h3>
+<ul><li>
+<strong>Plaits physical modeling engines (<code>CUERDA</code> String &amp; <code>MODAL</code>):</strong> selectable on T3–T6 sharing the voice pool, with 12 presets each and full tabbed panel UI.
+</li><li>
+<strong>Master FX (<code>GLO</code> page 4 <code>TAPE AND COMP</code>):</strong> Tape Delay (wow/flutter, tone LP, tape saturation), Master Compressor &amp; Leveler, and 2× oversampled soft-clipper.
+</li><li>
+<strong><code>BP-1</code> Sampler upgrade:</strong> 4-bit IMA-ADPCM at 24 kHz (up to 4.03 s/take, 7.87 s total in 96 KiB flash), KO II-style direct sampling to pad (<code>REC + pad</code>), and pad edit <code>UNDO</code>.
+</li><li>
+<strong><code>BR-8</code> Drums upgrade:</strong> Per-instrument Morph A/B (<code>SOUND A / SOUND B / MORPH A-B</code>), Ghost Notes, and Euclidean rhythm generator + quick fills (<code>ARP</code>).
+</li><li>
+<strong>Live control &amp; modulation:</strong> <code>HOME MORPH A-B</code> crossfader mode (tap <code>HOME</code> while on <code>HOME</code>) and <code>LFO &gt; MOTION</code> step modulation sequencer with live knob recording.
+</li><li>
+<strong>MIDI:</strong> Program Change / Bank Select and <strong>MIDI Learn</strong> in <code>SYSTEM</code>.
+</li><li>
+<strong>UI &amp; localization:</strong> Contextual Quick Guide overlay on holding <code>GLO</code>, 4 subtle color palettes (<code>NEON</code>, <code>STUDIO</code>, <code>AMBER</code>, <code>DAYLIGHT</code>) in <code>SYSTEM</code>, and 100% Spanish translation (<code>lang/es.bmlang</code>).
+</li><li>
+<strong>Factory patterns A04–A09:</strong> 6 original hi-fi showcase patterns alongside <em>Around the World</em> in A01–A03.
+</li><li>
+<strong>2026 FM-1 hardware &amp; Web Studio:</strong> Dual-Flash (<code>UC25HQ80</code> + Puya) support, M-VAVE V15 &amp; V16 stock firmware support, full ST7789V LCD init, <code>360 / 320 MHz</code> CPU clock setting, 1-click <code>.bmbak</code> Full Backup &amp; Restore (console opcode <code>0x25</code>), <code>AudioWorkletNode</code> in <code>emulador.html</code> (with <code>ScriptProcessorNode</code> fallback), and <code>.fmhub</code> manifest.
+</li><li>
+<strong>Licensing &amp; cleanup:</strong> GPLv3 §7 Linking Exception for JieLi AC79 SDK static libraries, Apache-2.0 <code>NOTICE</code> in <code>hal/fm1/sdk/</code>, removed 21 obsolete historical binaries from <code>web/fm1/</code>.
+</li></ul>
+<h3 id="fixed">Fixed</h3>
+<ul><li>
+Resolved all deep-audit stability findings across <code>core/</code>, <code>hal/fm1/</code>, and <code>web/</code>: reclaimed 13.3 KiB BSS, Peterson dual-core locks + <code>csync</code> barriers, DMA pause handshake, SPI flush before flash writes, real battery ADC curve, anti-false-UBOOT boot protection, console memory bounds, literal NUL byte in <code>web/bsnap.js</code>, WASM buffer capacity guards, and <code>.bmlang</code> CRC32 check.
+</li></ul>
 <h2 id="0100-beta---2026-10-24">[0.10.0-beta] - 2026-10-24</h2>
 <p><strong>Every machine is its own instrument.</strong> HOME was rebuilt from scratch as a six-channel mixer, and entering a channel hands the whole FM-1 to its machine, laid out like the real one: TB-303, Minimoog, Juno-6, Vital and the FM-1's own DX7-style synth. The drums have a new step sequencer and the pad sampler became the <strong>BP-1 Slicer</strong>. Installed and running on the author's FM-1.</p>
 <blockquote><p>On first boot 0.10 erases the saved patterns and scenes <strong>once</strong> and loads three factory patterns. Takes and settings are kept. Until v1 there is still no backward compatibility.</p></blockquote>
@@ -602,7 +630,7 @@ FM-1 port skeleton (structure, pins and matrix scanning).
 </div>
 <footer>
   <div class="in">
-    <p>Bubba Machine 0.6.1-beta · GPL-3.0-or-later · M-VAVE and FM-1 are trademarks of their respective owners; this project is not affiliated with M-VAVE.</p>
+    <p>Bubba Machine 0.11.0-beta · GPL-3.0-or-later · M-VAVE and FM-1 are trademarks of their respective owners; this project is not affiliated with M-VAVE.</p>
   </div>
 </footer>
 <script>document.querySelectorAll('[data-lang]').forEach(function (a) { a.addEventListener('click', function () { try { localStorage.setItem('bm-lang', a.getAttribute('data-lang')); } catch (e) {} }); });</script>

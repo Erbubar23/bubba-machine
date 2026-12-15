@@ -64,11 +64,23 @@ static void L4(bm_legend *L, int i, const char *name, const char *val, int pct)
     L[i].pct = (uint8_t)bm_clampi(pct, 0, 255);
 }
 
-/* HOME: el canal del cursor como una tira de mezclador (K1-K4 = VOLUME, FILTER, DELAY, REVERB) */
+/* HOME: el canal del cursor como una tira de mezclador (K1-K4 = VOLUME, FILTER, DELAY, REVERB)
+ * o en modo MORPH A-B (tocar HOME estando en HOME): SNAP A, SNAP B, M.FILTER, MORPH */
 static void legend_home(const bm_app *a, bm_legend *L)
 {
-    const bm_track *tr = &a->pat.trk[a->track];
     char b[12];
+    if (a->home_ab) {
+        int mf = (int)a->pat.meta.mfilt - 64;
+        L4(L, 0, "SNAP A", (a->pat.morph_has & 1) ? "SET" : "TURN", (a->pat.morph_has & 1) ? 255 : 0);
+        L4(L, 1, "SNAP B", (a->pat.morph_has & 2) ? "SET" : "TURN", (a->pat.morph_has & 2) ? 255 : 0);
+        if (!mf) snprintf(b, sizeof b, "OPEN");
+        else snprintf(b, sizeof b, "%s %d", mf < 0 ? "LP" : "HP", mf < 0 ? -mf : mf);
+        L4(L, 2, "M.FILTER", b, a->pat.meta.mfilt * 2);
+        fmt_pct(a->pat.meta.morph, b, sizeof b);
+        L4(L, 3, "MORPH", b, a->pat.meta.morph * 2);
+        return;
+    }
+    const bm_track *tr = &a->pat.trk[a->track];
     int p = !tr->djf || tr->djf == 64 ? 0 : tr->djf < 64 ? -(int)tr->djf : (int)tr->djf - 64;
     fmt_pct(tr->level, b, sizeof b); L4(L, 0, "VOLUME", b, tr->level * 2);
     if (!p) snprintf(b, sizeof b, "OPEN"); else snprintf(b, sizeof b, "%s %d", p < 0 ? "LP" : "HP", p < 0 ? -p : p);
@@ -99,6 +111,43 @@ static void legend_lane(const bm_app *a, bm_legend *L, int page)
 static void legend_view(const bm_app *a, bm_legend *L);
 static void legend_glo(const bm_app *a, bm_legend *L);
 
+static void legend_hit(const bm_app *a, bm_legend *L)
+{
+    int lane = tr_lane(a);
+    const bm_tr *tr = bm_trk_trc(&a->pat, a->track);
+    char b[12];
+    if (a->hit_mode == 1) {
+        const bm_lane_b *ab = &tr->ab[lane];
+        const uint8_t vals[4] = {ab->tune, ab->decay, ab->tone, ab->color};
+        const bm_ppage *P = &bm_lane_pages[0];
+        for (int k = 0; k < 4; k++) {
+            bm_prm_fmt(&P->p[k], vals[k], b, sizeof b);
+            const char *nm = P->p[k].slot == LN_COLOR ? bm_drm_color[tr->lane[lane].model % DRM_COUNT] : P->p[k].name;
+            L4(L, k, nm, b, vals[k] * 2);
+        }
+        return;
+    }
+    if (a->hit_mode == 2) {
+        int mp = tr->morph[lane];
+        fmt_pct(mp, b, sizeof b); L4(L, 0, "MORPH", b, mp * 2);
+        L4(L, 1, "COPY A>B", "TURN", 0);
+        L4(L, 2, "SWAP A/B", "TURN", 0);
+        snprintf(b, sizeof b, "%d", tr->lane[lane].level); L4(L, 3, "LEVEL", b, tr->lane[lane].level * 2);
+        return;
+    }
+    legend_lane(a, L, 0);
+}
+
+static void legend_euc(const bm_app *a, bm_legend *L)
+{
+    int lane = tr_lane(a), len = bm_trk_len(&a->pat, a->track, lane);
+    char b[12];
+    snprintf(b, sizeof b, "%d/%d", a->euc_hits[lane], len); L4(L, 0, "HITS", b, len ? a->euc_hits[lane] * 255 / len : 0);
+    snprintf(b, sizeof b, "%d", a->euc_rot[lane]); L4(L, 1, "ROTATE", b, len > 1 ? a->euc_rot[lane] * 255 / (len - 1) : 0);
+    snprintf(b, sizeof b, "%d", a->euc_acc[lane]); L4(L, 2, "ACCENTS", b, a->euc_hits[lane] ? a->euc_acc[lane] * 255 / a->euc_hits[lane] : 0);
+    snprintf(b, sizeof b, "%d", a->euc_fill[lane]); L4(L, 3, "FILL", b, a->euc_fill[lane] * 15);
+}
+
 void bm_app_legend(const bm_app *a, bm_legend L[4])
 {
     memset(L, 0, sizeof(bm_legend) * 4);
@@ -106,8 +155,9 @@ void bm_app_legend(const bm_app *a, bm_legend L[4])
     char b[12];
     switch (a->layer) {
     case L_ACC: fmt_pct(tr->accent, b, sizeof b); L4(L, 0, "ACCENT", b, tr->accent * 2); return;
-    case L_HIT: legend_lane(a, L, 0); return;
+    case L_HIT: legend_hit(a, L); return;
     case L_INST: legend_lane(a, L, 1); return;
+    case L_EUC: legend_euc(a, L); return;
     case L_REP: case L_MUTE: return;
     case L_LEN: {                                              /* Slicer: el largo del pad elegido y la velocidad del canal */
         int len = bm_trk_len(&a->pat, a->track, tr_lane(a));
@@ -130,10 +180,13 @@ static void legend_view(const bm_app *a, bm_legend *L)
     case V_SAVE: snprintf(b, sizeof b, "A%02d", a->save_target + 1); L4(L, 0, "TARGET", b, a->save_target * 17); return;
     case V_SYSTEM: L4(L, 0, "VALUE", "ALGO", 0); return;
     case V_CH:
-        if (a->held_step >= 0 && a->held_long) {               /* paso sostenido: K1 acento, K2 repetición */
-            uint8_t v = bm_trk_trc(&a->pat, a->track)->st[tr_lane(a)][a->held_step];
+        if (a->held_step >= 0 && a->held_long) {               /* paso sostenido: K1 acento/ghost, K2 repetición */
+            const bm_tr *tr0 = bm_trk_trc(&a->pat, a->track);
+            int ln = tr_lane(a);
+            uint8_t v = tr0->st[ln][a->held_step];
+            bool gh = a->track == 0 && !(v & ST_ACC) && bm_tr_ghost(tr0, ln, a->held_step);
             int rat = (v & ST_FLAM) ? 4 : (v & ST_RAT_MASK) >> ST_RAT_SH;
-            L4(L, 0, "ACCENT", (v & ST_ACC) ? "ON" : "OFF", (v & ST_ACC) ? 255 : 0);
+            L4(L, 0, "ACCENT", (v & ST_ACC) ? "ON" : gh ? "GHOST" : "OFF", (v & ST_ACC) ? 255 : gh ? 64 : 0);
             L4(L, 1, "REPEAT", RAT_NAMES[rat], rat * 63);
             return;
         }
@@ -150,7 +203,12 @@ void bm_app_bigknobs(const bm_app *a, const char **sel, const char **alg, const 
 {
     const char *S = "-", *A = "-", *P = "-";
     int t = a->track;
-    if (a->layer) { if (a->layer == L_INST) A = "MODEL"; else if (a->layer == L_LEN) A = "PAD"; goto out; }   /* las capas usan K1-K4 */
+    if (a->layer) {
+        if (a->layer == L_INST) A = "MODEL";
+        else if (a->layer == L_LEN) A = "PAD";
+        else if (a->layer == L_HIT) S = "A/B/M";
+        goto out;
+    }   /* las capas usan K1-K4 */
     switch (a->view) {
     case V_HOME: S = "TRACK"; A = "BPM"; P = drums_track(a, t) ? "KIT" : bm_is_pads(t) ? "TAKE" : "SOUND"; break;
     case V_GLO:                                            /* las páginas, con GLO */
@@ -389,9 +447,10 @@ static void map_steps(const bm_app *a, bm_keyfn *K, int mode)
         uint8_t v = tr->st[lane][s];
         if (v & ST_ON) {
             int rat = (v & ST_FLAM) ? 4 : (v & ST_RAT_MASK) >> ST_RAT_SH;
-            if (mode == 0) { l = (v & ST_ACC) ? "A" : "-"; led = (v & ST_ACC) ? LED_ON : LED_MID; }
+            bool gh = t == 0 && !(v & ST_ACC) && bm_tr_ghost(tr, lane, s);
+            if (mode == 0) { l = (v & ST_ACC) ? "A" : gh ? "g" : "-"; led = (v & ST_ACC) ? LED_ON : gh ? LED_DIM : LED_MID; }
             else if (mode == 1) { l = rat ? RAT_NAMES[rat] : "-"; led = rat ? LED_ON : LED_MID; }
-            else { l = "X"; led = LED_MID; }
+            else { l = (v & ST_COND_MASK) == (1u << ST_COND_SH) ? "F" : "X"; led = (v & ST_COND_MASK) ? LED_ON : LED_MID; }
         }
         if (mode == 2 && s == bm_app_track_step(a, t, lane)) led = LED_BLINK;
         KW(K, w, l, led, mode == 0 ? C_WHITE : mode == 1 ? C_YELLOW : C_RED);
@@ -455,8 +514,8 @@ void bm_app_keymap(const bm_app *a, bm_keyfn K[BM_KEYS], char *title, int cap, u
     title[0] = 0;
     switch (a->layer) {
     case L_ACC:
-        snprintf(title, (size_t)cap, "ACCENTS");
-        *h1 = "WHITE = TOGGLE ACCENT  K1 = AMOUNT";
+        snprintf(title, (size_t)cap, "ACCENT/GHOST");
+        *h1 = "WHITE = ACC / GHOST / NORM  K1 = AMT";
         *h2 = "EXIT: LFO OR HOME  BLACK = SOUND, BAR";
         map_steps(a, K, 0);
         layer_blacks(a, K);
@@ -471,11 +530,20 @@ void bm_app_keymap(const bm_app *a, bm_keyfn K[BM_KEYS], char *title, int cap, u
         KB(K, 10, "RPT", LED_BREATH, C_YELLOW);
         return;
     case L_HIT:
-        snprintf(title, (size_t)cap, "SOUND");
+        snprintf(title, (size_t)cap, a->hit_mode == 1 ? "SOUND B" : a->hit_mode == 2 ? "MORPH A-B" : "SOUND A");
         *color = bm_track_color(t);
-        *h1 = "WHITE = PICK AND HEAR  K1-K4 = THE HIT";
+        *h1 = a->hit_mode == 2 ? "K1 = MORPH  K2 = A>B  K3 = SWAP" : "WHITE = PICK  SELECT = A/B/MORPH";
         *h2 = "EXIT: ENV OR HOME  BLACK = SOUND, BAR";
         map_lanes(a, K, t, 0);
+        layer_blacks(a, K);
+        KB(K, 8, a->hit_mode == 1 ? "B" : a->hit_mode == 2 ? "A-B" : "A", LED_MID, C_CYAN);
+        return;
+    case L_EUC:
+        snprintf(title, (size_t)cap, "EUCLID / FILLS");
+        *color = C_CYAN;
+        *h1 = "K1 HITS  K2 ROT  K3 ACC  K4 FILL";
+        *h2 = "EXIT: ARP OR HOME  WHITE = TOGGLE";
+        map_steps(a, K, 2);
         layer_blacks(a, K);
         return;
     case L_INST:
@@ -549,6 +617,7 @@ void app_rec_at(bm_app *a, int k, int t, const uint8_t *notes, int n, uint32_t r
     if (micro > -3 && micro < 3) micro = 0;                    /* lo que está casi en el paso, en el paso */
     micro = micro * (a->pat.trk[t].qfree & 3) / 4;               /* QUANT (GLO): 100 % = justo en el paso */
     a->key_rec_step[k] = (int8_t)s;
+    a->key_rec_micro[k] = (int8_t)micro;
     uint32_t bt = a->ctx.st.playing ? a->ctx.st.btick - app_lag_ticks(a) : 0;   /* REC armado: todavía no arrancó, empieza en 0 */
     a->key_rec_tick[k] = rt;
     a->key_rec_bt[k] = bt;
@@ -564,7 +633,7 @@ void app_rec_at(bm_app *a, int k, int t, const uint8_t *notes, int n, uint32_t r
     uint32_t loop = (uint32_t)len * (uint32_t)tps;
     uint32_t same = loop > (uint32_t)tps ? loop - (uint32_t)tps : (uint32_t)tps / 2u;
     if (a->rec_clr_trk != t) { a->rec_clr_on = 0; a->rec_clr_trk = (int8_t)t; }
-    if (!((a->rec_clr_on >> s) & 1u) || bt - a->rec_clr_bt[s] >= same) {
+    if (!((a->rec_clr_on >> s) & 1u) || (int32_t)(bt - a->rec_clr_bt[s]) >= (int32_t)same) {
         bm_event z;
         bm_event_clear(&z);
         for (int e = 0; e < BM_EVENTS; e++)
@@ -857,7 +926,48 @@ static void paint_accent(bm_app *a, int w)
     int lane = tr_lane(a);
     if (s >= tr->lane[lane].len) return;
     uint8_t v = tr->st[lane][s];
-    app_push_i(a, CMD_SET_TRSTEP, (uint8_t)t, (uint8_t)lane, (uint8_t)s, (v & ST_ON) ? (v ^ ST_ACC) : (ST_ON | ST_ACC));
+    if (t == 0) {
+        bool gh = bm_tr_ghost(tr, lane, s);
+        if (!(v & ST_ON)) {
+            app_push_i(a, CMD_SET_TRSTEP, (uint8_t)t, (uint8_t)lane, (uint8_t)s, ST_ON | ST_ACC);
+            app_push_i(a, CMD_TR_EXTRA, (uint8_t)t, (uint8_t)lane, TRE_GHOST, s);
+        } else if (v & ST_ACC) {
+            app_push_i(a, CMD_SET_TRSTEP, (uint8_t)t, (uint8_t)lane, (uint8_t)s, v & ~ST_ACC);
+            app_push_i(a, CMD_TR_EXTRA, (uint8_t)t, (uint8_t)lane, TRE_GHOST, s | 0x100);   /* ACC -> GHOST */
+        } else if (gh) {
+            app_push_i(a, CMD_TR_EXTRA, (uint8_t)t, (uint8_t)lane, TRE_GHOST, s);           /* GHOST -> NORMAL */
+        } else {
+            app_push_i(a, CMD_SET_TRSTEP, (uint8_t)t, (uint8_t)lane, (uint8_t)s, v | ST_ACC);
+        }
+    } else {
+        app_push_i(a, CMD_SET_TRSTEP, (uint8_t)t, (uint8_t)lane, (uint8_t)s, (v & ST_ON) ? (v ^ ST_ACC) : (ST_ON | ST_ACC));
+    }
+    app_edited(a);
+}
+
+static void euc_apply(bm_app *a, int lane)
+{
+    int t = a->track, len = bm_trk_len(&a->pat, t, lane);
+    if (len < 1) len = 16;
+    int hits = bm_clampi(a->euc_hits[lane], 0, len);
+    int rot  = a->euc_rot[lane] % len;
+    int acc  = bm_clampi(a->euc_acc[lane], 0, hits);
+    int fill = bm_clampi(a->euc_fill[lane], 0, 16);
+    int hit_i = 0;
+    for (int s = 0; s < len; s++) {
+        int k = (s + len - rot) % len;
+        bool on = hits > 0 && ((k * hits) % len) < hits;
+        uint8_t v = 0;
+        if (on) {
+            v = ST_ON;
+            if (acc > 0 && ((hit_i * acc) % hits) < acc) v |= ST_ACC;
+            hit_i++;
+        } else if (fill > 0 && s >= len - fill) {
+            v = (uint8_t)(ST_ON | (1u << ST_COND_SH));           /* paso solo-fill al final del compás */
+        }
+        app_push_i(a, CMD_SET_TRSTEP, (uint8_t)t, (uint8_t)lane, (uint8_t)s, v);
+        app_push_i(a, CMD_TR_EXTRA, (uint8_t)t, (uint8_t)lane, TRE_GHOST, s);
+    }
     app_edited(a);
 }
 
@@ -916,10 +1026,24 @@ static void key_release(bm_app *a, int k, int w, int b)
                         break;
                     }
             }
+            int hit = 0;
             for (int e = 0; e < BM_EVENTS; e++) {
                 bm_event ev = *bm_evc(&a->pat, t, s, e);
                 for (int i = 0; i < a->key_nn[k]; i++)
-                    if (!bm_event_empty(&ev) && ev.note == a->key_notes[k][i]) { ev.len = (uint8_t)(steps | tie); ev.gate = (uint8_t)gate; app_push_ev(a, t, s, e, &ev); }
+                    if (!bm_event_empty(&ev) && ev.note == a->key_notes[k][i]) {
+                        ev.len = (uint8_t)(steps | tie); ev.gate = (uint8_t)gate;
+                        app_push_ev(a, t, s, e, &ev);
+                        hit = 1;
+                    }
+            }
+            /* Toque muy corto antes de que el audio drene CMD_SET_EVENT: reenvía la nota con su largo/gate */
+            if (!hit && a->key_rec_slot[k] >= 0 && a->key_rec_slot[k] < BM_EVENTS) {
+                bm_event ev;
+                bm_event_clear(&ev);
+                ev.note = a->key_notes[k][0];
+                ev.vel = a->rec_vel >= 127 ? BM_VEL_ACC : BM_VEL_NORMAL;
+                ev.len = (uint8_t)(steps | tie); ev.gate = (uint8_t)gate; ev.micro = a->key_rec_micro[k];
+                app_push_ev(a, t, s, a->key_rec_slot[k], &ev);
             }
         }
         a->key_nn[k] = 0;
@@ -1007,10 +1131,14 @@ static void layer_key(bm_app *a, int k, int w, int b)
 {
     int t = a->track;
     if (a->layer == L_LEN) { len_key(a, w, b); return; }
-    if (a->layer != L_REP && b >= 0) {                                                       /* LFO, ENV, EDIT y SCL */
+    if (a->layer != L_REP && b >= 0) {                                                       /* LFO, ENV, EDIT, SCL y ARP */
         int lane = (tr_lane(a) / 8) * 8 + b;
         if (b < 8 && a->layer == L_MUTE) toggle_lane_mute(a, t, lane);                       /* acceso rápido: mutea */
         else if (b < 8) a->sel_lane[t] = (uint8_t)lane;                                       /* acceso rápido: elige, sin sonar */
+        else if (b == 8 && a->layer == L_HIT) {
+            a->hit_mode = (uint8_t)((a->hit_mode + 1) % 3);
+            app_toast(a, a->hit_mode == 1 ? "SOUND B" : a->hit_mode == 2 ? "MORPH A-B" : "SOUND A");
+        }
         else if (b == 9 || b == 10) step_page_set(a, a->step_page + (b == 10 ? 1 : -1));     /* los compases, en círculo */
         return;
     }
@@ -1023,6 +1151,16 @@ static void layer_key(bm_app *a, int k, int w, int b)
     case L_REP: paint_repeat(a, w); return;
     case L_HIT: case L_INST: pick_lane(a, k, w); return;
     case L_MUTE: toggle_lane_mute(a, t, w); return;
+    case L_EUC: {
+        int s = a->step_page * 16 + w, lane = tr_lane(a);
+        const bm_tr *tr = bm_trk_trc(&a->pat, t);
+        if (s < tr->lane[lane].len) {
+            uint8_t v = tr->st[lane][s];
+            app_push_i(a, CMD_SET_TRSTEP, (uint8_t)t, (uint8_t)lane, (uint8_t)s, (v & ST_ON) ? 0 : ST_ON);
+            app_edited(a);
+        }
+        return;
+    }
     default: return;
     }
 }
@@ -1090,6 +1228,7 @@ static int layer_of(const bm_app *a, int id)
     case BTN_LFO: return L_ACC;
     case BTN_ENV: return pads ? L_NONE : L_HIT;
     case BTN_EDIT: return pads ? L_NONE : L_INST;
+    case BTN_ARP: return pads ? L_NONE : L_EUC;
     case BTN_SEQ: return pads ? L_LEN : L_NONE;
     default: return L_NONE;
     }
@@ -1118,6 +1257,7 @@ void app_on_gesture(void *u, int id, bm_gkind k)
 {
     bm_app *a = (bm_app *)u;
     if (a->view == V_BOOT) return;
+    if (id == BTN_GLO && k == G_HOLD) { a->guide_on = 1; a->ov.on = 0; return; }
     if (a->view == V_MACH && mach_button(a, id, k)) return;  /* la máquina toma sus botones (PLAY, SAVE y HOME siguen) */
     /* capa abierta con un toque: HOME la cierra; otro botón la cierra y hace lo suyo (el suyo otra
      * vez: solo la cierra). PLAY y OCT -/+ no la cierran. */
@@ -1198,12 +1338,19 @@ void app_on_gesture(void *u, int id, bm_gkind k)
             app_toast(a, app_playing(a) ? "SAVES WHEN STOPPED" : "QUICK SAVE");
         }
         return;
-    case BTN_HOME:                                          /* salir: a la consola; 2 s: SYSTEM */
+    case BTN_HOME:                                          /* salir: a la consola; en HOME alterna MORPH A-B; 2 s: SYSTEM */
         if (k == G_TAP) {
+            if (a->view == V_HOME && !a->sloop && !a->layer) {
+                a->home_ab ^= 1;
+                a->ov.on = 0;
+                app_toast(a, a->home_ab ? "HOME MORPH A-B" : "HOME MIXER");
+                return;
+            }
             a->mach_arm = 0;
+            a->home_ab = 0;
             app_sloop(a, 0);
             app_set_view(a, V_HOME);
-        } else if (k == G_LONG) { app_sloop(a, 0); app_set_view(a, V_SYSTEM); }
+        } else if (k == G_LONG) { a->home_ab = 0; app_sloop(a, 0); app_set_view(a, V_SYSTEM); }
         return;
     default: break;
     }
@@ -1240,6 +1387,7 @@ void bm_app_button(bm_app *a, int id, int down, uint32_t now)
 {
     a->now = now;
     if (id < 0 || id >= BTN_COUNT) return;
+    if (id == BTN_GLO && !down && a->guide_on) a->guide_on = 0;
     if (down) bm_gesture_down(&a->ges, id, now);
     else bm_gesture_up(&a->ges, id, now);
 }
@@ -1254,13 +1402,15 @@ static void enc_track_u8(bm_app *a, int t, int k, uint8_t off, int cur, int d, i
     app_overlay(a, k, ti, b, "", v * pct_mul, -1, k >= 0 ? bm_knob_color(k) : C_WHITE);
 }
 
-/* GLO de HOME, páginas TEMPO y MASTER FX: lo del proyecto entero */
+/* GLO de HOME, páginas TEMPO, MASTER FX y TAPE & COMP: lo del proyecto entero */
 typedef struct { const char *name; uint8_t off, lo, hi; } glo_par;
-static const glo_par GLO_P[2][4] = {
+static const glo_par GLO_P[3][4] = {
     {{"SWING", offsetof(bm_meta, swing), 50, 75}, {"SCALE", offsetof(bm_meta, scale), 0, BM_SCALES - 1},
      {"ROOT", offsetof(bm_meta, root), 0, 11}, {"TRANSP", offsetof(bm_meta, transpose), 12, 36}},
     {{"DLY TIME", offsetof(bm_meta, dly_time), 0, 3}, {"DLY FDBK", offsetof(bm_meta, dly_fb), 0, 127},
-     {"REV SIZE", offsetof(bm_meta, rv_size), 0, 127}, {"REV MIX", offsetof(bm_meta, rv_mix), 0, 127}}};
+     {"REV SIZE", offsetof(bm_meta, rv_size), 0, 127}, {"REV MIX", offsetof(bm_meta, rv_mix), 0, 127}},
+    {{"TAPE WOW", offsetof(bm_meta, dly_wow), 0, 127}, {"TAPE TONE", offsetof(bm_meta, dly_tone), 0, 127},
+     {"COMP", offsetof(bm_meta, comp_amt), 0, 127}, {"LEVELER", offsetof(bm_meta, comp_lvl), 0, 127}}};
 static const char *const DLY_T[4] = {"1/16", "1/8", "3/16", "1/4"};
 
 static void glo_fmt(int pg, int k, int v, char *b, int cap)
@@ -1270,13 +1420,14 @@ static void glo_fmt(int pg, int k, int v, char *b, int cap)
     else if (pg == 1 && k == 3) snprintf(b, (size_t)cap, v > 24 ? "+%d" : "%d", v - 24);
     else if (pg == 1 && k == 0) snprintf(b, (size_t)cap, "%d%%", v);
     else if (pg == 2 && k == 0) snprintf(b, (size_t)cap, "%s", DLY_T[v & 3]);
+    else if (pg == 3 && k == 3) snprintf(b, (size_t)cap, v > 64 ? "+%d" : "%d", (v - 64) * 6 / 64);
     else snprintf(b, (size_t)cap, "%d%%", (v * 100 + 63) / 127);
 }
 
 static void glo_knob(bm_app *a, int k, int d)
 {
     int pg = a->glo_page;
-    if (pg < 1 || pg > 2) return;
+    if (pg < 1 || pg > 3) return;
     const glo_par *p = &GLO_P[pg - 1][k];
     int cur = ((const uint8_t *)&a->pat.meta)[p->off];
     int v = bm_clampi(cur + (p->hi - p->lo <= 24 ? lst(a, d) : d), p->lo, p->hi);
@@ -1290,7 +1441,7 @@ static void glo_knob(bm_app *a, int k, int d)
 static void legend_glo(const bm_app *a, bm_legend *L)
 {
     int pg = a->glo_page;
-    if (pg < 1 || pg > 2) return;
+    if (pg < 1 || pg > 3) return;
     char b[12];
     for (int k = 0; k < 4; k++) {
         const glo_par *p = &GLO_P[pg - 1][k];
@@ -1341,18 +1492,45 @@ static void fmt_djf(uint8_t djf, char *b, int cap)
     else snprintf(b, (size_t)cap, "%s %d", p < 0 ? "LP" : "HP", p < 0 ? -p : p);
 }
 
-/* HOME, K1-K4: el canal del cursor como una tira de mezclador: VOLUME, FILTER (DJ), DELAY, REVERB */
+/* HOME, K1-K4: el canal del cursor como una tira de mezclador, o MORPH A-B */
 static void enc_home(bm_app *a, int k, int d)
 {
+    char b[16], ti[22];
+    if (a->home_ab) {
+        switch (k) {
+        case 0:
+            app_push(a, CMD_MORPH, 0, 0, 0); app_edited(a); app_toast(a, "SCENE A STORED");
+            return;
+        case 1:
+            app_push(a, CMD_MORPH, 1, 0, 0); app_edited(a); app_toast(a, "SCENE B STORED");
+            return;
+        case 2: {
+            int mf = center_stop(a, (int)a->pat.meta.mfilt - 64, d, 0, -64, 63);
+            uint8_t mv = (uint8_t)(mf + 64);
+            app_set_meta(a, META_OFF(mfilt), mv);
+            if (!mf) snprintf(b, sizeof b, "OPEN");
+            else snprintf(b, sizeof b, "%s %d", mf < 0 ? "LP" : "HP", mf < 0 ? -mf : mf);
+            app_overlay(a, 2, "M.FILTER", b, "", mv * 2, 128, bm_knob_color(2));
+            return;
+        }
+        case 3: {
+            int mv = bm_clampi((int)a->pat.meta.morph + d, 0, 127);
+            app_push(a, CMD_MORPH, 2, (uint8_t)mv, 0);
+            app_edited(a);
+            fmt_pct(mv, b, sizeof b);
+            app_overlay(a, 3, "MORPH A-B", b, "", mv * 2, -1, bm_knob_color(3));
+            return;
+        }
+        default: return;
+        }
+    }
     int t = a->track;
     const bm_track *tr = &a->pat.trk[t];
-    char b[16], ti[22];
     switch (k) {
     case 0: enc_track_u8(a, t, 0, TRK_OFF(level), tr->level, d, 0, 127, "VOLUME", 2); return;
     case 1: {
         int p = center_stop(a, djf_pos(tr->djf), d, 0, -63, 63);
         app_set_track(a, t, TRK_OFF(djf), djf_of(p));
-        a->pat.trk[t].djf = djf_of(p);
         fmt_djf(djf_of(p), b, sizeof b);
         snprintf(ti, sizeof ti, TF("T%d FILTER"), app_pos(t) + 1);
         app_overlay(a, 1, ti, b, "", (p + 64) * 2, 128, bm_knob_color(1));
@@ -1492,11 +1670,15 @@ static void enc_source(bm_app *a, int t, int d)
     int v = wrap(a->pat.trk[t].source % lim + lst(a, d), lim);
     if (kind == KIND_TR || bm_engine_paged(e)) { app_push(a, CMD_PRESET, (uint8_t)t, (uint8_t)v, 0); app_edited(a); }
     else app_set_track(a, t, TRK_OFF(source), v);
-    a->pat.trk[t].source = (uint8_t)v;
+    const char *sname = kind == KIND_TR ? bm_kit_name(v) :
+                        e == ENG_ACID ? bm_ac_presets[v % BM_AC_PRESETS].name :
+                        e == ENG_FM ? bm_fm_patch_name(v) :
+                        e == ENG_STRING ? bm_st_presets[v % BM_ST_PRESETS].name :
+                        e == ENG_MODAL ? bm_md_presets[v % BM_MD_PRESETS].name : bm_snap_name(e, v);
     char ti[22];
     if (kind == KIND_TR) snprintf(ti, sizeof ti, "T%d KIT", app_pos(t) + 1);
     else snprintf(ti, sizeof ti, "T%d %s %s", app_pos(t) + 1, bm_engine_names[e % ENG_COUNT], T("SOUND"));
-    app_overlay(a, -1, ti, bm_sound_name(a, t), "", v * 255 / (lim > 1 ? lim - 1 : 1), -1, bm_track_color(t));
+    app_overlay(a, -1, ti, sname, "", v * 255 / (lim > 1 ? lim - 1 : 1), -1, bm_track_color(t));
 }
 
 static void system_change(bm_app *a, int d)
@@ -1536,6 +1718,30 @@ static void system_change(bm_app *a, int d)
         if (on == s->lang) return;
         s->lang = (uint8_t)on;
         bm_lang_use(s->lang ? bm_app_lang_pack(a) : NULL);
+        break;
+    case 11: {                                                  /* paleta de colores: 0..3 */
+        int nt = bm_clampi((int)s->theme + lst(a, d), 0, BM_THEMES - 1);
+        if (nt == s->theme) return;
+        s->theme = (uint8_t)nt;
+        bm_gfx_theme(s->theme);
+        a->scr.force = 1;
+        break;
+    }
+    case 12:                                                    /* reloj CPU FM-1: 360 / 320 MHz */
+        if (on == s->clk_320) return;
+        s->clk_320 = (uint8_t)on;
+        app_toast(a, s->clk_320 ? "CPU 320 MHZ (REBOOT)" : "CPU 360 MHZ (REBOOT)");
+        break;
+    case 13:                                                    /* MIDI Program Change */
+        if (on == s->midi_pc) return;
+        s->midi_pc = (uint8_t)on;
+        app_midi_sync(a);
+        break;
+    case 14:                                                    /* MIDI Learn */
+        if (on == s->midi_learn) return;
+        s->midi_learn = (uint8_t)on;
+        app_midi_sync(a);
+        app_toast(a, s->midi_learn ? "MIDI LEARN: MOVE CC" : "MIDI LEARN OFF");
         break;
     default: return;
     }
@@ -1622,8 +1828,17 @@ static void seq_knob(bm_app *a, int k, int d)
         int t = a->track, lane = tr_lane(a), s = a->held_step;
         uint8_t v = bm_trk_trc(&a->pat, t)->st[lane][s];
         if (!(v & ST_ON)) return;
-        if (k == 0) v = (uint8_t)(d > 0 ? v | ST_ACC : v & ~ST_ACC);
-        else {
+        if (k == 0) {
+            const bm_tr *tr0 = bm_trk_trc(&a->pat, t);
+            bool gh = t == 0 && !(v & ST_ACC) && bm_tr_ghost(tr0, lane, s);
+            if (d > 0) {
+                if (gh) app_push_i(a, CMD_TR_EXTRA, (uint8_t)t, (uint8_t)lane, TRE_GHOST, s);
+                else v |= ST_ACC;
+            } else {
+                if (v & ST_ACC) v &= (uint8_t)~ST_ACC;
+                else if (t == 0) app_push_i(a, CMD_TR_EXTRA, (uint8_t)t, (uint8_t)lane, TRE_GHOST, s | 0x100);
+            }
+        } else {
             int r = (v & ST_FLAM) ? 4 : (v & ST_RAT_MASK) >> ST_RAT_SH;
             r = bm_clampi(r + lst(a, d), 0, 4);
             v = (uint8_t)(v & ~(ST_RAT_MASK | ST_FLAM));
@@ -1666,7 +1881,65 @@ static void enc_dispatch(bm_app *a, int id, int d)
     /* capas: las perillas siguen a la capa */
     switch (a->layer) {
     case L_ACC: if (k == 0) enc_track_u8(a, a->track, 0, TRK_OFF(accent), a->pat.trk[a->track].accent, d, 0, 127, "ACCENT", 2); return;
-    case L_HIT: if (k >= 0 && k <= 3) enc_lane(a, 0, k, d); return;
+    case L_HIT:
+        if (id == ENC_SELECT) {
+            a->hit_mode = (uint8_t)wrap((int)a->hit_mode + lst(a, d), 3);
+            app_toast(a, a->hit_mode == 1 ? "SOUND B" : a->hit_mode == 2 ? "MORPH A-B" : "SOUND A");
+            return;
+        }
+        if (k >= 0 && k <= 3) {
+            int lane = tr_lane(a);
+            const bm_tr *tr = bm_trk_trc(&a->pat, a->track);
+            if (a->hit_mode == 0) { enc_lane(a, 0, k, d); return; }
+            if (a->hit_mode == 1) {
+                const uint8_t cur_v[4] = {tr->ab[lane].tune, tr->ab[lane].decay, tr->ab[lane].tone, tr->ab[lane].color};
+                static const uint8_t TRE_B[4] = {TRE_B_TUNE, TRE_B_DECAY, TRE_B_TONE, TRE_B_COLOR};
+                int v = bm_clampi(cur_v[k] + d, 0, 127);
+                app_push_i(a, CMD_TR_EXTRA, a->track, (uint8_t)lane, TRE_B[k], v);
+                app_edited(a);
+                char b[12], ti[22];
+                bm_prm_fmt(&bm_lane_pages[0].p[k], v, b, sizeof b);
+                snprintf(ti, sizeof ti, "%s B %s", T(bm_lane_name(a, a->track, lane)), T(bm_lane_pages[0].p[k].name));
+                app_overlay(a, k, ti, b, "", v * 2, -1, bm_knob_color(k));
+                return;
+            }
+            if (k == 0) {
+                int v = bm_clampi((int)tr->morph[lane] + d, 0, 127);
+                app_push_i(a, CMD_TR_EXTRA, a->track, (uint8_t)lane, TRE_MORPH, v);
+                app_edited(a);
+                char b[12]; fmt_pct(v, b, sizeof b);
+                app_overlay(a, 0, "MORPH A-B", b, "", v * 2, -1, bm_knob_color(0));
+            } else if (k == 1 && a->enc_new) {
+                app_push_i(a, CMD_TR_EXTRA, a->track, (uint8_t)lane, TRE_COPY_AB, 0);
+                app_edited(a);
+                app_toast(a, "COPIED A TO B");
+            } else if (k == 2 && a->enc_new) {
+                app_push_i(a, CMD_TR_EXTRA, a->track, (uint8_t)lane, TRE_SWAP_AB, 0);
+                app_edited(a);
+                app_toast(a, "SWAPPED A / B");
+            } else if (k == 3) {
+                enc_lane(a, 1, 1, d);
+            }
+        }
+        return;
+    case L_EUC:
+        if (k >= 0 && k <= 3) {
+            int lane = tr_lane(a), len = bm_trk_len(&a->pat, a->track, lane), st = lst(a, d);
+            if (!st) return;
+            if (k == 0) { a->euc_hits[lane] = (uint8_t)bm_clampi((int)a->euc_hits[lane] + st, 0, len); if (a->euc_acc[lane] > a->euc_hits[lane]) a->euc_acc[lane] = a->euc_hits[lane]; }
+            else if (k == 1) a->euc_rot[lane] = (uint8_t)wrap((int)a->euc_rot[lane] + st, len);
+            else if (k == 2) a->euc_acc[lane] = (uint8_t)bm_clampi((int)a->euc_acc[lane] + st, 0, a->euc_hits[lane]);
+            else a->euc_fill[lane] = (uint8_t)bm_clampi((int)a->euc_fill[lane] + st, 0, 16);
+            euc_apply(a, lane);
+            char b[12];
+            if (k == 0) snprintf(b, sizeof b, "%d/%d", a->euc_hits[lane], len);
+            else if (k == 1) snprintf(b, sizeof b, "%d", a->euc_rot[lane]);
+            else if (k == 2) snprintf(b, sizeof b, "%d", a->euc_acc[lane]);
+            else snprintf(b, sizeof b, "%d", a->euc_fill[lane]);
+            static const char *const EN[4] = {"EUCLID HITS", "EUCLID ROTATE", "EUCLID ACCENTS", "FILL STEPS"};
+            app_overlay(a, k, EN[k], b, "", k == 0 && len ? a->euc_hits[lane] * 255 / len : 0, -1, bm_knob_color(k));
+        }
+        return;
     case L_INST:
         if (id == ENC_ALGO) enc_model(a, d);
         else if (k >= 0 && k <= 2) enc_lane(a, 1, k, d);

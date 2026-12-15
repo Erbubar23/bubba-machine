@@ -8,7 +8,7 @@
 //   SOUNDS: .vital, .syx y .bsnap (bsnap.js) · DRUM KIT: los golpes acústicos de la BR-8 (control_kit.js)
 //   SCREEN LANGUAGE: .bmlang · DEVICE: estado y registro
 // Con ?mock=1 habla con un FM-1 de mentira (control_mock.js), para desarrollar sin el aparato.
-import { pedir, enviar, puertos } from "./fm1_consola.js?v=3";
+import { pedir, enviar, puertos, crc32, crearBackup, restaurarBackup } from "./fm1_consola.js?v=4";
 import { vitalToBsnap, syxToBsnap, readBsnap, renameBsnap } from "./bsnap.js?v=2";
 import { decodificar, bpmDelNombre, adivinarBpm, compases, a8bits, escuchar, parar, Onda } from "./control_audio.js?v=1";
 import { EN, TX } from "./control_i18n.js?v=2";
@@ -21,9 +21,9 @@ const ENG = { 3: "B-MINI", 4: "BX-7", 5: "BITTAL", 6: "BUNO-6" };
 const COLS = ["B-MINI", "BITTAL", "BUNO-6", "BX-7"];
 const VITAL = ["B-MINI", "BITTAL", "BUNO-6"];
 const SECTOR = 4096, TAKE_HDR = 128, NTAKES = 8;
-const DEF = { rate: 16000, recMax: 49152, takesCap: 96000, zone: 102400, maxSnd: 12, langCap: 16384 };   /* core/bm_config.h */
+const DEF = { rate: 24000, recMax: 96768, takesCap: 188928, zone: 102400, maxSnd: 12, langCap: 16384 };   /* core/bm_config.h */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const takeSect = (len) => Math.ceil((TAKE_HDR + len) / SECTOR);        /* bm_takes.c sectors_for */
+const takeSect = (len, rate = DEF.rate) => Math.ceil((TAKE_HDR + (rate >= 24000 ? Math.ceil(len / 504) * 256 : len)) / SECTOR);        /* bm_takes.c sectors_for */
 const sndSect = (size) => Math.ceil((size + 4) / SECTOR);              /* bm_snap.c sectors_for (+ CRC) */
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const kb = (n) => Math.max(0, Math.round(n / 1024)) + " KB";
@@ -161,7 +161,7 @@ function cmpVer(a, b) {
   for (let i = 1; i <= 3; i++) if (+x[i] !== +y[i]) return +x[i] - +y[i];
   return (x[4] ? 0 : 1) - (y[4] ? 0 : 1);
 }
-fetch("fm1/versiones.json", { cache: "no-cache" }).then((r) => r.json()).then((l) => {
+fetch("fm1/versiones.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((l) => {
   const e = l.find((v) => !/diag/i.test(v.archivo || ""));
   if (e) { ultima = verDe(e.archivo)[0] || null; render(); }
 }).catch(() => {});
@@ -224,7 +224,7 @@ async function conReintento(fn) {
   }
   throw fallo(T().fBusy);
 }
-const cuenta = (l, fp) => l.filter((s) => s.fp === fp).length;
+const cuenta = (l, fp, eng) => l.filter((s) => s.fp === fp && (eng == null || s.eng === eng)).length;
 
 async function ejecutar(it, av) {
   const t = T();
@@ -254,7 +254,7 @@ async function ejecutar(it, av) {
       if (r[1] !== 1) throw Object.assign(new Error("refused"), { code: "rejected", step: 0 });
     });
     const l1 = await leerSonidos((await informe()).nSnd);
-    if (cuenta(l1, it.fp) >= cuenta(l0, it.fp)) throw fallo(t.fNotDone);
+    if (cuenta(l1, it.fp, it.eng) >= cuenta(l0, it.fp, it.eng)) throw fallo(t.fNotDone);
   } else if (it.k === "sadd") {
     const l0 = await leerSonidos((await informe()).nSnd);
     try { await conReintento(() => enviar(acc, 0x22, it.bytes, av)); } catch (e) {
@@ -262,7 +262,7 @@ async function ejecutar(it, av) {
       throw e;
     }
     const l1 = await leerSonidos((await informe()).nSnd);
-    if (cuenta(l1, it.fp) <= cuenta(l0, it.fp)) throw fallo(t.fNotSaved);
+    if (cuenta(l1, it.fp, it.eng) <= cuenta(l0, it.fp, it.eng)) throw fallo(t.fNotSaved);
     ver.snds.add(it.fp);
   } else if (it.k === "kit") {
     const cur = (await KIT.leerKit(pedir, acc)) || new Array(KIT.SLOTS).fill(null), fin = [];
@@ -929,11 +929,15 @@ $("flang").addEventListener("change", async () => {
   $("flang").value = "";
   if (!f) return;
   const bytes = new Uint8Array(await f.arrayBuffer());
-  if (bytes.length < 20 || str(bytes, 0, 4) !== "BMLG") { aviso = ["bad", T().notLang]; render(); return; }
+  const sz = bytes.length >= 28 ? le32(bytes, 20) : 0;
+  const crc = bytes.length >= 28 ? le32(bytes, 24) : 0;
+  if (bytes.length < 28 || str(bytes, 0, 4) !== "BMLG" || sz !== bytes.length || crc32(bytes.subarray(28, sz)) !== crc) {
+    aviso = ["bad", T().notLang]; render(); return;
+  }
   ponerIdioma({ k: "lang", mode: "file", bytes, name: str(bytes, 8, 12) || f.name });
 });
 
-/* ---------------------------------------------------------------- DEVICE: el registro */
+/* ---------------------------------------------------------------- DEVICE: el registro y respaldo .bmbak */
 $("dlog").addEventListener("click", async () => {
   const pre = $("logtxt");
   if (!acc) return;
@@ -948,6 +952,37 @@ $("dlog").addEventListener("click", async () => {
     pre.textContent = new TextDecoder().decode(new Uint8Array(out)) || "—";
   } catch (e) { pre.textContent = porque(e); }
   pre.hidden = false; $("dlog").disabled = false;
+});
+$("bakdl").addEventListener("click", async () => {
+  if (!acc || sending) return;
+  sending = true; $("bakdl").disabled = $("bakup").disabled = true;
+  $("bakst").textContent = lang === "en" ? "Reading flash…" : "Leyendo flash…";
+  try {
+    const data = await crearBackup(acc, (p) => { $("bakst").textContent = Math.round(p * 100) + "%"; });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([data], { type: "application/octet-stream" }));
+    a.download = "bubba-fm1-backup-" + new Date().toISOString().slice(0, 10) + ".bmbak";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    $("bakst").textContent = lang === "en" ? "Backup saved." : "Respaldo descargado.";
+  } catch (e) { $("bakst").textContent = porque(e); }
+  finally { sending = false; $("bakdl").disabled = $("bakup").disabled = false; }
+});
+$("bakup").addEventListener("click", () => { if (acc && !sending) $("fbak").click(); });
+$("fbak").addEventListener("change", async () => {
+  const f = $("fbak").files[0]; $("fbak").value = "";
+  if (!f || !acc || sending) return;
+  const okMsg = lang === "en" ? "Restore full backup (patterns, takes, sounds, settings)? Stop playback first." : "¿Restaurar el respaldo completo (patrones, tomas, sonidos y ajustes)? Detén la reproducción primero.";
+  if (!confirm(okMsg)) return;
+  sending = true; $("bakdl").disabled = $("bakup").disabled = true;
+  $("bakst").textContent = lang === "en" ? "Restoring…" : "Restaurando…";
+  try {
+    const raw = new Uint8Array(await f.arrayBuffer());
+    await restaurarBackup(acc, raw, (p) => { $("bakst").textContent = Math.round(p * 100) + "%"; });
+    $("bakst").textContent = lang === "en" ? "Restored. Reboot FM-1 to load all patterns." : "Restaurado. Reinicia el FM-1 para cargar todos los patrones.";
+    await leer(true);
+  } catch (e) { $("bakst").textContent = porque(e); }
+  finally { sending = false; $("bakdl").disabled = $("bakup").disabled = false; }
 });
 
 /* ---------------------------------------------------------------- arranque */

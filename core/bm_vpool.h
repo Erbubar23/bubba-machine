@@ -22,7 +22,7 @@ extern "C" {
  * its own state against it at compile time (static_assert). */
 #define BM_VPOOL_BYTES 984u
 
-enum { VP_NONE, VP_WAVE, VP_FM, VP_ACID };
+enum { VP_NONE, VP_WAVE, VP_FM, VP_ACID, VP_PHYS };
 
 extern unsigned char bm_vpool_mem[BM_V_POOL_N][BM_VPOOL_BYTES];
 extern uint8_t bm_vpool_owner[BM_V_POOL_N];

@@ -4,7 +4,7 @@
 #ifndef BM_CONFIG_H
 #define BM_CONFIG_H
 
-#define BM_VERSION_STR "0.10.0-beta"
+#define BM_VERSION_STR "0.11.0-beta"
 #define BM_FMT           3        /* generación de ajustes y tomas (0.3 no lee los de 0.2) */
 #define BM_PAT_FMT       10       /* formato de patrones (10: prm de 56). Hasta la v1 solo se lee además el anterior (9) */
 #define BM_FMV_BYTES     156      /* la voz de la BX-7 en el patrón (= BM_FM_PATCH, VCED de la DX7) */

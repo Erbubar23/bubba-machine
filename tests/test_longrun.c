@@ -23,6 +23,10 @@
 #include <math.h>
 #include <string.h>
 #include <time.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 #include "../hal/bm_hal_sim.h"
 #include "../core/bm_app_int.h"
 #include "../core/bm_util.h"
@@ -187,7 +191,20 @@ typedef struct {
 
 static stats S;
 static double cpu_ns, cpu_max_ns; static uint32_t cpu_n;
-static double now_ns(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec * 1e9 + ts.tv_nsec; }
+static double now_ns(void)
+{
+#ifdef _WIN32
+    static LARGE_INTEGER freq;
+    LARGE_INTEGER c;
+    if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&c);
+    return (double)c.QuadPart * 1e9 / (double)freq.QuadPart;
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1e9 + ts.tv_nsec;
+#endif
+}
 static double cpu_r_ns;
 static uint32_t now_ticks(void) { return (uint32_t)(uint64_t)(now_ns() / 16.0); }   /* the core's cost meter (par_auto) */
 static double cost_sum[BM_TRACKS + 1], ui_ns;
@@ -202,7 +219,7 @@ static uint32_t v_age[BM_VOICES], v_since[BM_VOICES], v_pend[BM_VOICES], v_fade[
 static uint64_t frames_done;
 static uint32_t worst_hold_s;
 
-static int finite(float x) { return isfinite(x); }
+static int is_fin(float x) { return isfinite(x); }
 
 static void check_block(const int32_t *out, uint32_t n)
 {
@@ -229,8 +246,8 @@ static void check_block(const int32_t *out, uint32_t n)
     float f[] = {c->sc_env, c->d_acc, c->d_prev, c->d_cur, c->pf_ic1[0], c->pf_ic1[1], c->pf_ic2[0], c->pf_ic2[1],
                  c->mf_ic1[0], c->mf_ic1[1], c->mf_ic2[0], c->mf_ic2[1], c->sh_l, c->sh_r, c->gate_g, c->fade_gain,
                  c->smp_z[0], c->smp_z[1], c->smp_z[2], c->smp_z[3]};
-    for (unsigned i = 0; i < sizeof f / sizeof f[0]; i++) if (!finite(f[i])) S.nan_state++;
-    for (int t = 0; t < BM_TRACKS; t++) if (!finite(c->dj_ic1[t]) || !finite(c->dj_ic2[t])) S.nan_state++;
+    for (unsigned i = 0; i < sizeof f / sizeof f[0]; i++) if (!is_fin(f[i])) S.nan_state++;
+    for (int t = 0; t < BM_TRACKS; t++) if (!is_fin(c->dj_ic1[t]) || !is_fin(c->dj_ic2[t])) S.nan_state++;
     /* voices */
     uint32_t cnt[BM_TRACKS] = {0};
     uint32_t now_s = (uint32_t)(frames_done / 44118u);

@@ -27,18 +27,31 @@ SRC = 'core/*.c core/gen/*.c hal/bm_hal_sim.c'
 MSFA = ['dx7note', 'env', 'exp2', 'fm_core', 'fm_op_kernel', 'freqlut', 'lfo', 'pitchenv', 'porta', 'sin', 'EngineMsfa']
 # Plaits y stmlib (Mutable Instruments, MIT): batería modelada y el núcleo WAVE
 PLAITS = ['third_party/plaits/resources.cc', 'third_party/stmlib/dsp/units.cc', 'third_party/stmlib/utils/random.cc']
-CXX_SRC = ('core/bm_fm.cpp core/bm_drums.cpp core/bm_wave.cpp core/bm_acid.cpp ' + ' '.join('third_party/msfa/%s.cpp' % f for f in MSFA)
-           + ' ' + ' '.join(PLAITS))
-CXXFLAGS = ('-std=c++14 -O2 -fno-exceptions -fno-rtti -Ithird_party/msfa -Ithird_party -Icore -w '
-            '-DPLAITS_SAMPLE_RATE=44118.0f -DTEST')   # TEST: stmlib sin ensamblador de ARM
+CORE_CXX = 'core/bm_fm.cpp core/bm_drums.cpp core/bm_wave.cpp core/bm_acid.cpp core/bm_phys.cpp'
+TP_CXX = (' '.join('third_party/msfa/%s.cpp' % f for f in MSFA) + ' ' + ' '.join(PLAITS))
+CXX_SRC = CORE_CXX + ' ' + TP_CXX
+CXXFLAGS_BASE = ('-std=c++14 -O2 -fno-exceptions -fno-rtti -Ithird_party/msfa -Ithird_party -Icore '
+                 '-DPLAITS_SAMPLE_RATE=44118.0f -DTEST')   # TEST: stmlib sin ensamblador de ARM
+CXXFLAGS = CXXFLAGS_BASE + ' -w'
+CORE_CXXFLAGS = CXXFLAGS_BASE + ' -Wall -Wextra -Wno-unused-parameter'
+USE_NATIVE = '--native' in sys.argv
+if USE_NATIVE:
+    sys.argv.remove('--native')
 
 
 def cxx_objs(cxx, out):
-    """compila el C++ a out/*.o (comando de shell para el contenedor)"""
-    return (f'mkdir -p {out} && for f in {CXX_SRC}; do {cxx} {CXXFLAGS} -c $f -o {out}/$(basename ${{f%.*}}).o || exit 1; done && ')
+    """compila el C++ a out/*.o (warnings activos en core/bm_*.cpp; -w solo para third_party/)"""
+    return (f'mkdir -p {out} && '
+            f'for f in {CORE_CXX}; do {cxx} {CORE_CXXFLAGS} -c $f -o {out}/$(basename ${{f%.*}}).o || exit 1; done && '
+            f'for f in {TP_CXX}; do {cxx} {CXXFLAGS} -c $f -o {out}/$(basename ${{f%.*}}).o || exit 1; done && ')
 
 
 def docker(image, cmd):
+    if USE_NATIVE:
+        r = subprocess.run(['sh', '-c', cmd], cwd=ROOT)
+        if r.returncode:
+            sys.exit(r.returncode)
+        return
     vol = ROOT.replace('\\', '/') + ':/src'
     env = dict(os.environ, MSYS_NO_PATHCONV='1')
     r = subprocess.run(['docker', 'run', '--rm', '-v', vol, '-w', '/src', image, 'sh', '-c', cmd], env=env)
@@ -47,7 +60,7 @@ def docker(image, cmd):
 
 
 def assets():
-    for t in ('gen_font.py', 'gen_logo.py'):
+    for t in ('gen_font.py', 'gen_logo.py', 'gen_kit.py'):
         r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', t)])
         if r.returncode:
             sys.exit(r.returncode)

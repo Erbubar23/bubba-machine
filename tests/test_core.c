@@ -2,8 +2,10 @@
  * Copyright (C) 2026 Erbubar23 */
 /* Bubba Machine — pruebas del núcleo en PC (interfaz 3.0).
  * Uso: test_core [carpeta_salida]  -> escribe demo.wav y capturas *.ppm */
+#ifndef _WIN32
 #define _GNU_SOURCE                       /* dlsym(RTLD_NEXT): contar las funciones de libm (test_draw_cost) */
 #include <dlfcn.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
@@ -438,8 +440,11 @@ static void test_gesture(void)
     bm_gesture_down(&g, BTN_SCL, 0); bm_gesture_poll(&g, 100); bm_gesture_up(&g, BTN_SCL, 150);
     CHECK(L.n == 1 && L.log[0] == BTN_SCL * 10 + G_TAP);
     L.n = 0;
+    bm_gesture_down(&g, BTN_FX, 500); bm_gesture_poll(&g, 1500); bm_gesture_up(&g, BTN_FX, 1600);
+    CHECK(L.n == 1 && L.log[0] == BTN_FX * 10 + G_TAP);                                /* sin capa: toque aunque dure */
+    L.n = 0;
     bm_gesture_down(&g, BTN_GLO, 500); bm_gesture_poll(&g, 1500); bm_gesture_up(&g, BTN_GLO, 1600);
-    CHECK(L.n == 1 && L.log[0] == BTN_GLO * 10 + G_TAP);                              /* sin capa: toque aunque dure */
+    CHECK(L.n == 2 && L.log[0] == BTN_GLO * 10 + G_HOLD && L.log[1] == BTN_GLO * 10 + G_RELEASE); /* GLO: guía rápida */
     L.n = 0;
     bm_gesture_down(&g, BTN_ENV, 1000); bm_gesture_poll(&g, 1200); CHECK(L.n == 0);
     bm_gesture_poll(&g, 1300); CHECK(L.n == 1 && L.log[0] == BTN_ENV * 10 + G_HOLD);   /* HOLD al cumplirse */
@@ -826,7 +831,8 @@ static void test_machines(void)
     printf("máquinas: las 6 de la etapa 1, las pesadas una vez, presets por máquina\n");
     /* el núcleo: qué máquina va en cada canal, las pesadas y el cambio */
     /* 2026-10-21: solo la batería y el Slicer son fijos; T3-T6 eligen entre las 5 (BITTAL y BX-7 también) */
-    CHECK(BM_MACHINES == 5 && bm_machines[3] == ENG_BITTAL && bm_machines[4] == ENG_FM);
+    CHECK(BM_MACHINES == 7 && bm_machines[3] == ENG_BITTAL && bm_machines[4] == ENG_FM &&
+          bm_machines[5] == ENG_STRING && bm_machines[6] == ENG_MODAL);
     for (int t = 2; t < BM_TRACKS; t++) for (int i = 0; i < BM_MACHINES; i++) CHECK(bm_engine_ok(t, bm_machines[i]));
     for (int t = 0; t < BM_TRACKS; t++) CHECK(app_fixed(t) == (t == 0 || t == 1) && BM_ORDER[app_pos(t)] == t);
     CHECK(bm_engine_ok(0, ENG_DRUM) && bm_engine_ok(1, ENG_BREAK) && !bm_engine_ok(0, ENG_FM) && !bm_engine_ok(1, ENG_ACID));
@@ -916,7 +922,10 @@ static void test_migrate(void)
     bm_store_write(&st, 3, b, (uint16_t)n);
     CHECK(bm_store_has(&st, 3));
     boot(0);
-    CHECK(!bm_store_has(&app.store, 3) && app.pat.trk[2].engine == ENG_ACID);
+    {
+        int n3 = bm_store_read(&app.store, 3, b, sizeof b);          /* formato 7 borrado y sustituido por demo fábrica A04 */
+        CHECK(n3 > 0 && b[offsetof(bm_meta, fmt)] == BM_PAT_FMT && app.pat.trk[2].engine == ENG_ACID);
+    }
 }
 
 /* ------------------------------------------------------------ guardado y versiones */
@@ -1448,7 +1457,7 @@ static void test_factory_and_persist(void)
     CHECK((app.song.scene[0][2].flags & SCN_STORED) && app.song.scene[0][2].trk_mute == 0x32 && app.song.scene[0][2].lane_mute[0] == 0x1004);
     CHECK(app.song.scene[0][0].trk_mute == 0x1F && app.song.scene[0][3].trk_mute == 0x22);   /* la intro: solo la cola del bajo */
     CHECK(app.ctx.st.scene == 0 && app.pat.trk[0].mute && !app.pat.trk[5].mute);             /* arranca en su escena A */
-    CHECK((app.song.scene[2][3].flags & SCN_STORED) && !(app.song.scene[3][0].flags & SCN_STORED));
+    CHECK((app.song.scene[2][3].flags & SCN_STORED) && (app.song.scene[3][0].flags & SCN_STORED));
     CHECK(app.pat.trk[2].duck == 0 && app.pat.trk[3].duck == 0 && app.pat.trk[5].duck == 0 && app.pat.trk[4].duck == 60);
     static uint8_t b[BM_PENDING_LEN];
     static bm_pattern q;
@@ -1461,7 +1470,12 @@ static void test_factory_and_persist(void)
         for (int s2 = 0; s2 < 64; s2++) for (int k = 0; k < BM_EVENTS; k++) notes += !bm_event_empty(bm_evc(&q, 3, s2, k));
         CHECK(notes == (i == 1 ? 21 : 40));                         /* el bajo, nota por nota */
     }
-    CHECK(!bm_store_has(&app.store, 3));                            /* del 4 al 9, libres */
+    for (int i = 3; i < 9; i++) {                                   /* A04-A09: demos originales */
+        int n = bm_store_read(&app.store, i, b, sizeof b);
+        CHECK(n > 0 && bm_pattern_unpack(&q, b, n) >= 0 && q.meta.bpm_x10 >= 1000);
+        if (i == 7) CHECK(q.trk[2].engine == ENG_STRING && q.trk[4].engine == ENG_MODAL);
+        if (i == 8) CHECK(q.morph_has == 3 && q.motion[5][0][4] != BM_LOCK_NONE);
+    }
     for (int t = 0; t < BM_TRACKS; t++) app.pat.trk[t].mute = (uint8_t)((0x32 >> t) & 1);   /* la demo: la escena ENTRA */
     app.pat.tr[0].mute = app.song.scene[0][2].lane_mute[0];
     peak_abs = 0;
@@ -1497,7 +1511,10 @@ static void test_factory_and_persist(void)
     st.factory = 0; st.led_dim = 3;
     bm_store_write_glob(&app.store, (const uint8_t *)&st, sizeof st);
     boot(0);
-    CHECK(!bm_store_has(&app.store, 6));                            /* se fue el propio */
+    {                                                               /* el propio (999 BPM) fue reemplazado por la demo A07 (1180) */
+        int n = bm_store_read(&app.store, 6, b, sizeof b);
+        CHECK(n > 0 && bm_pattern_unpack(&q, b, n) >= 0 && q.meta.bpm_x10 != 999);
+    }
     CHECK(bm_store_has(&app.store, 1) && app.pat.meta.bpm_x10 == 1213);
     CHECK(app.set.factory == BM_FACTORY_VER && app.set.led_dim == 3);
     run_ms(UI_AUTOSAVE_MS + 1500);
@@ -1523,7 +1540,10 @@ static void test_old_version(void)
     bm_store_write(&st, 0, pat, sizeof pat);
     bm_store_write(&st, 7, pat, sizeof pat);
     boot(0);
-    CHECK(!bm_store_has(&app.store, 7));
+    {                                                               /* basura de 0.2 borrada y reemplazada por la demo A08 */
+        int n = bm_store_read(&app.store, 7, pat, sizeof pat);
+        CHECK(n != 300 || pat[0] != 0x11);
+    }
     CHECK(app.pat.trk[1].source == BM_SRC_NONE && app.pat.tr[0].st[0][0] & ST_ON);   /* VERSO (sin tomas: la voz no suena) */
 }
 
@@ -1535,6 +1555,7 @@ static void null_blit(void *u, int x, int y, int w, int h, const uint16_t *px) {
  * casi gratis, así que el tiempo de la PC no las muestra; la cuenta sí. Cuentan solo si math_on. */
 static int math_on;
 static long math_n;
+#ifndef _WIN32
 #define MATH_WRAP(f)                                                                     \
     float f(float x) {                                                                   \
         static float (*real)(float);                                                     \
@@ -1550,6 +1571,7 @@ MATH_WRAP(logf)
 MATH_WRAP(sinf)
 MATH_WRAP(cosf)
 MATH_WRAP(tanhf)
+#endif
 
 static double draw_us(long *math)
 {
@@ -1755,7 +1777,7 @@ static void test_no_function(void)
     }
     btn(BTN_OCT_DN, 30); btn(BTN_OCT_UP, 30);                    /* OCT en el mezclador */
     CHECK(ui_same(s0) && app.oct == 0);
-    btn(BTN_GLO, 600);                                           /* GLO largo: lo mismo que un toque (abre y nada más) */
+    btn(BTN_GLO, 30);                                            /* GLO toque: abre V_GLO (mantener = guía rápida) */
     CHECK(app.view == V_GLO && app.glo_page == 0);
     btn(BTN_GLO, 30);                                            /* GLO otra vez: la página siguiente (no sale) */
     CHECK(app.view == V_GLO && app.glo_page == 1);
@@ -2482,6 +2504,12 @@ static void test_glo(void)
     enc(ENC_K4, -4);
     CHECK(app.pat.meta.rv_mix == rm - 4);
     shot("24f-glo-fx");
+    btn(BTN_GLO, 30);                                            /* TAPE & COMP */
+    CHECK(app.glo_page == 3);
+    enc(ENC_K1, 4);
+    CHECK(app.pat.meta.dly_wow == 4);
+    enc(ENC_K3, 6);
+    CHECK(app.pat.meta.comp_amt == 6);
     btn(BTN_GLO, 30);                                            /* y vuelve a MACHINES */
     CHECK(app.glo_page == 0);
     /* SELECT: el canal (todos, con vuelta) */
@@ -2541,7 +2569,7 @@ static void test_leds(void)
     boot(1);
     CHECK(sim.leds[BTN_HOME] == LED_ON && sim.leds[BTN_GLO] == LED_DIM && sim.leds[BTN_SAVE] != LED_OFF && sim.leds[BTN_REC] == LED_DIM);
     CHECK(sim.leds[BTN_SEQ] == LED_DIM);                         /* el cursor está en la batería */
-    CHECK(sim.leds[BTN_FX] == LED_OFF && sim.leds[BTN_ARP] == LED_OFF);
+    CHECK(sim.leds[BTN_FX] == LED_OFF && sim.leds[BTN_ARP] != LED_OFF);
     CHECK(sim.leds[BTN_SCL] == LED_DIM && sim.leds[BTN_ENV] == LED_DIM && sim.leds[BTN_LFO] == LED_DIM && sim.leds[BTN_EDIT] == LED_DIM);   /* llevan directo a su capa */
     CHECK(sim.leds[BTN_OCT_DN] == LED_OFF && sim.leds[BTN_OCT_UP] == LED_OFF);
     enc(ENC_SELECT, 2);
@@ -2917,6 +2945,8 @@ static void test_b303(void)
     btn(BTN_PLAY, 20);
     enc(ENC_K2, -127);
     btn(BTN_LFO, 30);
+    CHECK(app.bx.page == BXP_LFO && app.bx.sub[BXP_LFO] == 1);   /* página 2: MOTION */
+    btn(BTN_EDIT, 30);
     CHECK(app.bx.page == BXP_MAIN);
     for (int w = 0; w < ACW_N; w++)
         for (int i = 0; i <= 64; i++) {
@@ -2999,7 +3029,9 @@ static void test_b303(void)
     CHECK(app.bx.page == BXP_ARP && app.bx.sub[BXP_ARP] == 0);
     btn(BTN_ARP, 30);
     CHECK(app.bx.page == BXP_ARP && app.bx.sub[BXP_ARP] == 1);
-    btn(BTN_LFO, 30); btn(BTN_LFO, 30);                          /* una sola página: otra vez, el panel */
+    btn(BTN_LFO, 30); btn(BTN_LFO, 30);                          /* página 2: MOTION */
+    CHECK(app.bx.page == BXP_LFO && app.bx.sub[BXP_LFO] == 1);
+    btn(BTN_EDIT, 30);
     CHECK(app.bx.page == BXP_MAIN);
     btn(BTN_HOME, 30);
     CHECK(app.view == V_HOME);
@@ -3123,7 +3155,8 @@ static void test_roll_machines(void)
             enc(ENC_K1, -1);
             for (int n = 0; n < 4; n++) enc(ENC_K2, 1);          /* las pesadas que no se pueden no aparecen */
             int shown = app_mach_shown(&app);
-            CHECK(shown == ENG_MINI || shown == ENG_BUNO || shown == ENG_BITTAL || shown == ENG_FM);
+            CHECK(shown == ENG_MINI || shown == ENG_BUNO || shown == ENG_BITTAL || shown == ENG_FM ||
+                  shown == ENG_STRING || shown == ENG_MODAL);
             CHECK(shown == ENG_MINI || !(bm_machine_conflict(&app.pat, 3, shown) >= 0));
             for (int n = 0; n < 6; n++) enc(ENC_K2, -1);
             CHECK(app_mach_shown(&app) == ENG_ACID && app.mach_arm);
@@ -3265,12 +3298,12 @@ static void test_panels(void)
             shot("85-bittal-filter");
         }
     }
-    btn(BTN_LFO, 30);                                            /* LFO y los destinos de las 4 macros */
-    CHECK(!strcmp(mach_title(&app, ti, sizeof ti), "LFO 1/3"));
+    btn(BTN_LFO, 30);                                            /* LFO y los destinos de las 4 macros + MOTION */
+    CHECK(!strcmp(mach_title(&app, ti, sizeof ti), "LFO 1/4"));
     shot("85-bittal-lfo");
     btn(BTN_LFO, 30);
     bm_app_legend(&app, L);
-    CHECK(!strcmp(mach_title(&app, ti, sizeof ti), "LFO 2/3 MACRO 1-2") && !strcmp(L[0].name, "M1 TO") && !strcmp(L[3].name, "M2 AMT"));
+    CHECK(!strcmp(mach_title(&app, ti, sizeof ti), "LFO 2/4 MACRO 1-2") && !strcmp(L[0].name, "M1 TO") && !strcmp(L[3].name, "M2 AMT"));
     btn(BTN_LFO, 30);
     bm_app_legend(&app, L);
     CHECK(!strcmp(L[0].name, "M3 TO") && !strcmp(L[3].name, "M4 AMT"));
@@ -3524,6 +3557,8 @@ static void test_bx7(void)
     bm_app_legend(&app, L);
     CHECK(!strcmp(L[0].name, "DELAY") && !strcmp(L[3].name, "OSC SYNC"));
     btn(BTN_LFO, 30);
+    CHECK(app.bx.page == BXP_LFO && app.bx.sub[BXP_LFO] == 2);   /* página 3: MOTION */
+    btn(BTN_LFO, 30);
     CHECK(app.bx.page == BXP_LFO && app.bx.sub[BXP_LFO] == 0);
     shot("80-bx7-lfo");
     /* EDIT: las negras eligen OP1-6, PIT, GLO, MONO, POLY; las blancas tocan */
@@ -3611,6 +3646,109 @@ static void test_bx7(void)
     CHECK(app.view == V_HOME && !app.rec);
 }
 
+/* Rediseño 0.11.0-beta: motores físicos, Tape Delay + Comp + 2x Clip, ADPCM 24 kHz + REC+pad + UNDO,
+ * BR-8 Ghost + Morph A/B + Euclid, HOME Morph A-B, LFO > MOTION, MIDI PC/Learn, temas y guía GLO */
+static void test_redesign_011(void)
+{
+    printf("rediseño 0.11: CUERDA/MODAL, Tape/Comp, ADPCM, BR-8 Morph/Ghost/Euclid, HOME Morph, Motion, MIDI, Temas, Guía\n");
+    boot(1);
+    /* 1. CUERDA & MODAL: audio limpio en los 12 presets de cada motor */
+    for (int m = 0; m < 2; m++) {
+        int eng = m ? ENG_MODAL : ENG_STRING;
+        int np = m ? BM_MD_PRESETS : BM_ST_PRESETS;
+        app_set_machine(&app, 2, eng);
+        run_ms(10);
+        CHECK(app.pat.trk[2].engine == eng);
+        for (int p = 0; p < np; p++) {
+            app_push(&app, CMD_PRESET, 2, (uint8_t)p, 0);
+            run_ms(5);
+            peak_abs = 0;
+            app_push(&app, CMD_NOTE_ON, 2, 60, 110);
+            run_ms(40);
+            app_push(&app, CMD_NOTE_OFF, 2, 60, 0);
+            run_ms(20);
+            CHECK(peak_abs > 0.005 && peak_abs <= 1.0 && app.ctx.st.nan_fix == 0);
+        }
+    }
+    /* 2. Master FX: Tape Delay + Compressor + 2x Soft-Clipper */
+    app.pat.meta.dly_mix = 80; app.pat.meta.dly_fb = 60;
+    app.pat.meta.dly_wow = 80; app.pat.meta.dly_tone = 64;
+    app.pat.meta.comp_amt = 90; app.pat.meta.comp_lvl = 90;
+    peak_abs = 0;
+    app_push(&app, CMD_NOTE_ON, 2, 60, 127);
+    run_ms(120);
+    app_push(&app, CMD_NOTE_OFF, 2, 60, 0);
+    run_ms(120);
+    CHECK(peak_abs > 0.01 && peak_abs <= 1.0 && app.ctx.st.nan_fix == 0);
+
+    /* 3. BR-8 Ghost Notes, Drum Morph A/B, Euclidean + Fills + modelos acústicos 16..21 round-trip */
+    app.track = 0;
+    app_enter(&app, 0, PG_SEQ);
+    btn(BTN_ARP, 30);
+    CHECK(app.layer == L_EUC);
+    enc(ENC_K1, 5); run_ms(10);
+    int hits = 0;
+    for (int s = 0; s < 16; s++) if (app.pat.tr[0].st[0][s] & ST_ON) hits++;
+    CHECK(hits == 5);
+    enc(ENC_K4, 4); run_ms(10);                                     /* Quick fill en los últimos pasos */
+    btn(BTN_ARP, 30);
+    CHECK(app.layer == L_NONE);
+    app_push_i(&app, CMD_TR_EXTRA, 0, 0, TRE_GHOST, 2 | 0x100);
+    app_push_i(&app, CMD_TR_EXTRA, 0, 0, TRE_B_TUNE, 100);
+    app_push_i(&app, CMD_TR_EXTRA, 0, 0, TRE_MORPH, 64);
+    app.pat.tr[0].lane[1].model = DRM_AC0 + 6;                      /* modelo acústico 18 (>15) */
+    run_ms(10);
+    CHECK(bm_tr_ghost(&app.pat.tr[0], 0, 2) && app.pat.tr[0].ab[0].tune == 100 && app.pat.tr[0].morph[0] == 64);
+
+    /* 4. HOME MORPH A-B */
+    btn(BTN_HOME, 30);
+    CHECK(app.view == V_HOME && !app.home_ab);
+    btn(BTN_HOME, 30);
+    CHECK(app.view == V_HOME && app.home_ab == 1);
+    app.pat.trk[2].macro[0] = 20;
+    enc(ENC_K1, 1); run_ms(10);                                     /* SNAP A */
+    app.pat.trk[2].macro[0] = 120;
+    enc(ENC_K2, 1); run_ms(10);                                     /* SNAP B */
+    app_push(&app, CMD_MORPH, 2, 64, 0); run_ms(10);                /* 50% morph */
+    CHECK(app.pat.morph_has == 3 && app.pat.trk[2].macro[0] >= 65 && app.pat.trk[2].macro[0] <= 75);
+    btn(BTN_HOME, 30);
+    CHECK(app.home_ab == 0);
+
+    /* 5. LFO > MOTION + pack/unpack BMX1 round-trip */
+    app.pat.motion[2][0][0] = 95;
+    app.pat.motion[2][1][4] = 42;
+    static uint8_t pb[BM_PENDING_LEN];
+    static bm_pattern q;
+    int plen = bm_pattern_pack(&app.pat, pb, sizeof pb);
+    CHECK(plen > 0 && bm_pattern_unpack(&q, pb, plen) == plen);
+    CHECK(bm_tr_ghost(&q.tr[0], 0, 2) && q.tr[0].ab[0].tune == 100 && q.tr[0].morph[0] == 64);
+    CHECK(q.tr[0].lane[1].model == DRM_AC0 + 6);
+    CHECK(q.morph_has == 3 && q.morph_a[2][0] == 20 && q.morph_b[2][0] == 120);
+    CHECK(q.motion[2][0][0] == 95 && q.motion[2][1][4] == 42);
+
+    /* 6. MIDI Program Change + MIDI Learn */
+    app.set.midi_pc = 1; app.set.midi_learn = 1; app.learn_slot = 2;
+    app_midi_sync(&app); run_ms(40);
+    bm_app_midi_in(&app, 0xB0); bm_app_midi_in(&app, 21); bm_app_midi_in(&app, 88);
+    run_ms(50);
+    CHECK(app.set.midi_learn == 0 && app.set.cc_map[2] == 21);
+    bm_app_midi_in(&app, 0xC2); bm_app_midi_in(&app, 4);            /* Program Change canal 3 -> preset 4 */
+    run_ms(50);
+    CHECK(app.pat.trk[2].source == 4);
+
+    /* 7. 4 Paletas de color + Guía rápida al mantener GLO */
+    uint16_t neon_bg = C_BLACK;
+    bm_gfx_theme(2);
+    CHECK(C_BLACK != neon_bg);
+    bm_gfx_theme(0);
+    CHECK(C_BLACK == neon_bg);
+    bm_app_button(&app, BTN_GLO, 1, now_ms); run_ms(600);
+    CHECK(app.guide_on == 1);
+    shot("99-guide");
+    bm_app_button(&app, BTN_GLO, 0, now_ms); run_ms(50);
+    CHECK(app.guide_on == 0);
+}
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -3666,6 +3804,7 @@ int main(int argc, char **argv)
     test_draw_cost();
     test_spi_budget();
     test_lang();
+    test_redesign_011();
     printf("\n%d comprobaciones, %d fallos\n", checks, fails);
     printf("RAM del firmware (estructura bm_app): %u bytes\n", (unsigned)sizeof(bm_app));
     return fails ? 1 : 0;

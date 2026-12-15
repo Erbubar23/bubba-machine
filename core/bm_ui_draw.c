@@ -360,8 +360,21 @@ static void draw_home(bm_gfx *g, const bm_app *a)
     char b[16];
     if (a->sloop) { draw_sloop(g, a); return; }
     if (gfx_strip_hit(g, 25, 10)) {
-        gfx_fill(g, 2, 25, gfx_small_w("MIXER") + 4, 9, C_CYAN);
-        gfx_small(g, 4, 27, "MIXER", C_BLACK);
+        if (a->home_ab) {
+            int w = gfx_small_w("MORPH A-B") + 4;
+            gfx_fill(g, 2, 25, w, 9, C_ORANGE);
+            gfx_small(g, 4, 27, "MORPH A-B", C_BLACK);
+            gfx_small(g, w + 8, 27, "A", (a->pat.morph_has & 1) ? C_CYAN : C_DGREY);
+            int bx = w + 16, bw = 136;
+            gfx_fill(g, bx, 27, bw, 5, C_DDGREY);
+            int pos = a->pat.meta.morph * (bw - 4) / 127;
+            gfx_fill(g, bx, 27, pos + 2, 5, C_ORANGE);
+            gfx_fill(g, bx + pos, 26, 4, 7, C_WHITE);
+            gfx_small(g, bx + bw + 4, 27, "B", (a->pat.morph_has & 2) ? C_PINK : C_DGREY);
+        } else {
+            gfx_fill(g, 2, 25, gfx_small_w("MIXER") + 4, 9, C_CYAN);
+            gfx_small(g, 4, 27, "MIXER", C_BLACK);
+        }
     }
     for (int n = 0; n < BM_TRACKS; n++) {
         int t = BM_ORDER[n], y = 33 + n * 16;
@@ -572,12 +585,16 @@ static void draw_seq_roll(bm_gfx *g, const bm_app *a, int t, int y0, int y1, boo
             const bm_tr *tr = bm_trk_trc(&a->pat, t);
             int ll = tr->lane[l].len ? tr->lane[l].len : 16;
             for (int s = v0; s < v1; s++) {
-                uint8_t v = tr->st[l][s % ll];
+                int sp = s % ll;
+                uint8_t v = tr->st[l][sp];
                 if (!(v & ST_ON)) continue;
                 bool mine = red && ((a->rec_steps >> (s % 64)) & 1) && ((a->rec_lanes >> l) & 1);
-                uint16_t c = mine ? C_RED : mu ? C_DGREY : (v & ST_ACC) ? C_WHITE : s >= ll ? dim(col) : col;
+                bool gh = t == 0 && !(v & ST_ACC) && bm_tr_ghost(tr, l, sp);
+                uint16_t c = mine ? C_RED : mu ? C_DGREY : (v & ST_ACC) ? C_WHITE : gh ? dim(col) : s >= ll ? dim(col) : col;
                 int xa = RX(s) + 1, xb = RX(s + 1) - 1;
-                gfx_fill(g, xa, y + 1, xb > xa ? xb - xa : 1, rh > 3 ? rh - 2 : rh - 1, c);
+                int bh = rh > 3 ? rh - 2 : rh - 1;
+                if (gh && bh > 2) gfx_fill(g, xa, y + 1 + bh / 2, xb > xa ? xb - xa : 1, bh - bh / 2, c);
+                else gfx_fill(g, xa, y + 1, xb > xa ? xb - xa : 1, bh, c);
             }
             continue;
         }
@@ -597,7 +614,7 @@ static void draw_seq_roll(bm_gfx *g, const bm_app *a, int t, int y0, int y1, boo
                 int l = e->len & BM_LEN_MASK;
                 if (l < 1) l = 1;
                 if (s >= v0 + VL || s + l <= v0) continue;       /* fuera de la página */
-                int xa = RX(s) + e->micro * (W / L) / 24, xb = RX(s + l) - 1;
+                int xa = RX(s) + e->micro * (W / VL) / 24, xb = RX(s + l) - 1;
                 if (e->len & BM_LEN_TIE) xb += 2;
                 else if (e->gate) xb = RX(s + l - 1) + (RX(s + l) - RX(s + l - 1)) * e->gate / 100 - 1;
                 if (xb > 239) xb = 239;
@@ -646,7 +663,7 @@ static void mach_list(bm_gfx *g, const bm_app *a, int y0, int rh);
 static void draw_glo(bm_gfx *g, const bm_app *a)
 {
     char b[30];
-    static const char *const PG[BM_GLO_PAGES] = {"SELECT MACHINE", "TEMPO AND SCALE", "MASTER FX"};
+    static const char *const PG[BM_GLO_PAGES] = {"SELECT MACHINE", "TEMPO AND SCALE", "MASTER FX", "TAPE AND COMP"};
     if (gfx_strip_hit(g, 25, 10)) {
         gfx_fill(g, 2, 25, gfx_small_w("GLO") + 4, 9, C_CYAN);
         gfx_small(g, 4, 27, "GLO", C_BLACK);
@@ -684,11 +701,12 @@ static void draw_glo(bm_gfx *g, const bm_app *a)
 
 
 /* ------------------------------------------------------------ globales */
-enum { SYS_ROWS = 11 };
+enum { SYS_ROWS = 15 };
 static void sys_val(const bm_app *a, int i, char *v, int cap)
 {
     const bm_settings *s = &a->set;
     size_t n = (size_t)cap;
+    static const char *const TH[4] = {"NEON", "STUDIO", "AMBER", "DAYLIGHT"};
     switch (i) {
     case 0: snprintf(v, n, "%s", s->clock ? "EXTERNAL" : "INTERNAL"); break;
     case 1: snprintf(v, n, "%s", s->sync_mode ? "SPLIT L/R" : "STEREO"); break;
@@ -705,6 +723,13 @@ static void sys_val(const bm_app *a, int i, char *v, int cap)
         break;
     }
     case 9: snprintf(v, n, "%s", bm_lang_name()); break;
+    case 11: snprintf(v, n, "%s", TH[s->theme & 3]); break;
+    case 12: snprintf(v, n, "%s", s->clk_320 ? "320 MHZ" : "360 MHZ"); break;
+    case 13: snprintf(v, n, "%s", s->midi_pc ? "ON" : "OFF"); break;
+    case 14:
+        if (s->midi_learn) snprintf(v, n, "WAIT M%d", (a->learn_slot & 3) + 1);
+        else snprintf(v, n, "CC %d", s->cc_map[a->learn_slot & 3]);
+        break;
     default: snprintf(v, n, "%s", BM_VERSION_STR); break;
     }
 }
@@ -714,12 +739,12 @@ static void draw_system(bm_gfx *g, const bm_app *a)
     enum { NR = SYS_ROWS };
     char v[20];
     static const char *const L[NR] = {"CLOCK", "SYNC OUT", "SYNC PPQN", "SYNC LATENCY", "AUTOSAVE", "IDLE LEDS", "FAST SCREEN", "TWO CORES",
-                                      "TAKES+SOUNDS", N_("LANGUAGE"), "VERSION"};
-    for (int i = 0; i < BM_SYS_VIS; i++) {                       /* solo lo básico (2026-10-21) */
-        int r = BM_SYS_ROWS[i];
-        if (!gfx_strip_hit(g, 30 + i * 14, 14)) continue;
+                                      "TAKES+SOUNDS", N_("LANGUAGE"), "VERSION", "THEME", "CPU CLOCK", "MIDI PC", "MIDI LEARN"};
+    for (int i = 0; i < BM_SYS_VIS; i++) {
+        int r = BM_SYS_ROWS[i], y = 28 + i * 13;
+        if (!gfx_strip_hit(g, y, 13)) continue;
         sys_val(a, r, v, sizeof v);
-        row(g, 30 + i * 14, i == a->menu_row, T(L[r]), v);
+        row(g, y, i == a->menu_row, T(L[r]), v);
     }
 }
 
@@ -1317,6 +1342,7 @@ static float panel_lfo_at(int eng, const uint8_t *p, float x)
         default: return tri;
         }
     }
+    if (eng == ENG_STRING || eng == ENG_MODAL) return sinf(ph * 6.2831853f);
     float s3 = (float)p[MN_MIX] / 127.0f, o3p = ph * 4.0f - (float)(int)(ph * 4.0f), o3;   /* B-MINI: MOD MIX, OSC 3 y LFO */
     switch (p[MN_W3] % MN_WAVES) {
     case MN_WAVE_TRI: o3 = 4.0f * fabsf(o3p - 0.5f) - 1.0f; break;
@@ -1333,9 +1359,12 @@ static float panel_lfo_at(int eng, const uint8_t *p, float x)
 static void bt_waves(bm_gfx *g, const bm_app *a, int y0, int h, uint16_t col)
 {
     if (!gfx_strip_hit(g, y0, h + 1)) return;
-    static uint32_t seen, still;
-    uint32_t sq = bm_wv_btseq;
-    if (sq != seen) { seen = sq; still = 0; } else if (still < 100) still++;
+    static uint32_t seen, still, last_frame;
+    if (g->frame != last_frame) {
+        last_frame = g->frame;
+        uint32_t sq = bm_wv_btseq;
+        if (sq != seen) { seen = sq; still = 0; } else if (still < 100) still++;
+    }
     const uint8_t *p = a->pat.prm[a->track];
     for (int o = 0; o < 2; o++) {
         int x0 = 4 + o * 118, w = 114, mid = y0 + h / 2;
@@ -1430,6 +1459,28 @@ static void panel_picture(bm_gfx *g, const bm_app *a, int y0, int h)
         else if (s == 2) osc_shape(g, a, y0, h, wv_blfo, p[BN_LFODCO] ? col : C_DGREY);
         else env_contour(g, p + BN_A, y0, h, col);
         return;
+    case ENG_STRING:
+        if (s == 0) filter_curve(g, y0, h, bm_cut_hz(tr->macro[0]), tr->macro[2], FC_LP2, col);
+        else if (s == 1) filter_curve(g, y0, h, bm_cut_hz(p[ST_POS]), p[ST_BODY], FC_BP, col);
+        else env_contour(g, p + ST_AA, y0, h, col);
+        return;
+    case ENG_MODAL:
+        if (s == 0) {
+            if (!gfx_strip_hit(g, y0, h + 1)) return;
+            gfx_rect(g, PIC_X - 2, y0, PIC_W + 4, h, C_DDGREY);
+            int nm = 4 + (int)p[MD_MODES] * 12 / 127;
+            float br = (float)tr->macro[0] / 127.0f, st = (float)tr->macro[2] / 127.0f, po = 0.08f + 0.42f * (float)tr->macro[3] / 127.0f;
+            for (int k = 0; k < nm; k++) {
+                float xk = ((float)k + 0.5f + st * 0.35f * (float)(k % 3)) / (float)(nm + 1);
+                int x = PIC_X + (int)(xk * (float)(PIC_W - 6));
+                float a0 = fabsf(sinf(3.1415926f * (float)(k + 1) * po)) * powf(0.35f + 0.65f * br, (float)k * 0.5f);
+                int bh = (int)(a0 * (float)(h - 8));
+                if (bh < 2) bh = 2;
+                gfx_fill(g, x, y0 + h - 3 - bh, 5, bh, k == 0 ? C_WHITE : col);
+            }
+        } else if (s == 1) filter_curve(g, y0, h, bm_cut_hz(p[MD_DENS]), p[MD_STIFF], FC_BP, col);
+        else env_contour(g, p + MD_AA, y0, h, col);
+        return;
     default: {                                                    /* BITTAL */
         static const uint8_t FT[BT_FILTERS] = {FC_LP4, FC_LP2, FC_BP, FC_HP, FC_LP4, FC_FLAT};
         if (s <= 3) bt_waves(g, a, y0, h, col);
@@ -1462,7 +1513,7 @@ static void draw_panel(bm_gfx *g, const bm_app *a)
     case BXP_LFO:                                                 /* las perillas y lo que sale */
         mach_list(g, a, 37, 30);
         if ((eng != ENG_BITTAL || s == 0) && gfx_strip_hit(g, 158, 35)) {
-            int amt = eng == ENG_BUNO ? 127 : p[eng == ENG_BITTAL ? BT_LAMT : MN_LAMT], py = 0;
+            int amt = eng == ENG_BUNO ? 127 : p[eng == ENG_BITTAL ? BT_LAMT : eng == ENG_STRING ? ST_LAMT : eng == ENG_MODAL ? MD_LAMT : MN_LAMT], py = 0;
             uint16_t c = amt ? col : C_DGREY;
             gfx_rect(g, 8, 158, 224, 34, C_DDGREY);
             for (int x = 0; x < 222; x++) {
@@ -1598,12 +1649,15 @@ static void wave_fill(wave_cols *w, const bm_smp_src *m, uint32_t v0, uint32_t v
     w->d = m->data; w->v0 = v0; w->v1 = v1; w->rev = rev;
     uint32_t span = v1 > v0 ? v1 - v0 : 1, top = 16;
     static uint8_t pk[WV_W]; static uint32_t sq[WV_W];
+    bm_adpcm_dec dec;
+    bm_adpcm_dec_init(&dec);
     for (int c = 0; c < WV_W; c++) {
         uint32_t a0 = v0 + (uint32_t)((uint64_t)span * (uint32_t)c / WV_W), a1 = v0 + (uint32_t)((uint64_t)span * (uint32_t)(c + 1) / WV_W);
         if (a1 <= a0) a1 = a0 + 1;
         uint32_t p = 0, s = 0, n = 0;
         for (uint32_t i = a0; i < a1 && i < v1; i += (a1 - a0) > 64 ? (a1 - a0) / 64 : 1, n++) {   /* hasta 64 muestras por columna */
-            int x = m->data[i], ax = x < 0 ? -x : x;
+            int x = (m->flags & BM_TAKE_F_ADPCM) ? (bm_adpcm_at((const uint8_t *)m->data, m->len, m->flags, i, &dec) >> 8) : m->data[i];
+            int ax = x < 0 ? -x : x;
             if ((uint32_t)ax > p) p = (uint32_t)ax;
             s += (uint32_t)(x * x);
         }
@@ -1673,7 +1727,7 @@ static void slicer_trim(bm_gfx *g, const bm_app *a)
     }
     uint32_t v0, v1;
     slicer_view(a, &v0, &v1);
-    uint32_t span = v1 > v0 ? v1 - v0 : 1, a0 = p->start, a1 = (uint32_t)p->start + p->len;
+    uint32_t span = v1 > v0 ? v1 - v0 : 1, a0 = bm_pad_start(p), a1 = a0 + bm_pad_len(p);
     if (gfx_strip_hit(g, 38, 10)) {                             /* la toma entera */
         wave_fill(&w_ov, &m, 0, m.len, false);
         int s0 = (int)((uint64_t)a0 * WV_W / m.len), s1 = (int)((uint64_t)a1 * WV_W / m.len);
@@ -1691,8 +1745,9 @@ static void slicer_trim(bm_gfx *g, const bm_app *a)
         wave_draw(g, &w_main, wy, wh, bx0 - 4, bx1 - 4, C_DGREY, col);
         for (int i = 0; i < BM_LANES; i++) {                    /* los otros pads de esta toma: dónde empiezan */
             const bm_pad *o = &a->pat.pad[i];
-            if (i == sel || !bm_pad_ok(o) || o->src != p->src || o->start < v0 || o->start >= v1) continue;
-            int x = VX(o->start);
+            uint32_t os = bm_pad_start(o);
+            if (i == sel || !bm_pad_ok(o) || o->src != p->src || os < v0 || os >= v1) continue;
+            int x = VX(os);
             gfx_vline(g, x, wy, wh, C_GREY);
             snprintf(b, sizeof b, "%d", i + 1);
             gfx_small(g, x + 2, wy + wh - 7, b, C_GREY);
@@ -1822,6 +1877,39 @@ static void draw_slicer(bm_gfx *g, const bm_app *a)
     slicer_pad_wave(g, a, 128, 64, col);
 }
 
+/* LFO > MOTION: secuenciador de modulación de 4 macros x 16 pasos por compás */
+static void draw_motion(bm_gfx *g, const bm_app *a)
+{
+    int t = a->track, L = mach_len(a);
+    int sel = a->mot_step % L, blk = sel / 16;
+    int ps = a->ctx.st.playing ? bm_app_track_step(a, t, -1) : -1;
+    char b[24];
+    if (gfx_strip_hit(g, 38, 10)) {
+        snprintf(b, sizeof b, "STEP %02d/%02d  BAR %d/%d", sel + 1, L, blk + 1, (L + 15) / 16);
+        gfx_small(g, 4, 40, b, C_GREY);
+        gfx_small(g, 236 - gfx_small_w("BLK11 CLR"), 40, "BLK11 CLR", C_DGREY);
+    }
+    for (int m = 0; m < 4; m++) {
+        int y = 50 + m * 20, h = 16;
+        if (!gfx_strip_hit(g, y, h + 2)) continue;
+        uint16_t kc = bm_knob_color(m);
+        snprintf(b, sizeof b, "M%d", m + 1);
+        gfx_small(g, 3, y + 6, b, kc);
+        for (int w = 0; w < 16; w++) {
+            int s = blk * 16 + w, x = 18 + w * 13 + (w / 4);
+            if (s >= L) { gfx_fill(g, x + 5, y + h / 2, 2, 2, C_DDGREY); continue; }
+            uint8_t mv = a->pat.motion[t][m][s];
+            gfx_fill(g, x, y, 12, h, s == sel ? C_DGREY : C_DDGREY);
+            if (mv != BM_LOCK_NONE) {
+                int bh = 2 + mv * (h - 2) / 127;
+                gfx_fill(g, x + 1, y + h - bh, 10, bh, s == sel ? C_WHITE : kc);
+            }
+            if (s == sel) gfx_rect(g, x, y, 12, h, kc);
+            if (s == ps) gfx_fill(g, x, y + h, 12, 2, C_ORANGE);
+        }
+    }
+}
+
 /* V_MACH: la máquina del canal; arriba su página y lo que pasa (REC, armado, ACCENT o el sonido) */
 static void draw_mach(bm_gfx *g, const bm_app *a)
 {
@@ -1846,6 +1934,7 @@ static void draw_mach(bm_gfx *g, const bm_app *a)
         else snprintf(b, sizeof b, "%s", bm_sound_name(a, t));
         gfx_small(g, 236 - gfx_small_w(b), 27, b, bc);
     }
+    if (mach_is_motion(a)) { draw_motion(g, a); return; }
     if (eng == ENG_FM) draw_bx7(g, a);
     else if (eng == ENG_ACID) draw_b303(g, a);
     else if (eng == ENG_BREAK) draw_slicer(g, a);
@@ -1863,6 +1952,81 @@ static bool knobs_in_view(const bm_app *a)
     case V_MACH: return mach_knobs_shown(a);
     default: return false;
     }
+}
+
+/* Guía rápida contextual al mantener pulsado GLO */
+static void draw_guide(bm_gfx *g, const bm_app *a)
+{
+    if (!gfx_strip_hit(g, 28, 132)) return;
+    gfx_fill(g, 8, 28, 224, 132, C_BLACK);
+    gfx_rect(g, 8, 28, 224, 132, C_CYAN);
+    gfx_rect(g, 9, 29, 222, 130, C_CYAN);
+    gfx_fill(g, 10, 30, 220, 12, C_DDGREY);
+    const char *title = "QUICK GUIDE";
+    const char *lines[6] = {"", "", "", "", "", ""};
+    if (a->view == V_HOME) {
+        title = a->home_ab ? "GUIDE: HOME MORPH" : "GUIDE: HOME MIXER";
+        lines[0] = "HOME TAP: MIXER / MORPH A-B";
+        lines[1] = "HOME 2S: SYSTEM SETTINGS";
+        lines[2] = "W1-9: PATTERNS  W11-16: TRACKS";
+        lines[3] = "B1-6: MUTE/SOLO  B8-11: SCENES";
+        lines[4] = "REC: PLAY/REC  SEQ/EDIT: ENTER";
+        lines[5] = "GLO TAP: MACHINES / TEMPO / FX";
+    } else if (a->view == V_CH) {
+        title = bm_is_pads(a->track) ? "GUIDE: BP-1 PADS" : "GUIDE: BR-8 DRUMS";
+        lines[0] = "W1-16: STEPS (HOLD: ACC/RPT)";
+        lines[1] = "LFO: ACC/GHOST  ENV: A/B/MORPH";
+        lines[2] = "ARP: EUCLID/FILL  EDIT: MODEL";
+        lines[3] = "SCL: MUTE  OCT-/+: SOUNDS 1-16";
+        lines[4] = "B9-10: BAR <>  B11: REPEAT";
+        lines[5] = "HOME: BACK TO MIXER";
+    } else if (a->view == V_MACH) {
+        if (mach_is_motion(a)) {
+            title = "GUIDE: LFO MOTION";
+            lines[0] = "SELECT / W1-16: CHOOSE STEP";
+            lines[1] = "K1-K4: EDIT MACRO 1-4 (0=OFF)";
+            lines[2] = "B9-10: BAR <>  B11: CLEAR ALL";
+            lines[3] = "REC+PLAY: LIVE KNOB MOTION";
+            lines[4] = "LFO: NEXT PAGE  HOME: MIXER";
+            lines[5] = "";
+        } else if (a->pat.trk[a->track].engine == ENG_BREAK) {
+            title = "GUIDE: BP-1 SAMPLER";
+            lines[0] = "REC+PAD: SAMPLE DIRECTLY";
+            lines[1] = "B9 / OCT-: UNDO PAD EDIT";
+            lines[2] = "EDIT: CHOP / TRIM / SOUND";
+            lines[3] = "ENV: AMP & LOOP  FX: DRIVE/CHO";
+            lines[4] = "SEQ: STEP GRID  HOME: MIXER";
+            lines[5] = "";
+        } else {
+            title = "GUIDE: SYNTH ENGINE";
+            lines[0] = "EDIT/ENV/LFO/FX/ARP: PAGES";
+            lines[1] = "LFO LAST PAGE: STEP MOTION";
+            lines[2] = "SEQ: PIANO ROLL  REC: LIVE/STP";
+            lines[3] = "ALGO: MAIN KNOB  PRE: PRESET";
+            lines[4] = "OCT-/+: OCTAVE  BOTH: RESET";
+            lines[5] = "HOME: BACK TO MIXER";
+        }
+    } else if (a->view == V_GLO) {
+        title = "GUIDE: GLOBAL";
+        lines[0] = "GLO TAP: NEXT PAGE (1..4)";
+        lines[1] = "P1: TRACK MACHINES (2S LOAD)";
+        lines[2] = "P2: SWING / SCALE / ROOT";
+        lines[3] = "P3: DELAY / REVERB";
+        lines[4] = "P4: TAPE WOW/TONE & COMP";
+        lines[5] = "HOME: BACK TO MIXER";
+    } else {
+        title = "GUIDE: SYSTEM & SAVE";
+        lines[0] = "SELECT: MOVE ROW";
+        lines[1] = "ALGORITHM: CHANGE VALUE";
+        lines[2] = "SAVE 2S: QUICK SAVE ANYWHERE";
+        lines[3] = "HOLD GLO: SHOW THIS GUIDE";
+        lines[4] = "HOME: BACK TO MIXER";
+        lines[5] = "";
+    }
+    gfx_text(g, 14, 32, title, C_CYAN, 1);
+    for (int i = 0; i < 6; i++)
+        if (lines[i][0]) gfx_small(g, 14, 48 + i * 16, T(lines[i]), i == 5 ? C_GREY : C_WHITE);
+    gfx_small(g, 14, 149, T("RELEASE GLO TO CLOSE"), C_ORANGE);
 }
 
 static void draw_channel(bm_gfx *g, const bm_app *a)
@@ -1900,6 +2064,7 @@ void bm_app_draw(bm_gfx *g, void *user)
     if (a->ov.on) draw_overlay(g, a);
     PASO(27);
     if (a->toast_until) draw_toast(g, a);
+    if (a->guide_on) draw_guide(g, a);
     gfx_noclip(g);
     PASO(28);
     draw_keys(g, a);

@@ -123,7 +123,7 @@ SDK_OBJS := $(addprefix $(OUT)/sdk/,$(SDK_C:.c=.o) $(SDK_S:.S=.o))
 # C++ (motores de terceros): sin excepciones, RTTI ni biblioteca de C++ (hal/fm1/compat).
 ifeq ($(APP),bubba)
 MSFA := dx7note env exp2 fm_core fm_op_kernel freqlut lfo pitchenv porta sin EngineMsfa
-OWN_CXX := core/bm_fm.cpp core/bm_drums.cpp core/bm_wave.cpp core/bm_acid.cpp $(addprefix third_party/msfa/,$(addsuffix .cpp,$(MSFA)))
+OWN_CXX := core/bm_fm.cpp core/bm_drums.cpp core/bm_wave.cpp core/bm_acid.cpp core/bm_phys.cpp $(addprefix third_party/msfa/,$(addsuffix .cpp,$(MSFA)))
 # Plaits y stmlib (Mutable Instruments, MIT): batería modelada y el núcleo WAVE
 OWN_CC := third_party/plaits/resources.cc third_party/stmlib/dsp/units.cc third_party/stmlib/utils/random.cc
 endif
@@ -134,7 +134,7 @@ FAST := $(filter-out -Oz -flto -ffunction-sections -fdata-sections,$(CFLAGS)) -O
 CXXFLAGS := $(FAST) -std=gnu++14 -fno-exceptions -fno-rtti -fno-threadsafe-statics -DBM_NO_CXXLIB -DTEST -DPLAITS_SAMPLE_RATE=44118.0f -I$(REPO)/third_party 	-I$(REPO)/hal/fm1/compat -I$(REPO)/third_party/msfa -I$(REPO)/core -isystem $(SDK)/include_lib/newlib/include
 OWN_OBJS := $(addprefix $(OUT)/own/,$(OWN_C:.c=.o) $(OWN_CXX:.cpp=.o) $(OWN_CC:.cc=.o))
 # el cálculo de audio del núcleo, también para velocidad
-FAST_C := core/bm_audio.c core/bm_dsp.c core/bm_engines.c core/bm_seq.c
+FAST_C := core/bm_audio.c core/bm_dsp.c core/bm_engines.c core/bm_seq.c core/bm_bx7fx.c core/bm_kit.c
 CPP := $(CC) $(CFLAGS) $(DEFINES) $(INCLUDES) -D__LD__ -E -P
 
 .PHONY: all

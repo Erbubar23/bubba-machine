@@ -104,6 +104,7 @@ static void tr_hit(bm_ctx *c, int t, int lane, int s, uint8_t b, int tps, uint8_
             if (tr->lk[i].lane == lane && tr->lk[i].step == s && tr->lk[i].param < 4)
                 e->vt->set_macro(e, (uint8_t)(BM_MACRO_LOCK | tr->lk[i].param), tr->lk[i].val);
     uint8_t vel = (uint8_t)bm_vel(c, t, (b & ST_ACC) != 0);
+    if (t == 0 && !(b & ST_ACC) && bm_tr_ghost(tr, lane, s)) vel = BM_VEL_GHOST;
     if (t == 1 && (c->brk_live & 1)) note |= BRK_REV;
     if (t == 1 && (c->brk_live & 2)) note |= BRK_HALF;
     e->vt->note_on(e, note, vel);
@@ -189,6 +190,15 @@ static void fire_tr(bm_ctx *c, int t, uint32_t n, int tps, bool fill)
         if (brk_on(c)) { sub = c->gen_sl[n % 16u]; fx = c->gen_fx[n % 16u]; }
     }
     if (c->pat->trk[t].mute || (fx & GEN_SKIP)) return;
+    {
+        int ml = tr->lane[0].len ? tr->lane[0].len : 16;
+        int ms = (int)(n % (uint32_t)ml);
+        bm_engine *me = &c->eng[t];
+        for (int j = 0; j < 4; j++) {
+            uint8_t mv = c->pat->motion[t][j][ms];
+            if (mv != BM_LOCK_NONE) me->vt->set_macro(me, (uint8_t)(BM_MACRO_LOCK | j), mv);
+        }
+    }
     int fired = 0;
     for (int l = 0; l < BM_LANES; l++) {
         if (tr->mute & (1u << l)) continue;
@@ -274,7 +284,7 @@ static int fire_ev(bm_ctx *c, int t, int s, int k, int tps, bool fill)
 
 static void dq_push(bm_ctx *c, int t, int s, int k, int wait, bool fill)
 {
-    if (c->dq_n >= 16 || wait <= 0) { if (wait <= 0) fire_ev(c, t, s, k, bm_track_tps(c, t), fill); return; }
+    if (c->dq_n >= 32 || wait <= 0) { if (wait <= 0) fire_ev(c, t, s, k, bm_track_tps(c, t), fill); return; }
     c->dq[c->dq_n].t = (uint8_t)t; c->dq[c->dq_n].s = (uint8_t)s; c->dq[c->dq_n].k = (uint8_t)k;
     c->dq[c->dq_n].fill = fill; c->dq[c->dq_n].wait = (uint8_t)wait;
     c->dq_n++;
@@ -298,6 +308,13 @@ static void fire_syn(bm_ctx *c, int t, uint32_t n, int tps, bool fill)
     int master = bm_master_steps(&c->pat->meta) * BM_TICKS_STEP;
     uint32_t n1 = master && (n + 1) * (uint32_t)tps >= (uint32_t)master ? 0 : n + 1;   /* el maestro vuelve a 0 */
     int s = (int)(n % (uint32_t)len), s1 = (int)(n1 % (uint32_t)len);
+    if (!tr->mute) {
+        bm_engine *me = &c->eng[t];
+        for (int j = 0; j < 4; j++) {
+            uint8_t mv = c->pat->motion[t][j][s];
+            if (mv != BM_LOCK_NONE) me->vt->set_macro(me, (uint8_t)(BM_MACRO_LOCK | j), mv);
+        }
+    }
     int fired = 0;
     for (int k = 0; k < BM_EVENTS; k++) {
         const bm_event *ev = bm_evc(c->pat, t, s, k);
@@ -793,8 +810,8 @@ void bm_live_note(bm_ctx *c, int t, uint8_t note, uint8_t vel, int on)
         int latch = arp_latch(c, t);
         if (on) {
             if (latch && a->down == 0) a->n = 0;              /* LATCH: soltaste todas, esto es otro acorde */
+            for (int i = 0; i < a->n; i++) if (a->held[i] == note) return;   /* Note-On duplicado: no infla a->down */
             if (a->down < 255) a->down++;
-            for (int i = 0; i < a->n; i++) if (a->held[i] == note) return;
             if (a->n >= 8) return;
             a->ord[a->n] = note;
             int i = a->n++;

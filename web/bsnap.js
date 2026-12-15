@@ -319,7 +319,7 @@ function fnv16(u8) {
 }
 
 const ascii = (str, n) => {
-  const s = String(str || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^ -~]/g, '');
+  const s = String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^ -~]/g, '');
   const o = new Uint8Array(n);
   for (let i = 0; i < Math.min(n, s.length); i++) o[i] = s.charCodeAt(i);
   return o;
@@ -433,7 +433,7 @@ export function readBsnap(u8) {
   if (size < 88 || size > u.length || size > 8800) throw new Error('damaged .bsnap (size)');
   if (eng === 4 ? (u[5] !== 0 || size !== 88 + 32 * 156) : ![3, 5, 6].includes(eng)) throw new Error('not a sound for B-MINI, BX-7, BITTAL or BUNO-6');
   if (eng !== 4 && eng !== 5 && u[7] < 2) throw new Error('made for an older Bubba Machine: convert the preset again');
-  const txt = (o) => String.fromCharCode(...u.subarray(o, o + 12)).replace(/ .*$/s, '').trim();
+  const txt = (o) => String.fromCharCode(...u.subarray(o, o + 12)).replace(/\x00.*$/s, '').trim();
   return { eng, size, id: (u[8] | u[9] << 8).toString(16).toUpperCase().padStart(4, '0'), name: txt(12), author: txt(24) };
 }
 

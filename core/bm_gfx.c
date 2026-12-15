@@ -8,6 +8,36 @@
 static uint16_t strip_buf[BM_LCD_W * BM_STRIP_H];
 static uint16_t tile_buf[BM_TILE_W * BM_STRIP_H];
 
+static const uint16_t PALETTES[BM_THEMES][15] = {
+    /* 0 = NEON (original 0.6) */
+    {RGB565(10, 11, 16), RGB565(22, 25, 37), RGB565(44, 50, 71), RGB565(124, 134, 162), RGB565(234, 246, 255),
+     RGB565(0, 240, 255), RGB565(255, 138, 0), RGB565(255, 0, 85), RGB565(112, 255, 152), RGB565(255, 210, 63),
+     RGB565(255, 43, 214), RGB565(157, 123, 255), RGB565(61, 123, 255), RGB565(255, 210, 63), RGB565(182, 255, 0)},
+    /* 1 = STUDIO (pizarra sobria y tonos suaves) */
+    {RGB565(14, 17, 23), RGB565(27, 33, 45), RGB565(54, 64, 84), RGB565(138, 148, 168), RGB565(235, 238, 242),
+     RGB565(64, 200, 216), RGB565(226, 150, 64), RGB565(220, 76, 98), RGB565(112, 212, 156), RGB565(224, 192, 92),
+     RGB565(204, 108, 184), RGB565(155, 142, 228), RGB565(92, 140, 224), RGB565(224, 192, 92), RGB565(168, 214, 78)},
+    /* 2 = AMBER (fósforo ámbar retro) */
+    {RGB565(12, 9, 5), RGB565(29, 22, 13), RGB565(62, 46, 26), RGB565(158, 126, 82), RGB565(255, 234, 190),
+     RGB565(255, 178, 24), RGB565(255, 124, 16), RGB565(255, 64, 32), RGB565(218, 176, 78), RGB565(255, 214, 96),
+     RGB565(236, 144, 48), RGB565(206, 142, 64), RGB565(186, 128, 52), RGB565(255, 214, 96), RGB565(232, 196, 62)},
+    /* 3 = DAYLIGHT (alto contraste para exterior) */
+    {RGB565(0, 0, 0), RGB565(26, 32, 46), RGB565(58, 70, 96), RGB565(172, 184, 210), RGB565(255, 255, 255),
+     RGB565(0, 255, 255), RGB565(255, 162, 0), RGB565(255, 36, 96), RGB565(72, 255, 136), RGB565(255, 232, 48),
+     RGB565(255, 84, 224), RGB565(178, 148, 255), RGB565(84, 160, 255), RGB565(255, 232, 48), RGB565(204, 255, 0)},
+};
+
+uint16_t bm_pal[15] = {
+    RGB565(10, 11, 16), RGB565(22, 25, 37), RGB565(44, 50, 71), RGB565(124, 134, 162), RGB565(234, 246, 255),
+    RGB565(0, 240, 255), RGB565(255, 138, 0), RGB565(255, 0, 85), RGB565(112, 255, 152), RGB565(255, 210, 63),
+    RGB565(255, 43, 214), RGB565(157, 123, 255), RGB565(61, 123, 255), RGB565(255, 210, 63), RGB565(182, 255, 0)
+};
+
+void bm_gfx_theme(int theme)
+{
+    memcpy(bm_pal, PALETTES[theme & 3], sizeof bm_pal);
+}
+
 void gfx_noclip(bm_gfx *g)
 {
     g->cx0 = 0; g->cx1 = BM_LCD_W;
@@ -119,7 +149,7 @@ int gfx_text(bm_gfx *g, int x, int y, const char *s, uint16_t c, int scale)
         }
         x += 6 * scale;
     }
-    return x - x0 - scale;
+    return x > x0 ? x - x0 - scale : 0;
 }
 
 int gfx_text_r(bm_gfx *g, int xr, int y, const char *s, uint16_t c, int scale)
@@ -145,7 +175,7 @@ int gfx_small(bm_gfx *g, int x, int y, const char *s, uint16_t c)
     s = bm_txt(s);
     if (y >= g->cy1 || y + 5 <= g->cy0) {                        /* fuera de la franja: solo el ancho */
         for (; *s; s++) x += *s == '#' ? 5 : 4;
-        return x - x0 - 1;
+        return x > x0 ? x - x0 - 1 : 0;
     }
     for (; *s; s++) {
         if (*s == '#') {
@@ -161,7 +191,7 @@ int gfx_small(bm_gfx *g, int x, int y, const char *s, uint16_t c)
                 if (gl[r] & (0x4 >> col)) px(g, x + col, y + r, c);
         x += 4;
     }
-    return x - x0 - 1;
+    return x > x0 ? x - x0 - 1 : 0;
 }
 
 void gfx_logo(bm_gfx *g)

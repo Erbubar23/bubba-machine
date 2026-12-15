@@ -4,6 +4,25 @@
 
 Todas las versiones de Bubba Machine. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y los números siguen [versionado semántico](https://semver.org/lang/es/): mientras la versión empiece con 0, cualquier versión menor puede cambiar la forma de tocar o el formato de los patrones.
 
+## [0.11.0-beta] - 2026-12-14
+
+**Rediseño integral hi-fi, motores físicos, sampler ADPCM 24 kHz, rendimiento en vivo y blindaje de estabilidad.**
+
+### Agregado
+- **Motores de modelado físico Plaits (`CUERDA` y `MODAL`)** seleccionables en T3–T6 sobre el pool compartido de voces, con 12 presets cada uno y panel completo.
+- **Master FX (`GLO` pág. 4 `TAPE AND COMP`):** Tape Delay (wow/flutter, filtro de tono y saturación de cinta), Compresor/Nivelador maestro y soft-clipper sobremuestreado 2×.
+- **Sampler `BP-1` mejorado:** codificación IMA-ADPCM de 4 bits a 24 kHz (hasta 4,03 s por toma / 7,87 s en total en 96 KiB), grabación directa al pad (`REC + pad`, estilo KO II) y `UNDO` de ediciones de pad.
+- **Batería `BR-8` mejorada:** Morph A/B por instrumento (`ENV` > `SOUND A / SOUND B / MORPH A-B`), notas fantasma (`GHOST`) en `LFO` y paso sostenido, y generador euclidiano + fills rápidos en `ARP`.
+- **Directo y modulación:** `HOME MORPH A-B` (tocar `HOME` en `HOME` alterna Mezclador / Morph A-B con filtro maestro) y `LFO > MOTION` (secuenciador de modulación de 4 macros por paso + grabación en vivo con `REC + PLAY`).
+- **MIDI:** Program Change / Bank Select y **MIDI Learn** configurables en `SYSTEM`.
+- **Interfaz y accesibilidad:** guía rápida contextual manteniendo `GLO`, 4 paletas de color (`NEON`, `STUDIO`, `AMBER`, `DAYLIGHT`) en `SYSTEM` y traducción al **100% en español** (`lang/es.bmlang`).
+- **Patrones de fábrica A04–A09:** 6 demos originales hi-fi (*Acid Techno*, *Synthwave*, *Electro FM*, *Wavetable Dub*, *Physical Acoustic*, *Deep House*) manteniendo *Around the World* en A01–A03.
+- **Hardware FM-1 2026 y Web Studio:** soporte Dual-Flash (`UC25HQ80` + Puya), paquetes oficiales M-VAVE V15 y V16, init completo ST7789V, reloj CPU `360 / 320 MHz`, respaldo/restauración `.bmbak` en `control.html` (orden consola `0x25`), migración a `AudioWorkletNode` en `emulador.html` y manifiesto `.fmhub`.
+- **Licencias y limpieza:** excepción de enlazado GPLv3 §7 para las bibliotecas del SDK AC79 de JieLi, aviso Apache-2.0 en `hal/fm1/sdk/`, eliminación de 21 binarios históricos obsoletos en `web/fm1/`.
+
+### Arreglado
+- Corrección de todos los hallazgos críticos y altos de la auditoría profunda en `core/`, `hal/fm1/` y `web/`: recuperación de 13,3 KiB de BSS, bloqueos Peterson + barreras `csync` en USB-MIDI y escaneo dual-core, handshake `pausando` en audio DMA, vaciado SPI antes de flash, curva real de batería ADC, protección anti-falso-UBOOT, validación de direcciones en consola `0x02`/`0x03`, byte NUL literal en `web/bsnap.js`, límites de heap WASM y validación CRC32 en `.bmlang`.
+
 ## [0.6.2-beta] - 2026-10-15
 
 **Primera versión con datos del aparato.** Con la 0.6.1 y un patrón de las seis máquinas, el audio no alcanzaba en el FM-1 (88-115 % de carga, cortes) y con DOS NÚCLEOS iba peor (123 %). Beta: en la primera prueba en el aparato, el mismo tipo de patrón quedó cerca del 50 %.

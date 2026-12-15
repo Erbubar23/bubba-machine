@@ -53,7 +53,6 @@ static const bxp SL_GLO[2][4] = {
 static const bxp SL_GRID[4] = {SK("LEVEL", S_LEVEL, 127), SK("LENGTH", S_KLEN, BM_STEPS), SK("PITCH", S_PITCH, 48), SK("RELEASE", S_REL, 127)};
 
 static int pad_sel(const bm_app *a) { return a->sel_lane[SL] & 15; }
-static bm_pad *pad_of(bm_app *a) { return &a->pat.pad[pad_sel(a)]; }
 static const bm_pad *cpad(const bm_app *a) { return &a->pat.pad[pad_sel(a)]; }
 
 int slicer_page_of(int btn)
@@ -100,15 +99,42 @@ static void view_at(uint32_t len, uint32_t at, int zoom, uint32_t *v0, uint32_t 
     *v0 = s; *v1 = s + span;
 }
 
+static void undo_save(bm_app *a)
+{
+    memcpy(a->pad_undo, a->pat.pad, sizeof a->pad_undo);
+    a->pad_undo_ok = 1;
+}
+
+static void undo_restore(bm_app *a)
+{
+    if (!a->pad_undo_ok) { app_toast(a, "NOTHING TO UNDO"); return; }
+    memcpy(a->pad_stage, a->pad_undo, sizeof a->pad_stage);
+    bm_cmd c;
+    memset(&c, 0, sizeof c);
+    c.type = CMD_SET_PAD; c.b = PAD_F_BULK; c.u.ptr = a->pad_stage;
+    if (!bm_cmd_push(&a->cmdq, &c)) a->cmd_lost++;
+    a->pad_undo_ok = 0;
+    app_edited(a);
+    app_toast(a, "PAD UNDO");
+}
+
+static void push_pad_range(bm_app *a, uint8_t pi, uint32_t s, uint32_t n)
+{
+    if (s > 65535u || n > 65535u)
+        app_push_i(a, CMD_SET_PAD, pi, PAD_F_RANGE, 1, (int32_t)(((s >> 1) & 0xFFFFu) | (((n >> 1) & 0xFFFFu) << 16)));
+    else
+        app_push_i(a, CMD_SET_PAD, pi, PAD_F_RANGE, 0, (int32_t)((s & 0xFFFFu) | ((n & 0xFFFFu) << 16)));
+}
+
 void slicer_view(const bm_app *a, uint32_t *v0, uint32_t *v1)
 {
     bm_smp_src m;
     *v0 = *v1 = 0;
-    if (slicer_take(a, pad_sel(a), &m)) view_at(m.len, cpad(a)->start, a->bx.szoom, v0, v1);
+    if (slicer_take(a, pad_sel(a), &m)) view_at(m.len, bm_pad_start(cpad(a)), a->bx.szoom, v0, v1);
 }
 
 /* ------------------------------------------------------------ CHOP: un corte sobre una toma */
-static uint32_t take_end(const bm_smp_src *m) { return m->len > 0xFFFFu ? 0xFFFFu : m->len; }   /* lo que un pad alcanza */
+static uint32_t take_end(const bm_smp_src *m) { return m->len > 0xFFFFu ? 0xFFFFu : m->len; }   /* cin/clen u16 en CHOP */
 
 /* la toma que se corta: la elegida (con el corte armado); si no, la del pad elegido o la primera */
 static int chop_src(const bm_app *a)
@@ -150,13 +176,13 @@ static int chop_fix(bm_app *a, bm_smp_src *m)
     return s;
 }
 
-/* compases que entran en una toma nueva (SAMPLE): 1, 2 o 4, los que caben en la RAM de grabación */
-static uint32_t bar_samples(const bm_app *a) { return (uint32_t)BM_SMP_RATE * 2400u / (a->pat.meta.bpm_x10 ? a->pat.meta.bpm_x10 : 1200u); }
+/* compases que entran en una toma nueva (SAMPLE, ADPCM 24 kHz): 1, 2 o 4 */
+static uint32_t bar_samples(const bm_app *a) { return (uint32_t)BM_SMP_REC_RATE * 2400u / (a->pat.meta.bpm_x10 ? a->pat.meta.bpm_x10 : 1200u); }
 static int bars_of(int i) { return 1 << (i & 3); }
 static int bars_max(const bm_app *a)                  /* el índice más alto que cabe (0 = 1 compás) */
 {
     int i = 2;
-    while (i > 0 && (uint32_t)bars_of(i) * bar_samples(a) > BM_SMP_REC_MAX) i--;
+    while (i > 0 && (uint32_t)bars_of(i) * bar_samples(a) > BM_SMP_ADPCM_MAX) i--;
     return i;
 }
 static int bars_idx(const bm_app *a) { int i = a->bx.sbars > 2 ? 0 : a->bx.sbars, mx = bars_max(a); return i > mx ? mx : i; }
@@ -168,8 +194,8 @@ int slicer_get(const bm_app *a, const bxp *p)
     const bm_pad *d = cpad(a);
     const bm_tr *tr = &a->pat.tr[SL];
     switch (p->idx) {
-    case S_START: return d->start;
-    case S_LEN: return d->len;
+    case S_START: return (int)bm_pad_start(d);
+    case S_LEN: return (int)bm_pad_len(d);
     case S_ZOOM: return a->bx.szoom & 3;
     case S_BARS: return bars_idx(a);
     case S_PITCH: return d->pitch;
@@ -205,9 +231,10 @@ bool slicer_live(const bm_app *a, const bxp *p)
     }
 }
 
-static void ms(char *b, int cap, uint32_t samples)
+static void ms_rate(char *b, int cap, uint32_t samples, uint32_t rate)
 {
-    unsigned t = (unsigned)(samples * 1000u / BM_SMP_RATE);
+    if (!rate) rate = BM_SMP_RATE;
+    unsigned t = (unsigned)((uint64_t)samples * 1000u / rate);
     if (t >= 1000) snprintf(b, (size_t)cap, "%u.%03u S", t / 1000, t % 1000);
     else snprintf(b, (size_t)cap, "%u MS", t);
 }
@@ -216,7 +243,14 @@ void slicer_fmt(const bm_app *a, const bxp *p, int v, char *b, int cap)
 {
     if (p->kind != K_SLICE) { mach_fmt(p, v, b, cap); return; }
     switch (p->idx) {
-    case S_START: case S_LEN: case S_CIN: case S_CLEN: ms(b, cap, (uint32_t)v); break;
+    case S_START: case S_LEN: case S_CIN: case S_CLEN: {
+        bm_smp_src m;
+        uint32_t r = (p->idx == S_CIN || p->idx == S_CLEN) ?
+                     (chop_src(a) >= 0 && bm_app_src_info(a, (uint8_t)chop_src(a), &m) && m.rate ? m.rate : BM_SMP_RATE) :
+                     (slicer_take(a, pad_sel(a), &m) && m.rate ? m.rate : BM_SMP_RATE);
+        ms_rate(b, cap, (uint32_t)v, r);
+        break;
+    }
     case S_ZOOM: snprintf(b, (size_t)cap, "%s", ZOOMS[v & 3]); break;
     case S_BARS: snprintf(b, (size_t)cap, v ? "%d BARS" : "%d BAR", bars_of(v)); break;
     case S_PITCH: snprintf(b, (size_t)cap, v > 24 ? "+%d ST" : "%d ST", v - 24); break;   /* el snprintf del SDK no tiene %+d */
@@ -252,13 +286,15 @@ int slicer_pct(const bm_app *a, const bxp *p, int v)
 /* Todos los pads vuelven al sonido de fábrica (los cortes quedan) y los efectos a los de fábrica */
 static void sound_reset(bm_app *a)
 {
+    undo_save(a);
     for (int i = 0; i < BM_LANES; i++) {
-        bm_pad *d = &a->pat.pad[i];
-        d->pitch = 24; d->mode = PAD_ONESHOT; d->flags &= (uint8_t)~PAD_REV;
-        d->attack = 0; d->release = 20; d->loop_s = 0; d->loop_e = 0;   /* como un pad nuevo (bm_pad_clear) */
+        app_push_i(a, CMD_SET_PAD, (uint8_t)i, PAD_F_RESET, 0, 0);
         app_push_i(a, CMD_SET_LANE, SL, (uint8_t)i, LN_LEVEL, 100);
     }
-    bm_px_fx_defaults(a->pat.prm[SL]);
+    uint8_t def[BM_PRM];
+    memset(def, 0, sizeof def);
+    bm_px_fx_defaults(def);
+    for (int p = PX_FX; p < PX_END; p++) app_push(a, CMD_SET_PRM, SL, (uint8_t)p, def[p]);
     app_edited(a);
     app_toast(a, "SOUND RESET");
 }
@@ -269,22 +305,27 @@ static int trim(bm_app *a, int which, int d)
 {
     bm_smp_src m;
     if (!slicer_take(a, pad_sel(a), &m)) return -1;
-    bm_pad *p = pad_of(a);
+    const bm_pad *p = cpad(a);
     uint32_t v0, v1;
     slicer_view(a, &v0, &v1);
     int32_t px = (int32_t)((v1 - v0) / 116u);
     if (px < 8) px = 8;
-    int32_t end = (int32_t)p->start + p->len;
+    int32_t ps0 = (int32_t)bm_pad_start(p), pl0 = (int32_t)bm_pad_len(p);
+    int32_t end = ps0 + pl0;
     if (end > (int32_t)m.len) end = (int32_t)m.len;
+    if (end < 64 || (int32_t)m.len < 64) return -1;
+    if (a->enc_new) undo_save(a);
+    uint32_t ns = (uint32_t)ps0, nl = (uint32_t)pl0;
     if (which == 0) {
-        int32_t s = bm_clampi((int32_t)p->start + d * px, 0, end - 64);
-        p->start = (uint16_t)s; p->len = (uint16_t)(end - s);
+        int32_t s = bm_clampi(ps0 + d * px, 0, end - 64);
+        ns = (uint32_t)s; nl = (uint32_t)(end - s);
     } else {
-        int32_t e = bm_clampi(end + d * px, (int32_t)p->start + 64, (int32_t)m.len);
-        p->len = (uint16_t)(e - (int32_t)p->start);
+        int32_t e = bm_clampi(end + d * px, ps0 + 64, (int32_t)m.len);
+        nl = (uint32_t)(e - ps0);
     }
+    push_pad_range(a, (uint8_t)pad_sel(a), ns, nl);
     app_edited(a);
-    return which ? p->len : p->start;
+    return (int)(which ? nl : ns);
 }
 
 /* K de CHOP: igual que TRIM, sobre el corte (no toca ningún pad hasta que una blanca lo recibe) */
@@ -309,7 +350,7 @@ int slicer_turn(bm_app *a, const bxp *p, int d)
 {
     if (p->kind != K_SLICE) return mach_turn(a, p, d);
     if (!slicer_live(a, p)) return -1;                    /* sin función ahora: no hace nada */
-    bm_pad *q = pad_of(a);
+    const bm_pad *q = cpad(a);
     int l = pad_sel(a), cur = slicer_get(a, p), v;
     int step = p->max <= 16 ? app_lst(a, d) : d;
     switch (p->idx) {
@@ -325,15 +366,16 @@ int slicer_turn(bm_app *a, const bxp *p, int d)
     }
     v = bm_clampi(cur + step, 0, p->max);
     if (v == cur) return -1;
+    if (a->enc_new) undo_save(a);
     switch (p->idx) {
-    case S_PITCH: q->pitch = (uint8_t)v; break;
+    case S_PITCH: app_push_i(a, CMD_SET_PAD, (uint8_t)l, PAD_F_PITCH, (uint8_t)v, 0); break;
     case S_LEVEL: app_push_i(a, CMD_SET_LANE, SL, (uint8_t)l, LN_LEVEL, v); break;
-    case S_MODE: q->mode = (uint8_t)v; break;
-    case S_REV: q->flags = (uint8_t)(v ? q->flags | PAD_REV : q->flags & ~PAD_REV); break;
-    case S_ATK: q->attack = (uint8_t)v; break;
-    case S_REL: q->release = (uint8_t)v; break;
-    case S_LOOPS: q->loop_s = (uint8_t)v; if (q->loop_e && q->loop_e <= v) q->loop_e = (uint8_t)(v + 1); break;
-    case S_LOOPE: if (v && v <= q->loop_s) v = q->loop_s + 1; q->loop_e = (uint8_t)v; break;
+    case S_MODE: app_push_i(a, CMD_SET_PAD, (uint8_t)l, PAD_F_MODE, (uint8_t)v, 0); break;
+    case S_REV: app_push_i(a, CMD_SET_PAD, (uint8_t)l, PAD_F_FLAGS, (uint8_t)(v ? q->flags | PAD_REV : q->flags & ~PAD_REV), 0); break;
+    case S_ATK: app_push_i(a, CMD_SET_PAD, (uint8_t)l, PAD_F_ATK, (uint8_t)v, 0); break;
+    case S_REL: app_push_i(a, CMD_SET_PAD, (uint8_t)l, PAD_F_REL, (uint8_t)v, 0); break;
+    case S_LOOPS: app_push_i(a, CMD_SET_PAD, (uint8_t)l, PAD_F_LOOPS, (uint8_t)v, 0); break;
+    case S_LOOPE: app_push_i(a, CMD_SET_PAD, (uint8_t)l, PAD_F_LOOPE, (uint8_t)v, 0); break;
     default: return -1;
     }
     app_edited(a);
@@ -382,6 +424,7 @@ static void cut(bm_app *a, int how)
 {
     int src = cut_src(a);
     if (src < 0) return;                                  /* no hay qué cortar */
+    undo_save(a);
     int n = app_kit_from_take(a, src, how);
     char b[30];
     snprintf(b, sizeof b, TF("%d PADS + SEQUENCE"), n);
@@ -390,17 +433,30 @@ static void cut(bm_app *a, int how)
 
 /* SAMPLE: graba lo que suena (la mezcla) desde el próximo compás, los compases de K4; parado,
  * empieza con PLAY. Otra vez: para. La toma se guarda al parar y queda en el pad elegido. */
-static void sample(bm_app *a)
+static void sample_on(bm_app *a, int pad_target)
 {
     const bm_status *st = &a->ctx.st;
     if (st->smp_rec || st->smp_armed) { app_push_i(a, CMD_SMP_REC, 0, 0, 0, 0); app_toast(a, "SAMPLE STOPPED"); return; }
     if (st->smp_unsaved) { app_toast(a, "STOP: THE LAST SAMPLE IS SAVED FIRST"); return; }
+    uint32_t room_samp = (bm_app_rec_room(a) / BM_ADPCM_BLK) * BM_ADPCM_PER_BLK;
     uint32_t cap = (uint32_t)bars_of(bars_idx(a)) * bar_samples(a);
-    if (cap > BM_SMP_REC_MAX) cap = BM_SMP_REC_MAX;
-    if (cap > bm_app_rec_room(a)) { app_toast(a, "NO ROOM: DELETE A TAKE"); return; }
-    app_push_i(a, CMD_SMP_REC, 2, 0, 0, (int32_t)cap);
-    app_toast(a, app_playing(a) ? "SAMPLE: NEXT BAR" : "SAMPLE ARMED: PRESS PLAY");
+    if (cap > BM_SMP_ADPCM_MAX) cap = BM_SMP_ADPCM_MAX;
+    if (cap > room_samp) cap = room_samp;
+    if (cap < BM_ADPCM_PER_BLK) { app_toast(a, "NO ROOM: DELETE A TAKE"); return; }
+    if (pad_target >= 0) {
+        a->rec_pad = (uint8_t)(pad_target + 1);
+        a->sel_lane[SL] = (uint8_t)pad_target;
+        app_push_i(a, CMD_SMP_REC, 1, 0, 0, (int32_t)cap);
+        char b[24]; snprintf(b, sizeof b, TF("REC PAD %d"), pad_target + 1);
+        app_toast(a, b);
+    } else {
+        a->rec_pad = 0;
+        app_push_i(a, CMD_SMP_REC, 2, 0, 0, (int32_t)cap);
+        app_toast(a, app_playing(a) ? "SAMPLE: NEXT BAR" : "SAMPLE ARMED: PRESS PLAY");
+    }
 }
+
+static void sample(bm_app *a) { sample_on(a, -1); }
 
 /* CHOP: la blanca recibe el corte (el resto del pad queda: tono, modo, envolvente) y suena; el corte
  * siguiente empieza donde terminó este, del mismo largo (lo que quede de la toma) */
@@ -408,9 +464,11 @@ static void chop_put(bm_app *a, int k, int w)
 {
     bm_smp_src m;
     if (chop_fix(a, &m) < 0) { app_pad_down(a, k, w); return; }   /* sin tomas: la tecla solo toca */
-    bm_pad *p = &a->pat.pad[w & 15];
-    if (!bm_pad_ok(p)) bm_pad_clear(p);
-    p->src = a->bx.csrc; p->start = a->bx.cin; p->len = a->bx.clen;
+    undo_save(a);
+    uint8_t pi = (uint8_t)(w & 15);
+    if (!bm_pad_ok(&a->pat.pad[pi])) app_push_i(a, CMD_SET_PAD, pi, PAD_F_CLEAR, 0, 0);
+    app_push_i(a, CMD_SET_PAD, pi, PAD_F_SRC, a->bx.csrc, 0);
+    push_pad_range(a, pi, a->bx.cin, a->bx.clen);
     app_edited(a);
     app_pad_down(a, k, w);
     uint32_t e = take_end(&m), s = (uint32_t)a->bx.cin + a->bx.clen;
@@ -468,6 +526,7 @@ bool slicer_button(bm_app *a, int id, bm_gkind k)
         else if (k == G_TAP) app_rec_set(a, !a->rec);
         return true;
     }
+    if (id == BTN_OCT_DN && k == G_PRESS) { undo_restore(a); return true; }
     if (k != G_TAP && k != G_HOLD) return true;
     if (id == BTN_SEQ || id == BTN_LFO || id == BTN_SCL) {   /* la rejilla, o su capa */
         app_slicer_grid(a, id == BTN_LFO ? L_ACC : id == BTN_SCL ? L_MUTE : L_NONE);
@@ -485,7 +544,8 @@ bool slicer_button(bm_app *a, int id, bm_gkind k)
 
 void slicer_key(bm_app *a, int k, int w, int b)
 {
-    if (w >= 0) {                                         /* blancas: los pads (en CHOP, reciben el corte) */
+    if (w >= 0) {                                         /* blancas: REC + pad graba directo al pad; si no, CHOP o tocar */
+        if (bm_gesture_is_down(&a->ges, BTN_REC)) { sample_on(a, w & 15); return; }
         if (chop_on(a)) chop_put(a, k, w); else app_pad_down(a, k, w);
         return;
     }
@@ -495,6 +555,7 @@ void slicer_key(bm_app *a, int k, int w, int b)
     case 1: cut(a, 8); return;
     case 2: cut(a, 16); return;
     case CHOP_PLAY: if (chop_on(a)) chop_play(a, k); return;
+    case 9: undo_restore(a); return;                      /* UNDO de ediciones de pad */
     case 10: sample(a); return;
     default: return;
     }
@@ -587,6 +648,11 @@ void slicer_keys(const bm_app *a, bm_keyfn K[BM_KEYS])
         snprintf(f->label, sizeof f->label, "%s", "PLAY");
         f->led = a->bx.cplay ? LED_ON : ok ? LED_MID : LED_OFF; f->color = C_GREEN;
     }
+    if (a->pad_undo_ok) {
+        bm_keyfn *fu = &K[bm_black_key(9)];
+        snprintf(fu->label, sizeof fu->label, "%s", "UNDO");
+        fu->led = LED_MID; fu->color = C_YELLOW;
+    }
     const bm_status *st = &a->ctx.st;
     bm_keyfn *f = &K[bm_black_key(10)];
     snprintf(f->label, sizeof f->label, "%s", "SMP");
@@ -600,7 +666,7 @@ void slicer_status(const bm_app *a, char *b, int cap, uint16_t *col)
     const bm_status *st = &a->ctx.st;
     *col = C_WHITE;
     if (st->smp_rec) {
-        unsigned t = (unsigned)(st->smp_len * 10u / BM_SMP_RATE);
+        unsigned t = (unsigned)(st->smp_len * 10u / BM_SMP_REC_RATE);
         snprintf(b, (size_t)cap, TF("SAMPLING %u.%u S"), t / 10, t % 10);
         *col = C_RED;
         return;

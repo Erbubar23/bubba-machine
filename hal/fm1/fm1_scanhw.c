@@ -51,6 +51,27 @@ static uint32_t vueltas, prd = 1, prd_tenue = 1, prd_medio = 1, cnt_us = 1, mini
 static volatile uint32_t ticks, isr_n;
 static int en_marcha, pausado;
 
+#define SCAN_SYNC() __asm__ volatile("csync" ::: "memory")
+typedef struct { volatile uint8_t want[2]; volatile uint8_t turn; } scan_lock_t;
+static scan_lock_t scan_lk;
+static inline void scan_lock(void)
+{
+    uint32_t me = (uint32_t)current_cpu_id() & 1u, other = me ^ 1u;
+    scan_lk.want[me] = 1;
+    SCAN_SYNC();
+    scan_lk.turn = (uint8_t)other;
+    SCAN_SYNC();
+    while (scan_lk.want[other] && scan_lk.turn == other)
+        SCAN_SYNC();
+}
+static inline void scan_unlock(void)
+{
+    uint32_t me = (uint32_t)current_cpu_id() & 1u;
+    SCAN_SYNC();
+    scan_lk.want[me] = 0;
+    SCAN_SYNC();
+}
+
 /* la columna en curso: los apagados que faltan (tiempo desde que entró la interrupción de la
  * columna, en ticks del temporizador, y qué filas), lo prendido y desde cuándo */
 static uint8_t col, prendidas, ev_n, ev_i, ev_filas[5];
@@ -255,8 +276,10 @@ static ___interrupt void scan_isr(void)
         programar(ahora);
         return;
     }
+    scan_lock();
     scan.t_us = ticks * 250u;                /* la hora de los cambios de esta columna (como fm1_scan_now_us) */
     uint8_t sig = fm1_scan_column(&scan, filas());   /* columna nueva */
+    scan_unlock();
     leds(0);
     columna(sig);
     ticks++;
@@ -336,12 +359,14 @@ int fm1_scan_vigilar(uint32_t ms)
         return 0;
     int hubo = 0;
     CPU_CRITICAL_ENTER();
+    scan_lock();
     if (ticks == visto_t && !pausado) {
         JL_TIMER5->CNT = 0;
         JL_TIMER5->CON |= BIT(0);
         fm1_stat[FM1_STAT_SCAN_KICK]++;
         hubo = 1;
     }
+    scan_unlock();
     CPU_CRITICAL_EXIT();
     visto_ms = ms;
     return hubo;
@@ -365,19 +390,23 @@ int fm1_scan_edge(int *down)
 int fm1_scan_edge_t(int *down, uint32_t *t_us)
 {
     CPU_CRITICAL_ENTER();
+    scan_lock();
     int id = fm1_scan_next_event(&scan, down, t_us);
+    scan_unlock();
     CPU_CRITICAL_EXIT();
     return id;
 }
 
-int fm1_scan_pending(void) { return fm1_scan_has_event(&scan); }
+int fm1_scan_pending(void) { SCAN_SYNC(); return fm1_scan_has_event(&scan); }
 
 uint32_t fm1_scan_lost(void) { return scan.evq_lost; }
 
 int fm1_scan_encoder(int e)
 {
     CPU_CRITICAL_ENTER();
+    scan_lock();
     int v = fm1_scan_take_encoder(&scan, e);
+    scan_unlock();
     CPU_CRITICAL_EXIT();
     return v;
 }
@@ -397,11 +426,15 @@ static uint32_t en_columna(uint32_t *n)
     uint32_t a, c, b, pend, base, p;
     do {
         a = isr_n;
+        SCAN_SYNC();
         c = JL_TIMER5->CNT;
         pend = JL_TIMER5->CON & BIT(15);
+        if (pend)
+            c = JL_TIMER5->CNT;              /* si saltó entre leer CNT y CON, leer CNT ya tras el salto */
         base = col_t;
         p = prog;
         *n = ticks;
+        SCAN_SYNC();
         b = isr_n;
     } while (a != b);
     base += pend ? p + c : c;

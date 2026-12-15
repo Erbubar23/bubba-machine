@@ -16,7 +16,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, 'web')
 REPO = 'https://github.com/Erbubar23/bubba-machine/blob/main/'
 SITE = 'https://erbubar23.github.io/bubba-machine/'
-VERSION = '0.6.1-beta'
+def read_version():
+    cfg = open(os.path.join(ROOT, 'core', 'bm_config.h'), encoding='utf-8').read()
+    m = re.search(r'#define\s+BM_VERSION_STR\s+"([^"]+)"', cfg)
+    return m.group(1) if m else '0.11.0-beta'
+
+
+VERSION = read_version()
 
 LANGS = {'es': 'docs', 'en': 'en/docs'}          # carpeta de salida dentro de web/
 

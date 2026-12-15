@@ -45,6 +45,11 @@ int  mach_play(bm_app *a, int k, int vel);
 uint8_t mach_common_led(const bm_app *a, int i);      /* HOME, REC y OCT: 0xFF si no es uno de esos */
 void mach_head(bm_app *a);                            /* al entrar: sin grabación armada ni casilla tomada */
 bool mach_knobs_shown(const bm_app *a);               /* la pantalla ya muestra K1-K4: sin la franja de perillas */
+bool mach_is_motion(const bm_app *a);                 /* LFO > MOTION: secuenciador de modulación por pasos */
+void mach_motion_legend(const bm_app *a, bm_legend L[4]);
+void mach_motion_encoder(bm_app *a, int id, int d);
+void mach_motion_key(bm_app *a, int k, int w, int b);
+void mach_motion_keys(const bm_app *a, bm_keyfn K[BM_KEYS]);
 
 /* el BB-303 (core/bm_b303.c) */
 int  b303_page_of(int btn);
@@ -69,6 +74,7 @@ void panel_bigknobs(const bm_app *a, const char **sel, const char **alg, const c
 uint8_t panel_btn_led(const bm_app *a, int i);
 const char *panel_title(const bm_app *a, char *buf, int cap);
 int  panel_sub(const bm_app *a);                      /* la página del menú que se ve */
+int  panel_lfo_n(const bm_app *a);                    /* cuántas páginas de LFO tiene (la siguiente es MOTION) */
 const bxp *panel_knobs(const bm_app *a);              /* sus cuatro perillas */
 int  panel_edit_n(const bm_app *a);                   /* las secciones de EDIT y sus nombres */
 const char *panel_edit_name(const bm_app *a, int i);

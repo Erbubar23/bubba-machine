@@ -48,6 +48,34 @@
 <h1 id="cambios">Cambios</h1>
 <blockquote><p><strong>En pausa:</strong> hasta una versión estable, los cambios y el manual se escriben solo en inglés (<a href="../en/docs/changelog.html">docs/en</a>). Este archivo queda como estaba en la 0.6.2.</p></blockquote>
 <p>Todas las versiones de Bubba Machine. El formato sigue <a href="https://keepachangelog.com/es-ES/1.1.0/">Keep a Changelog</a> y los números siguen <a href="https://semver.org/lang/es/">versionado semántico</a>: mientras la versión empiece con 0, cualquier versión menor puede cambiar la forma de tocar o el formato de los patrones.</p>
+<h2 id="0110-beta---2026-12-14">[0.11.0-beta] - 2026-12-14</h2>
+<p><strong>Rediseño integral hi-fi, motores físicos, sampler ADPCM 24 kHz, rendimiento en vivo y blindaje de estabilidad.</strong></p>
+<h3 id="agregado">Agregado</h3>
+<ul><li>
+<strong>Motores de modelado físico Plaits (<code>CUERDA</code> y <code>MODAL</code>)</strong> seleccionables en T3–T6 sobre el pool compartido de voces, con 12 presets cada uno y panel completo.
+</li><li>
+<strong>Master FX (<code>GLO</code> pág. 4 <code>TAPE AND COMP</code>):</strong> Tape Delay (wow/flutter, filtro de tono y saturación de cinta), Compresor/Nivelador maestro y soft-clipper sobremuestreado 2×.
+</li><li>
+<strong>Sampler <code>BP-1</code> mejorado:</strong> codificación IMA-ADPCM de 4 bits a 24 kHz (hasta 4,03 s por toma / 7,87 s en total en 96 KiB), grabación directa al pad (<code>REC + pad</code>, estilo KO II) y <code>UNDO</code> de ediciones de pad.
+</li><li>
+<strong>Batería <code>BR-8</code> mejorada:</strong> Morph A/B por instrumento (<code>ENV</code> &gt; <code>SOUND A / SOUND B / MORPH A-B</code>), notas fantasma (<code>GHOST</code>) en <code>LFO</code> y paso sostenido, y generador euclidiano + fills rápidos en <code>ARP</code>.
+</li><li>
+<strong>Directo y modulación:</strong> <code>HOME MORPH A-B</code> (tocar <code>HOME</code> en <code>HOME</code> alterna Mezclador / Morph A-B con filtro maestro) y <code>LFO &gt; MOTION</code> (secuenciador de modulación de 4 macros por paso + grabación en vivo con <code>REC + PLAY</code>).
+</li><li>
+<strong>MIDI:</strong> Program Change / Bank Select y <strong>MIDI Learn</strong> configurables en <code>SYSTEM</code>.
+</li><li>
+<strong>Interfaz y accesibilidad:</strong> guía rápida contextual manteniendo <code>GLO</code>, 4 paletas de color (<code>NEON</code>, <code>STUDIO</code>, <code>AMBER</code>, <code>DAYLIGHT</code>) en <code>SYSTEM</code> y traducción al <strong>100% en español</strong> (<code>lang/es.bmlang</code>).
+</li><li>
+<strong>Patrones de fábrica A04–A09:</strong> 6 demos originales hi-fi (<em>Acid Techno</em>, <em>Synthwave</em>, <em>Electro FM</em>, <em>Wavetable Dub</em>, <em>Physical Acoustic</em>, <em>Deep House</em>) manteniendo <em>Around the World</em> en A01–A03.
+</li><li>
+<strong>Hardware FM-1 2026 y Web Studio:</strong> soporte Dual-Flash (<code>UC25HQ80</code> + Puya), paquetes oficiales M-VAVE V15 y V16, init completo ST7789V, reloj CPU <code>360 / 320 MHz</code>, respaldo/restauración <code>.bmbak</code> en <code>control.html</code> (orden consola <code>0x25</code>), migración a <code>AudioWorkletNode</code> en <code>emulador.html</code> y manifiesto <code>.fmhub</code>.
+</li><li>
+<strong>Licencias y limpieza:</strong> excepción de enlazado GPLv3 §7 para las bibliotecas del SDK AC79 de JieLi, aviso Apache-2.0 en <code>hal/fm1/sdk/</code>, eliminación de 21 binarios históricos obsoletos en <code>web/fm1/</code>.
+</li></ul>
+<h3 id="arreglado">Arreglado</h3>
+<ul><li>
+Corrección de todos los hallazgos críticos y altos de la auditoría profunda en <code>core/</code>, <code>hal/fm1/</code> y <code>web/</code>: recuperación de 13,3 KiB de BSS, bloqueos Peterson + barreras <code>csync</code> en USB-MIDI y escaneo dual-core, handshake <code>pausando</code> en audio DMA, vaciado SPI antes de flash, curva real de batería ADC, protección anti-falso-UBOOT, validación de direcciones en consola <code>0x02</code>/<code>0x03</code>, byte NUL literal en <code>web/bsnap.js</code>, límites de heap WASM y validación CRC32 en <code>.bmlang</code>.
+</li></ul>
 <h2 id="062-beta---2026-10-15">[0.6.2-beta] - 2026-10-15</h2>
 <p><strong>Primera versión con datos del aparato.</strong> Con la 0.6.1 y un patrón de las seis máquinas, el audio no alcanzaba en el FM-1 (88-115 % de carga, cortes) y con DOS NÚCLEOS iba peor (123 %). Beta: en la primera prueba en el aparato, el mismo tipo de patrón quedó cerca del 50 %.</p>
 <h3 id="agregado">Agregado</h3>
@@ -338,7 +366,7 @@ Esqueleto del port al FM-1 (estructura, pines y escaneo de la matriz).
 </div>
 <footer>
   <div class="in">
-    <p>Bubba Machine 0.6.1-beta · GPL-3.0-or-later · M-VAVE y FM-1 son marcas de sus respectivos dueños; este proyecto no está afiliado a M-VAVE.</p>
+    <p>Bubba Machine 0.11.0-beta · GPL-3.0-or-later · M-VAVE y FM-1 son marcas de sus respectivos dueños; este proyecto no está afiliado a M-VAVE.</p>
   </div>
 </footer>
 <script>document.querySelectorAll('[data-lang]').forEach(function (a) { a.addEventListener('click', function () { try { localStorage.setItem('bm-lang', a.getAttribute('data-lang')); } catch (e) {} }); });</script>

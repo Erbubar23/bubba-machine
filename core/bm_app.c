@@ -14,8 +14,8 @@
 #include "bm_kit.h"
 #include "bm_mach.h"
 
-static const uint16_t TRACK_COLORS[BM_TRACKS] = {C_ORANGE, C_PINK, C_ACID, C_CYAN, C_VIOLET, C_GREEN};
-static const uint16_t KNOB_COLORS[4] = {C_CYAN, C_ORANGE, C_GREEN, C_PINK};
+static const uint8_t TRACK_PAL[BM_TRACKS] = {6, 10, 14, 5, 11, 8};
+static const uint8_t KNOB_PAL[4] = {5, 6, 8, 10};
 static const int16_t ENTER_MS[5] = {0, 250, 400, 800, -1};
 
 const char *bm_track_name(const bm_app *a, int t)
@@ -23,7 +23,7 @@ const char *bm_track_name(const bm_app *a, int t)
     t %= BM_TRACKS;
     return bm_engine_names[a->pat.trk[t].engine % ENG_COUNT];
 }
-uint16_t bm_track_color(int t) { return TRACK_COLORS[t % BM_TRACKS]; }
+uint16_t bm_track_color(int t) { return bm_pal[TRACK_PAL[t % BM_TRACKS]]; }
 const char *bm_kit_name(int kit) { return bm_kits[(kit % BM_KITS_N + BM_KITS_N) % BM_KITS_N].name; }
 
 int bm_sound_count(const bm_app *a, int t)
@@ -31,6 +31,8 @@ int bm_sound_count(const bm_app *a, int t)
     if (bm_is_tr(&a->pat, t)) return BM_KITS_N;
     if (a->pat.trk[t].engine == ENG_ACID) return BM_AC_PRESETS;
     if (a->pat.trk[t].engine == ENG_FM) return BM_FM_PATCHES;   /* bancos de usuario apagados hasta tener todas las máquinas */
+    if (a->pat.trk[t].engine == ENG_STRING) return BM_ST_PRESETS;
+    if (a->pat.trk[t].engine == ENG_MODAL) return BM_MD_PRESETS;
     int n = bm_snap_count(a->pat.trk[t].engine);
     return n ? n : 1;
 }
@@ -41,9 +43,11 @@ const char *bm_sound_name(const bm_app *a, int t)
     if (bm_is_tr(&a->pat, t)) return bm_kit_name(s);
     if (a->pat.trk[t].engine == ENG_ACID) return bm_ac_presets[s].name;
     if (a->pat.trk[t].engine == ENG_FM) return bm_fm_patch_name(s);
+    if (a->pat.trk[t].engine == ENG_STRING) return bm_st_presets[s].name;
+    if (a->pat.trk[t].engine == ENG_MODAL) return bm_md_presets[s].name;
     return bm_snap_name(a->pat.trk[t].engine, s);
 }
-uint16_t bm_knob_color(int i) { return KNOB_COLORS[i & 3]; }
+uint16_t bm_knob_color(int i) { return bm_pal[KNOB_PAL[i & 3]]; }
 void bm_app_cpu(bm_app *a, int pct) { a->cpu = (uint8_t)bm_clampi(pct, 0, 255); }
 
 int app_machine_track(const bm_app *a, int engine)
@@ -125,7 +129,7 @@ void app_push_i(bm_app *a, uint8_t type, uint8_t x, uint8_t y, uint8_t z, int32_
     bm_cmd c;
     memset(&c, 0, sizeof c);
     c.type = type; c.a = x; c.b = y; c.c = z; c.u.i = i;
-    bm_cmd_push(&a->cmdq, &c);
+    if (!bm_cmd_push(&a->cmdq, &c)) a->cmd_lost++;
 }
 
 void app_push_ptr(bm_app *a, uint8_t type, uint8_t x, const void *p)
@@ -133,7 +137,7 @@ void app_push_ptr(bm_app *a, uint8_t type, uint8_t x, const void *p)
     bm_cmd c;
     memset(&c, 0, sizeof c);
     c.type = type; c.a = x; c.u.ptr = p;
-    bm_cmd_push(&a->cmdq, &c);
+    if (!bm_cmd_push(&a->cmdq, &c)) a->cmd_lost++;
 }
 
 void app_push_ev(bm_app *a, int t, int s, int k, const bm_event *e)
@@ -141,7 +145,7 @@ void app_push_ev(bm_app *a, int t, int s, int k, const bm_event *e)
     bm_cmd c;
     memset(&c, 0, sizeof c);
     c.type = CMD_SET_EVENT; c.a = (uint8_t)t; c.b = (uint8_t)s; c.c = (uint8_t)k; c.u.ev = *e;
-    bm_cmd_push(&a->cmdq, &c);
+    if (!bm_cmd_push(&a->cmdq, &c)) a->cmd_lost++;
 }
 
 void app_edited(bm_app *a) { a->dirty = 1; a->t_edit = a->now; }
@@ -254,7 +258,9 @@ bool bm_app_src_info(const bm_app *a, uint8_t src, bm_smp_src *out)
         return true;
     }
     const bm_take *t = &a->take[src];
-    out->data = t->data; out->len = t->len; out->bpm_x10 = t->bpm_x10; out->bars = t->bars;
+    out->data = t->data; out->len = t->len; out->data_bytes = t->data_bytes ? t->data_bytes : t->len;
+    out->flags = t->flags; out->rate = t->rate ? t->rate : BM_SMP_RATE;
+    out->bpm_x10 = t->bpm_x10; out->bars = t->bars;
     out->gain = t->gain; out->nmarks = t->nmarks;
     memcpy(out->marks, t->marks, sizeof out->marks);
     return true;
@@ -290,18 +296,17 @@ bool app_take_info(const bm_app *a, int src, bm_smp_src *m)
     return src >= 0 && src < BM_TAKES && bm_app_src_info(a, (uint8_t)src, m);
 }
 
-/* El kit en el patrón: n pads desde los cortes marks[] de la toma src. Si seq, escribe en la
- * rejilla de T2 la secuencia que suena como la toma (cada pad en el paso donde empieza). */
-static void kit_layout(bm_pattern *p, const bm_take *tk, int src, const uint32_t *marks, int n, bool seq)
+/* El kit en buffers temporales (para enviarlo al audio por cola de comandos, escritor único). */
+static void kit_layout_buf(bm_tr *tr, bm_pad pads[BM_LANES], const bm_take *tk, int src, const uint32_t *marks, int n, bool seq)
 {
-    bm_tr *tr = &p->tr[1];
     for (int i = 0; i < BM_LANES; i++) {
-        bm_pad *d = &p->pad[i];
+        bm_pad *d = &pads[i];
         bm_pad_clear(d);
         if (i >= n) continue;
         uint32_t e = i + 1 < n ? marks[i + 1] : tk->len;
-        d->src = (uint8_t)src; d->start = (uint16_t)marks[i]; d->len = (uint16_t)(e - marks[i]);
+        d->src = (uint8_t)src;
         d->flags = PAD_TEMPO;                                /* un loop cortado sigue el tempo */
+        bm_pad_set_range(d, marks[i], e - marks[i]);
         tr->lane[i].choke = 1;                               /* y sus cortes se cortan entre sí, como el loop */
         tr->lane[i].level = 100;
     }
@@ -309,7 +314,7 @@ static void kit_layout(bm_pattern *p, const bm_take *tk, int src, const uint32_t
     int steps = 16 * bm_clampi(tk->bars ? tk->bars : 1, 1, 4);
     for (int l = 0; l < BM_LANES; l++) tr->lane[l].len = (uint8_t)steps;
     for (int i = 0; i < n; i++) {
-        int s = (int)(((uint64_t)marks[i] * (uint32_t)steps + tk->len / 2) / tk->len);
+        int s = (int)(((uint64_t)marks[i] * (uint32_t)steps + tk->len / 2) / (tk->len ? tk->len : 1u));
         if (s < steps && !(tr->st[i][s] & ST_ON)) tr->st[i][s] = ST_ON;
     }
 }
@@ -321,18 +326,26 @@ int app_kit_from_take(bm_app *a, int src, int how)
     uint32_t m[BM_SLICES];
     int n;
     if (how == 0) {
-        uint32_t bpm = tk->bpm_x10 ? tk->bpm_x10 : a->pat.meta.bpm_x10;
-        n = bm_slice_onsets(tk->data, tk->len, (uint32_t)BM_SMP_RATE * 150u / bpm, a->slice_sens, m);
+        uint32_t bpm = tk->bpm_x10 ? tk->bpm_x10 : (a->pat.meta.bpm_x10 ? a->pat.meta.bpm_x10 : 1200u);
+        uint16_t rate = tk->rate ? tk->rate : BM_SMP_RATE;
+        n = bm_slice_onsets_ex((const uint8_t *)tk->data, tk->len, tk->flags, rate, (uint32_t)rate * 150u / bpm, a->slice_sens, m);
     } else {
         n = how > BM_SLICES ? BM_SLICES : how;
         for (int i = 0; i < n; i++) m[i] = tk->len * (uint32_t)i / (uint32_t)n;
     }
-    /* 2026-10-22 (pedido del usuario): al cortar, la secuencia se escribe siempre (la de antes se va:
-     * sus pads ya no son los mismos) */
-    bm_tr *tr = &a->pat.tr[1];
+    /* 2026-10-22 (pedido del usuario): al cortar, la secuencia se escribe siempre (vía cmdq) */
+    bm_tr *tr = &a->scratch.tr;
+    *tr = a->pat.tr[1];
     memset(tr->st, 0, sizeof tr->st);
     for (int i = 0; i < BM_LANE_LOCKS; i++) tr->lk[i].lane = 0xFF;
-    kit_layout(&a->pat, tk, src, m, n, true);
+    kit_layout_buf(tr, a->pad_stage, tk, src, m, n, true);
+    app_push_ptr(a, CMD_TRACK_BULK, 1, tr);
+    {
+        bm_cmd c;
+        memset(&c, 0, sizeof c);
+        c.type = CMD_SET_PAD; c.b = PAD_F_BULK; c.u.ptr = a->pad_stage;
+        if (!bm_cmd_push(&a->cmdq, &c)) a->cmd_lost++;
+    }
     a->sel_lane[1] = 0;
     app_edited(a);
     return n;
@@ -341,9 +354,7 @@ int app_kit_from_take(bm_app *a, int src, int how)
 void app_pad_take(bm_app *a, int pad, int src)
 {
     if (src < 0 || src >= BM_TAKES || !a->take[src].valid) return;
-    bm_pad *d = &a->pat.pad[pad & 15];
-    bm_pad_clear(d);
-    d->src = (uint8_t)src; d->len = (uint16_t)a->take[src].len;
+    app_push_i(a, CMD_SET_PAD, (uint8_t)(pad & 15), PAD_F_TAKE, (uint8_t)src, (int32_t)a->take[src].len);
     app_edited(a);
 }
 
@@ -360,6 +371,7 @@ int bm_app_lang_load(bm_app *a, int sub, uint32_t off, const uint8_t *d, uint32_
     const bm_flash_ops *f = a->pf.flash;
     if (!f || app_playing(a) || a->njob) return -1;        /* escribir la flash corta el audio */
     if (sub == 0 || sub == 3) {
+        app_push(a, CMD_ALL_OFF, 0, 0, 0);                  /* calla voces activas antes de tocar la flash */
         bm_lang_use(NULL);                                  /* lo que se borra ya no se lee */
         for (uint32_t s = BM_LANG_LO; s < BM_LANG_HI; s += BM_SECTOR) if (f->erase(s)) return -1;
         if (sub == 3) { a->set.lang = 0; a->set_dirty = 1; a->t_edit = a->now; app_toast(a, "ENGLISH"); }
@@ -395,6 +407,7 @@ int bm_app_kit_load(bm_app *a, int sub, uint32_t off, const uint8_t *d, uint32_t
     const bm_flash_ops *f = a->pf.flash;
     if (!f || app_playing(a) || a->njob) return -1;        /* escribir la flash corta el audio */
     if (sub == 0 || sub == 3) {
+        app_push(a, CMD_ALL_OFF, 0, 0, 0);                  /* calla golpes acústicos antes de borrar la flash */
         bm_kit_use(NULL, 0);                                /* lo que se borra ya no se lee */
         for (uint32_t s = BM_KIT_LO; s < BM_KIT_HI; s += BM_SECTOR) if (f->erase(s)) return -1;
         if (sub == 3) app_toast(a, "DRUM HITS CLEARED");
@@ -430,6 +443,7 @@ int bm_app_sound_load(bm_app *a, int sub, uint32_t off, const uint8_t *d, uint32
         if (off + n > a->snap_len) a->snap_len = (uint16_t)(off + n);
         return 0;
     case 3: {                                               /* off = máquina << 8 | su número en PRESETS */
+        app_push(a, CMD_ALL_OFF, 0, 0, 0);
         int eng = (int)(off >> 8), idx = (int)(off & 0xFF);
         const uint8_t *p = eng == ENG_FM ? bm_snap_get(ENG_FM, idx) : bm_snap_get(eng, idx);
         int u = p ? bm_snaps_user_of(p) : -1;
@@ -438,6 +452,7 @@ int bm_app_sound_load(bm_app *a, int sub, uint32_t off, const uint8_t *d, uint32
         return r;
     }
     case 4: {                                               /* off = su índice entre los del usuario (consola) */
+        app_push(a, CMD_ALL_OFF, 0, 0, 0);
         int r = bm_snaps_erase(f, (int)off);
         app_toast(a, r ? "NOT A USER SOUND" : "SOUND DELETED");
         return r;
@@ -624,8 +639,12 @@ static int exec_job(bm_app *a, int type, int arg)
     case JOB_SAVE_TAKE: {
         const bm_smp_src *m = &a->ctx.smp[0];
         if (!a->ctx.st.smp_unsaved || !m->len) return 0;
-        int id = bm_takes_write(a->pf.flash, a->pf.flash_map, a->pf.user, a->take, m->data, m->len, m->bpm_x10, m->bars);
+        uint32_t db = m->data_bytes ? m->data_bytes : bm_take_data_bytes(m->flags, m->len);
+        uint16_t rt = m->rate ? m->rate : BM_SMP_RATE;
+        int id = bm_takes_write_ex(a->pf.flash, a->pf.flash_map, a->pf.user, a->take,
+                                   (const uint8_t *)m->data, db, m->len, m->flags, rt, m->bpm_x10, m->bars);
         if (id < 0) {
+            a->rec_pad = 0;
             app_push_ptr(a, CMD_SMP_DISCARD, 0, &a->smp_send[0]);
             app_toast(a, "NO ROOM IN TAKES: DISCARDED");
             return 0;
@@ -636,6 +655,17 @@ static int exec_job(bm_app *a, int type, int arg)
         uint8_t list[BM_TAKES + 8];
         int nl = bm_app_sources(a, list);
         for (int i = 0; i < nl; i++) if (list[i] == id) a->takes_row = (uint8_t)i;
+        if (a->rec_pad >= 1 && a->rec_pad <= BM_LANES) {         /* REC + pad: asignar directo al pad elegido */
+            int pi = a->rec_pad - 1;
+            a->rec_pad = 0;
+            memcpy(a->pad_undo, a->pat.pad, sizeof a->pad_undo);
+            a->pad_undo_ok = 1;
+            app_pad_take(a, pi, id);
+            a->sel_lane[1] = (uint8_t)pi;
+            snprintf(b, sizeof b, TF("TAKE %02d ON PAD %d"), id + 1, pi + 1);
+            app_toast(a, b);
+            return 0;
+        }
         /* 2026-10-29 (pedido del usuario): nada se reparte solo; la toma queda en EDIT > CHOP para que
          * la cortes y pongas cada corte en el pad que quieras */
         slicer_chop_take(a, id);
@@ -653,7 +683,7 @@ static int exec_job(bm_app *a, int type, int arg)
     case JOB_TAKE_ERASE:
         if (arg < BM_TAKES && a->take[arg].valid) {
             if (bm_takes_erase(a->pf.flash, &a->take[arg])) return -1;
-            for (int i = 0; i < BM_LANES; i++) if (a->pat.pad[i].src == arg) bm_pad_clear(&a->pat.pad[i]);   /* sus pads quedan vacíos */
+            for (int i = 0; i < BM_LANES; i++) if (a->pat.pad[i].src == arg) app_push_i(a, CMD_SET_PAD, (uint8_t)i, PAD_F_CLEAR, 0, 0);   /* sus pads quedan vacíos */
             app_send_takes(a);
             app_edited(a);
         }
@@ -857,10 +887,182 @@ static void atw_setup(bm_pattern *p)
  *      A + VOZ: todo menos acordes, disco · C SOLO BATERÍA Y BAJO · D VUELVE LA VOZ: cerrados, voz y bajo
  *  3 FUNK (el bajo funk; T6 = los acordes):
  *      A PICO: disco, bajo, riff y wah · C PICO + PANDERETA · D ACORDES: cerrados, voz, bajo y acordes */
-#define BM_FACTORY_PATS 3
+#define BM_FACTORY_PATS 9
+
+/* A04-A09: 6 demos originales de alta fidelidad que muestran los motores y funciones nuevas
+ * sin tocar A01-A03 (Around the World). */
+static const atw_note D_ACID_303[] = {
+    {0, 36, 1, 0}, {2, 36, 1, ATW_SL}, {3, 48, 1, 0}, {5, 43, 1, 0}, {6, 36, 1, 0},
+    {8, 39, 1, ATW_SL}, {9, 41, 1, 0}, {10, 36, 1, 0}, {12, 46, 1, ATW_SL}, {13, 48, 1, 0}, {14, 43, 1, 0}, {15, 39, 1, 0}};
+static const atw_note D_ACID_SUB[] = {
+    {0, 36, 4, 0}, {6, 36, 2, 0}, {8, 39, 4, 0}, {12, 41, 2, 0}, {14, 43, 2, 0}};
+static const atw_note D_ACID_STAB[] = {
+    {0, 60, 2, 0}, {0, 63, 2, 0}, {0, 67, 2, 0}, {10, 60, 2, 0}, {10, 63, 2, 0}, {10, 67, 2, 0}};
+
+static const atw_note D_SW_BASS[] = {
+    {0, 33, 2, 0}, {2, 33, 2, 0}, {4, 33, 2, 0}, {6, 33, 2, 0}, {8, 29, 2, 0}, {10, 29, 2, 0}, {12, 29, 2, 0}, {14, 29, 2, 0},
+    {16, 36, 2, 0}, {18, 36, 2, 0}, {20, 36, 2, 0}, {22, 36, 2, 0}, {24, 31, 2, 0}, {26, 31, 2, 0}, {28, 31, 2, 0}, {30, 31, 2, 0}};
+static const atw_note D_SW_PAD[] = {
+    {0, 57, 8, 0}, {0, 60, 8, 0}, {0, 64, 8, 0}, {8, 53, 8, 0}, {8, 57, 8, 0}, {8, 60, 8, 0},
+    {16, 55, 8, 0}, {16, 60, 8, 0}, {16, 64, 8, 0}, {24, 55, 8, 0}, {24, 59, 8, 0}, {24, 62, 8, 0}};
+static const atw_note D_SW_ARP[] = {
+    {0, 69, 2, 0}, {2, 72, 2, 0}, {4, 76, 2, 0}, {6, 72, 2, 0}, {8, 65, 2, 0}, {10, 69, 2, 0}, {12, 72, 2, 0}, {14, 76, 2, 0},
+    {16, 72, 2, 0}, {18, 76, 2, 0}, {20, 79, 2, 0}, {22, 76, 2, 0}, {24, 71, 2, 0}, {26, 74, 2, 0}, {28, 79, 2, 0}, {30, 74, 2, 0}};
+
+static const atw_note D_EL_FM[] = {
+    {0, 40, 2, 0}, {3, 40, 1, 0}, {6, 43, 2, 0}, {8, 40, 1, 0}, {10, 47, 2, 0}, {12, 45, 2, 0}, {14, 43, 2, 0}};
+static const atw_note D_EL_LEAD[] = {
+    {0, 64, 2, 0}, {4, 67, 2, 0}, {6, 71, 2, 0}, {10, 69, 2, 0}, {12, 67, 2, 0}, {14, 64, 2, 0}};
+
+static const atw_note D_DUB_CHORD[] = {
+    {2, 57, 3, 0}, {2, 60, 3, 0}, {2, 64, 3, 0}, {10, 55, 2, 0}, {10, 59, 2, 0}, {10, 62, 2, 0}};
+static const atw_note D_DUB_SUB[] = {
+    {0, 33, 6, 0}, {6, 33, 2, 0}, {10, 31, 4, 0}, {14, 36, 2, 0}};
+
+static const atw_note D_PHYS_STR[] = {
+    {0, 57, 2, 0}, {2, 64, 2, 0}, {4, 69, 2, 0}, {6, 64, 2, 0}, {8, 53, 2, 0}, {10, 60, 2, 0}, {12, 65, 2, 0}, {14, 60, 2, 0},
+    {16, 55, 2, 0}, {18, 62, 2, 0}, {20, 67, 2, 0}, {22, 62, 2, 0}, {24, 52, 2, 0}, {26, 59, 2, 0}, {28, 64, 2, 0}, {30, 59, 2, 0}};
+static const atw_note D_PHYS_MOD[] = {
+    {0, 76, 3, 0}, {4, 72, 2, 0}, {6, 74, 2, 0}, {8, 69, 4, 0}, {12, 72, 2, 0}, {14, 71, 2, 0},
+    {16, 74, 3, 0}, {20, 76, 2, 0}, {22, 79, 2, 0}, {24, 76, 4, 0}, {28, 74, 2, 0}, {30, 72, 2, 0}};
+
+static const atw_note D_DH_CHORD[] = {
+    {0, 53, 3, 0}, {0, 56, 3, 0}, {0, 60, 3, 0}, {0, 63, 3, 0},
+    {6, 53, 2, 0}, {6, 56, 2, 0}, {6, 60, 2, 0},
+    {10, 51, 3, 0}, {10, 55, 3, 0}, {10, 58, 3, 0}, {10, 62, 3, 0},
+    {14, 53, 2, 0}, {14, 56, 2, 0}, {14, 60, 2, 0}};
+static const atw_note D_DH_BASS[] = {
+    {0, 41, 3, 0}, {3, 41, 2, 0}, {6, 44, 2, 0}, {8, 41, 2, 0}, {10, 39, 3, 0}, {14, 41, 2, 0}};
+
+static void demo_pattern(bm_pattern *p, bm_song *song, int i)
+{
+    bm_tr *d = &p->tr[0];
+    p->meta.master = 2; p->meta.fill_every = 4;
+    p->meta.comp_amt = 44; p->meta.comp_lvl = 68;
+    if (i == 3) {                                                       /* A04: ACID TECHNO (BB-303 + 909 + Tape Delay) */
+        p->meta.bpm_x10 = 1340; p->meta.root = 0; p->meta.scale = 1;
+        p->meta.dly_time = 2; p->meta.dly_fb = 52; p->meta.dly_mix = 42; p->meta.dly_wow = 18; p->meta.dly_tone = 78;
+        bm_kit_apply(d, 1); p->trk[0].source = 1;
+        tr_on(d, 0, "X...X...X...X...", 0);
+        tr_on(d, 2, "x.x.x.x.x.x.x.x.", 0); d->lane[2].level = 58;
+        tr_on(d, 3, "..x...x...x...x.", 0); d->lane[3].level = 64;
+        tr_on(d, 5, "....X.......X...", 0);
+        tr_on(d, 6, "..x..x..x..x..x.", 0); d->lane[6].level = 45;
+        snd(p, 2, 0);
+        p->trk[2].macro[0] = 54; p->trk[2].macro[1] = 96; p->trk[2].macro[2] = 84; p->trk[2].macro[3] = 56;
+        p->trk[2].send = 48; p->trk[2].level = 68;
+        ATW_PUT(p, 2, D_ACID_303, 100, 16);
+        bm_ev(p, 2, 3, 0)->vel = BM_VEL_ACC; bm_ev(p, 2, 13, 0)->vel = BM_VEL_ACC;
+        snd(p, 3, 16); p->trk[3].level = 62;
+        ATW_PUT(p, 3, D_ACID_SUB, 95, 16);
+        snd(p, 5, 14); p->trk[5].send = 55; p->trk[5].rsend = 40; p->trk[5].level = 42;
+        ATW_PUT(p, 5, D_ACID_STAB, 90, 16);
+        p->trk[0].level = 86;
+        scene_set(song, i, 0, 0x02, 0);
+        scene_set(song, i, 2, 0x22, 0);
+        scene_set(song, i, 3, 0x2A, 0);
+    } else if (i == 4) {                                                /* A05: SYNTHWAVE (BUNO-6 + B-MINI + BX-7 + 808) */
+        p->meta.bpm_x10 = 1120; p->meta.root = 9; p->meta.scale = 1;
+        p->meta.dly_time = 1; p->meta.dly_fb = 48; p->meta.dly_mix = 45; p->meta.dly_wow = 36; p->meta.dly_tone = 72; p->meta.rv_mix = 58;
+        bm_kit_apply(d, 0); p->trk[0].source = 0;
+        tr_on(d, 0, "X.....x.X.......", 0);
+        tr_on(d, 4, "....X.......X...", 0);
+        tr_on(d, 2, "x.x.x.x.x.x.x.x.", 0); d->lane[2].level = 52;
+        tr_on(d, 4, ".......x.......x", 0); bm_tr_ghost_set(d, 4, 7, 1); bm_tr_ghost_set(d, 4, 15, 1);
+        snd(p, 3, 0); p->trk[3].level = 70;
+        ATW_PUT(p, 3, D_SW_BASS, 96, 32);
+        bm_track_set_engine(p, 4, ENG_FM); snd(p, 4, 6); p->trk[4].send = 58; p->trk[4].rsend = 52; p->trk[4].level = 48;
+        ATW_PUT(p, 4, D_SW_ARP, 88, 32);
+        snd(p, 5, 1); p->trk[5].rsend = 64; p->trk[5].level = 50;
+        ATW_PUT(p, 5, D_SW_PAD, 82, 32);
+        p->trk[0].level = 84;
+        scene_set(song, i, 0, 0x06, 0);
+        scene_set(song, i, 2, 0x16, 0);
+        scene_set(song, i, 3, 0x07, 0);
+    } else if (i == 5) {                                                /* A06: ELECTRO FM (BX-7 + 808 Ghost + Drum Morph + 303) */
+        p->meta.bpm_x10 = 1260; p->meta.root = 4; p->meta.scale = 1;
+        p->meta.dly_time = 2; p->meta.dly_fb = 44; p->meta.dly_mix = 38; p->meta.dly_wow = 14; p->meta.dly_tone = 92;
+        bm_kit_apply(d, 0); p->trk[0].source = 0;
+        tr_on(d, 0, "X.....x...x.....", 0);
+        tr_on(d, 4, "....X.......X...", 0);
+        tr_on(d, 2, "x.x.x.x.x.x.x.x.", 0); d->lane[2].level = 54;
+        tr_on(d, 10, "..x...x...x..x..", 0); d->lane[10].level = 48;
+        d->ab[4].tune = 84; d->ab[4].decay = 42; d->ab[4].tone = 96; d->ab[4].color = 90; d->morph[4] = 48;
+        snd(p, 2, 2); p->trk[2].level = 52; p->trk[2].send = 35;
+        ATW_PUT(p, 2, D_EL_LEAD, 92, 16);
+        bm_track_set_engine(p, 4, ENG_FM); snd(p, 4, 2); p->trk[4].level = 72; p->trk[4].send = 22;
+        ATW_PUT(p, 4, D_EL_FM, 100, 16);
+        p->trk[0].level = 86;
+        scene_set(song, i, 0, 0x2A, 0);
+        scene_set(song, i, 2, 0x2E, 0);
+        scene_set(song, i, 3, 0x2B, 0);
+    } else if (i == 6) {                                                /* A07: WAVETABLE DUB (BITTAL + Motion + Tape Delay) */
+        p->meta.bpm_x10 = 1180; p->meta.root = 9; p->meta.scale = 1;
+        p->meta.dly_time = 2; p->meta.dly_fb = 72; p->meta.dly_mix = 64; p->meta.dly_wow = 46; p->meta.dly_tone = 64; p->meta.rv_mix = 68;
+        bm_kit_apply(d, 0); p->trk[0].source = 0;
+        tr_on(d, 0, "X.........x.....", 0);
+        tr_on(d, 6, "....X.......X...", 0); d->lane[6].level = 64;
+        tr_on(d, 2, "..x...x...x...x.", 0); d->lane[2].level = 50;
+        snd(p, 3, 16); p->trk[3].level = 74;
+        ATW_PUT(p, 3, D_DUB_SUB, 96, 16);
+        bm_track_set_engine(p, 4, ENG_BITTAL); snd(p, 4, 8); p->trk[4].send = 86; p->trk[4].rsend = 64; p->trk[4].level = 54;
+        ATW_PUT(p, 4, D_DUB_CHORD, 86, 16);
+        for (int s = 0; s < 16; s++) p->motion[4][0][s] = (uint8_t)(38 + (s % 8) * 9);
+        p->trk[0].level = 82;
+        scene_set(song, i, 0, 0x26, 0);
+        scene_set(song, i, 2, 0x36, 0);
+        scene_set(song, i, 3, 0x27, 0);
+    } else if (i == 7) {                                                /* A08: PHYSICAL ACOUSTIC (CUERDA + MODAL + B-MINI) */
+        p->meta.bpm_x10 = 1080; p->meta.root = 9; p->meta.scale = 1;
+        p->meta.dly_time = 2; p->meta.dly_fb = 38; p->meta.dly_mix = 34; p->meta.dly_wow = 16; p->meta.dly_tone = 88; p->meta.rv_mix = 58;
+        bm_kit_apply(d, 0); p->trk[0].source = 0;
+        tr_on(d, 0, "X.....x...x.....", 0);
+        tr_on(d, 6, "....x.......x...", 0); d->lane[6].level = 62;
+        tr_on(d, 12, "x.x.x.x.x.x.x.x.", 0); d->lane[12].level = 46;
+        bm_track_set_engine(p, 2, ENG_STRING); snd(p, 2, 0); p->trk[2].send = 40; p->trk[2].rsend = 48; p->trk[2].level = 68;
+        ATW_PUT(p, 2, D_PHYS_STR, 96, 32);
+        snd(p, 3, 16); p->trk[3].level = 62;
+        ATW_PUT(p, 3, D_SW_BASS, 90, 32);
+        bm_track_set_engine(p, 4, ENG_MODAL); snd(p, 4, 0); p->trk[4].send = 46; p->trk[4].rsend = 58; p->trk[4].level = 64;
+        ATW_PUT(p, 4, D_PHYS_MOD, 92, 32);
+        p->trk[0].level = 78;
+        scene_set(song, i, 0, 0x22, 0);
+        scene_set(song, i, 2, 0x32, 0);
+        scene_set(song, i, 3, 0x23, 0);
+    } else {                                                            /* A09: DEEP HOUSE (BUNO-6 + B-MINI + CUERDA + MORPH A-B + MOTION) */
+        p->meta.bpm_x10 = 1230; p->meta.swing = 58; p->meta.root = 5; p->meta.scale = 1;
+        p->meta.dly_time = 2; p->meta.dly_fb = 44; p->meta.dly_mix = 36; p->meta.dly_wow = 22; p->meta.dly_tone = 82; p->meta.rv_mix = 52;
+        bm_kit_apply(d, 1); p->trk[0].source = 1;
+        tr_on(d, 0, "X...X...X...X...", 0);
+        tr_on(d, 2, "x.x.x.x.x.x.x.x.", 0); d->lane[2].level = 48;
+        tr_on(d, 3, "..x...x...x...x.", 0); d->lane[3].level = 58;
+        tr_on(d, 5, "....X.......X...", 0);
+        bm_track_set_engine(p, 2, ENG_STRING); snd(p, 2, 4); p->trk[2].send = 48; p->trk[2].rsend = 42; p->trk[2].level = 46;
+        ATW_PUT(p, 2, D_PHYS_STR, 88, 16);
+        snd(p, 3, 14); p->trk[3].level = 74;
+        ATW_PUT(p, 3, D_DH_BASS, 96, 16);
+        snd(p, 5, 6); p->trk[5].send = 38; p->trk[5].rsend = 58; p->trk[5].level = 54;
+        ATW_PUT(p, 5, D_DH_CHORD, 86, 16);
+        for (int s = 0; s < 16; s++) p->motion[5][0][s] = (uint8_t)(42 + (s < 8 ? s * 8 : (15 - s) * 8));
+        /* Escenas MORPH A-B preconfiguradas: A cálido/cerrado -> B abierto/espacial */
+        for (int t = 0; t < BM_TRACKS; t++) {
+            for (int m = 0; m < 4; m++) p->morph_a[t][m] = p->morph_b[t][m] = p->trk[t].macro[m];
+            p->morph_a[t][4] = p->morph_b[t][4] = p->trk[t].djf;
+            p->morph_a[t][5] = p->morph_b[t][5] = p->trk[t].send;
+        }
+        p->morph_b[5][0] = 112; p->morph_b[5][5] = 84; p->morph_b[3][0] = 104; p->morph_b[2][0] = 116;
+        p->morph_has = 3;
+        p->trk[0].level = 84;
+        scene_set(song, i, 0, 0x12, 0);
+        scene_set(song, i, 2, 0x16, 0);
+        scene_set(song, i, 3, 0x13, 0);
+    }
+}
+
 static void factory_pattern(bm_pattern *p, bm_song *song, int i)
 {
     bm_pattern_init(p);
+    if (i >= 3) { demo_pattern(p, song, i); return; }
     p->meta.master = 4; p->meta.fill_every = 4;
     atw_setup(p);
     ATW_PUT(p, 2, ATW_RIFF, 95, 16);
@@ -917,8 +1119,18 @@ static void settings_defaults(bm_settings *s)
 {
     memset(s, 0, sizeof *s);
     s->ver = BM_FMT; s->factory = BM_FACTORY_VER; s->sync_ppqn = 2; s->drive = 25; s->led_dim = 1; s->autosave = 0; s->enter = 2;
+    s->midi_pc = 1;
+    s->cc_map[0] = 74; s->cc_map[1] = 71; s->cc_map[2] = 73; s->cc_map[3] = 72;
     /* dual_core apagado: en 0.6.1 venía encendido y en el aparato iba más lento que un núcleo (123 %
      * contra ~105 %). Desde 0.6.2 usa el núcleo 1 por interrupción (hal/fm1/fm1_cpu1.c), a prueba. */
+}
+
+void app_midi_sync(bm_app *a)
+{
+    const bm_settings *s = &a->set;
+    int32_t packed = (int32_t)((uint32_t)s->cc_map[0] | ((uint32_t)s->cc_map[1] << 8) |
+                               ((uint32_t)s->cc_map[2] << 16) | ((uint32_t)s->cc_map[3] << 24));
+    app_push_i(a, CMD_MIDI_CFG, s->midi_pc, s->midi_learn, a->learn_slot & 3, packed);
 }
 
 static void apply_settings(bm_app *a)
@@ -926,6 +1138,7 @@ static void apply_settings(bm_app *a)
     app_push(a, CMD_CLOCK, a->set.clock, 0, 0);
     app_push(a, CMD_SYNC, a->set.sync_mode, a->set.sync_ppqn, a->set.sync_lat);
     app_push(a, CMD_DRIVE, a->set.drive, 0, 0);
+    app_midi_sync(a);
 }
 
 void bm_app_init(bm_app *a, const bm_platform *pf, uint32_t now)
@@ -933,6 +1146,8 @@ void bm_app_init(bm_app *a, const bm_platform *pf, uint32_t now)
     memset(a, 0, sizeof *a);
     a->pf = *pf;
     a->now = now;
+    bm_wt_set_scratch(a->snap_buf);
+    bm_takes_set_scratch(a->snap_buf);
     bm_tables_init();
     bm_pattern_init(&a->pat);
     bm_audio_init(&a->ctx, &a->pat, &a->song, &a->cmdq, &a->amem);
@@ -968,7 +1183,14 @@ void bm_app_init(bm_app *a, const bm_platform *pf, uint32_t now)
             bm_store_format(&a->store, pf->flash);
             ok = 0;
         }
-        if (ok) a->set = s;
+        if (ok) {
+            a->set = s;
+            if (!a->set.cc_map[0] && !a->set.cc_map[1] && !a->set.cc_map[2] && !a->set.cc_map[3]) {
+                a->set.midi_pc = 1;
+                a->set.cc_map[0] = 74; a->set.cc_map[1] = 71; a->set.cc_map[2] = 73; a->set.cc_map[3] = 72;
+            }
+            a->set.midi_learn = 0;
+        }
         a->set.autosave = 0;                       /* AUTOSAVE no está en SYSTEM: apagado (solo SAVE guarda) */
         if (ok && a->set.factory != BM_FACTORY_VER) {   /* patrones de fábrica nuevos: los guardados se borran (tomas, sonidos y ajustes se quedan) */
             bm_store_format(&a->store, pf->flash);
@@ -990,6 +1212,7 @@ void bm_app_init(bm_app *a, const bm_platform *pf, uint32_t now)
         bm_takes_scan(pf->flash, pf->flash_map, pf->user, a->take);
     }
     bm_lang_use(a->set.lang ? bm_app_lang_pack(a) : NULL);
+    bm_gfx_theme(a->set.theme);
     kit_use(a);                                    /* la batería acústica: la del usuario donde la hay */
     if (fresh) {                                   /* los de fábrica: se escriben ya; el 1 queda cargado */
         if (mounted) for (int i = 1; i < BM_FACTORY_PATS; i++) { factory_pattern(&a->pat, &a->song, i); write_pattern(a, i); }
@@ -1037,7 +1260,7 @@ void bm_app_master(bm_app *a, uint16_t adc)
 /* HOME es la consola: salir de ella apaga PLAY/REC y cierra las capas. */
 void app_set_view(bm_app *a, int v)
 {
-    if (v != V_HOME && a->sloop) app_sloop(a, 0);
+    if (v != V_HOME) { if (a->sloop) app_sloop(a, 0); a->home_ab = 0; }
     a->layer = L_NONE; a->layer_latch = 0;
     a->view = (uint8_t)v;
     a->ov.on = 0;
@@ -1121,6 +1344,16 @@ void bm_app_tick(bm_app *a, uint32_t now)
         if (m) { st->lane_trig[t] = 0; for (int l = 0; l < BM_LANES; l++) if (m & (1u << l)) a->lane_flash[t][l] = now + 90; }
     }
     if (st->edits != a->edits_seen) { a->edits_seen = st->edits; app_edited(a); }
+    if (st->midi_learned != a->midi_learn_seen) {
+        a->midi_learn_seen = st->midi_learned;
+        int sl = st->last_cc_slot & 3;
+        a->set.cc_map[sl] = st->last_cc & 127;
+        a->set.midi_learn = 0;
+        a->set_dirty = 1; a->t_edit = now;
+        char mb[30];
+        snprintf(mb, sizeof mb, "CC %d -> M%d", a->set.cc_map[sl], sl + 1);
+        app_toast(a, mb);
+    }
     if (st->clip) { st->clip = 0; a->clip_until = now + 200; }
     if (st->swap_fail) { st->swap_fail = 0; app_toast(a, "NO CHANGE: STOP AND SAVE"); }
     if (a->save_lost) { a->save_lost = 0; app_toast(a, "NOT SAVED: STOP FIRST"); }

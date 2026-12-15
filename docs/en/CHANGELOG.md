@@ -2,6 +2,25 @@
 
 Every version of Bubba Machine. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [semantic versioning](https://semver.org/): while the version starts with 0, any minor version may change how it plays or the pattern format.
 
+## [0.11.0-beta] - 2026-12-14
+
+**Hi-fi redesign: physical modeling engines, 24 kHz IMA-ADPCM sampler, live morphing & motion sequencing, 2026 FM-1 hardware support, and deep-audit stability hardening.**
+
+### Added
+- **Plaits physical modeling engines (`CUERDA` String & `MODAL`):** selectable on T3–T6 sharing the voice pool, with 12 presets each and full tabbed panel UI.
+- **Master FX (`GLO` page 4 `TAPE AND COMP`):** Tape Delay (wow/flutter, tone LP, tape saturation), Master Compressor & Leveler, and 2× oversampled soft-clipper.
+- **`BP-1` Sampler upgrade:** 4-bit IMA-ADPCM at 24 kHz (up to 4.03 s/take, 7.87 s total in 96 KiB flash), KO II-style direct sampling to pad (`REC + pad`), and pad edit `UNDO`.
+- **`BR-8` Drums upgrade:** Per-instrument Morph A/B (`SOUND A / SOUND B / MORPH A-B`), Ghost Notes, and Euclidean rhythm generator + quick fills (`ARP`).
+- **Live control & modulation:** `HOME MORPH A-B` crossfader mode (tap `HOME` while on `HOME`) and `LFO > MOTION` step modulation sequencer with live knob recording.
+- **MIDI:** Program Change / Bank Select and **MIDI Learn** in `SYSTEM`.
+- **UI & localization:** Contextual Quick Guide overlay on holding `GLO`, 4 subtle color palettes (`NEON`, `STUDIO`, `AMBER`, `DAYLIGHT`) in `SYSTEM`, and 100% Spanish translation (`lang/es.bmlang`).
+- **Factory patterns A04–A09:** 6 original hi-fi showcase patterns alongside *Around the World* in A01–A03.
+- **2026 FM-1 hardware & Web Studio:** Dual-Flash (`UC25HQ80` + Puya) support, M-VAVE V15 & V16 stock firmware support, full ST7789V LCD init, `360 / 320 MHz` CPU clock setting, 1-click `.bmbak` Full Backup & Restore (console opcode `0x25`), `AudioWorkletNode` in `emulador.html` (with `ScriptProcessorNode` fallback), and `.fmhub` manifest.
+- **Licensing & cleanup:** GPLv3 §7 Linking Exception for JieLi AC79 SDK static libraries, Apache-2.0 `NOTICE` in `hal/fm1/sdk/`, removed 21 obsolete historical binaries from `web/fm1/`.
+
+### Fixed
+- Resolved all deep-audit stability findings across `core/`, `hal/fm1/`, and `web/`: reclaimed 13.3 KiB BSS, Peterson dual-core locks + `csync` barriers, DMA pause handshake, SPI flush before flash writes, real battery ADC curve, anti-false-UBOOT boot protection, console memory bounds, literal NUL byte in `web/bsnap.js`, WASM buffer capacity guards, and `.bmlang` CRC32 check.
+
 ## [0.10.0-beta] - 2026-10-24
 
 **Every machine is its own instrument.** HOME was rebuilt from scratch as a six-channel mixer, and entering a channel hands the whole FM-1 to its machine, laid out like the real one: TB-303, Minimoog, Juno-6, Vital and the FM-1's own DX7-style synth. The drums have a new step sequencer and the pad sampler became the **BP-1 Slicer**. Installed and running on the author's FM-1.

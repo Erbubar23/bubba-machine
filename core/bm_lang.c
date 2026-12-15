@@ -56,6 +56,11 @@ const char *bm_lang_name(void) { return pack ? pack_name : "ENGLISH"; }
 const char *bm_txt(const char *en)
 {
     if (!pack || !en || !*en) return en;
+    /* Cadenas puramente numéricas / símbolos no se traducen (evita colisiones FNV-1a en valores dinámicos) */
+    int has_alpha = 0;
+    for (const char *p = en; *p; p++)
+        if ((*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z')) { has_alpha = 1; break; }
+    if (!has_alpha) return en;
     uint32_t h = bm_lang_hash(en);
     const uint8_t *hs = pack + BM_LANG_HDR;
     int lo = 0, hi = (int)pack_n - 1;

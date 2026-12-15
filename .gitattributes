@@ -1,6 +1,7 @@
-* text=auto eol=lf
+*.bin binary
+*.fwsc binary
+*.bmlang binary
+*.bmbak binary
+*.bsnap binary
 *.png binary
-web/bm.js -diff linguist-generated
-core/gen/** linguist-generated
 *.wav binary
-web/docs/** linguist-generated

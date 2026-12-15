@@ -79,7 +79,11 @@ if (EN) {
 }
 
 // qué firmware es, por la versión que contesta al saludo
-const FIRMWARES = { 15: EN ? "the factory firmware (V15)" : "el firmware de fábrica (V15)", 3: "Bubba Machine", 900: "X0X", 910: "Felucca" };
+const FIRMWARES = {
+  15: EN ? "the factory firmware (V15)" : "el firmware de fábrica (V15)",
+  16: EN ? "the factory firmware (V16)" : "el firmware de fábrica (V16)",
+  3: "Bubba Machine", 900: "X0X", 910: "Felucca"
+};
 
 const $ = (id) => document.getElementById(id);
 const say = (t, cls = "") => { $("estado").textContent = t; $("estado").className = cls; };

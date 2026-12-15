@@ -66,25 +66,32 @@ int bm_vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap)
             else break;
         }
         int width = 0, prec = -1;
-        if (*f == '*') { width = va_arg(ap, int); if (width < 0) { left = 1; width = -width; } f++; }
+        if (*f == '*') {
+            int w = va_arg(ap, int);
+            if (w < 0) { left = 1; width = (w < -100000) ? 100000 : -w; }
+            else width = w;
+            f++;
+        }
         else while (*f >= '0' && *f <= '9') width = width * 10 + (*f++ - '0');
         if (*f == '.') {
             f++;
             prec = 0;
-            if (*f == '*') { prec = va_arg(ap, int); f++; }
+            if (*f == '*') { prec = va_arg(ap, int); if (prec < 0) prec = -1; f++; }
             else while (*f >= '0' && *f <= '9') prec = prec * 10 + (*f++ - '0');
         }
-        int lng = 0;                                     /* 0 int, 1 long, 2 long long, -1 short */
+        int lng = 0;                                     /* 0 int, 1 long, 2 long long, -1 short, -2 char */
         for (;; f++) {
-            if (*f == 'l') lng++;
-            else if (*f == 'h') lng = -1;
-            else if (*f == 'z') lng = 1;
+            if (*f == 'l') lng = lng < 0 ? 1 : lng + 1;
+            else if (*f == 'h') lng = lng > 0 ? -1 : lng - 1;
+            else if (*f == 'z') lng = (sizeof(size_t) > sizeof(long)) ? 2 : 1;
             else break;
         }
         char d[24];
         switch (*f) {
         case 'd': case 'i': {
             long long v = lng >= 2 ? va_arg(ap, long long) : lng == 1 ? va_arg(ap, long) : va_arg(ap, int);
+            if (lng == -1) v = (short)v;
+            else if (lng <= -2) v = (signed char)v;
             unsigned long long u = v < 0 ? (unsigned long long)(-(v + 1)) + 1u : (unsigned long long)v;
             int nd = (prec == 0 && v == 0) ? 0 : utoa_rev(u, 10, 0, d);
             emit_num(&o, d, nd, v < 0 ? '-' : plus ? '+' : space ? ' ' : 0, NULL, left, zero && prec < 0, width, prec);
@@ -92,9 +99,11 @@ int bm_vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap)
         }
         case 'u': case 'x': case 'X': case 'o': {
             unsigned long long v = lng >= 2 ? va_arg(ap, unsigned long long) : lng == 1 ? va_arg(ap, unsigned long) : va_arg(ap, unsigned);
+            if (lng == -1) v = (unsigned short)v;
+            else if (lng <= -2) v = (unsigned char)v;
             unsigned base = *f == 'u' ? 10u : *f == 'o' ? 8u : 16u;
             int nd = (prec == 0 && v == 0) ? 0 : utoa_rev(v, base, *f == 'X', d);
-            const char *pre = alt && v && base == 16 ? (*f == 'X' ? "0X" : "0x") : alt && base == 8 ? "0" : NULL;
+            const char *pre = alt && v && base == 16 ? (*f == 'X' ? "0X" : "0x") : alt && base == 8 && (v || prec == 0) ? "0" : NULL;
             emit_num(&o, d, nd, 0, pre, left, zero && prec < 0, width, prec);
             break;
         }
@@ -123,13 +132,30 @@ int bm_vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap)
         }
         case 'f': case 'F': {
             double v = va_arg(ap, double);
+            if (v != v) {                                         /* NaN */
+                const char *ns = *f == 'F' ? "NAN" : "nan";
+                if (!left) pad(&o, ' ', width - 3);
+                for (int i = 0; i < 3; i++) put(&o, ns[i]);
+                if (left) pad(&o, ' ', width - 3);
+                break;
+            }
             if (prec < 0) prec = 6;
             if (prec > 9) prec = 9;
             char sign = v < 0 ? '-' : plus ? '+' : space ? ' ' : 0;
             if (v < 0) v = -v;
+            if (v > 1e18 || v != v) {                             /* Inf / overflow */
+                const char *is = *f == 'F' ? "INF" : "inf";
+                int len = (sign ? 1 : 0) + 3;
+                if (!left) pad(&o, ' ', width - len);
+                if (sign) put(&o, sign);
+                for (int i = 0; i < 3; i++) put(&o, is[i]);
+                if (left) pad(&o, ' ', width - len);
+                break;
+            }
             double scale = 1.0;
             for (int i = 0; i < prec; i++) scale *= 10.0;
             double x = v * scale;
+            if (x > 1.8e19) x = 1.8e19;
             unsigned long long all = (unsigned long long)x;
             double fr = x - (double)all;
             if (fr > 0.5 || (fr == 0.5 && (all & 1u))) all++;      /* la mitad exacta, al par (como glibc) */

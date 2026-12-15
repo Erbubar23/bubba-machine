@@ -20,6 +20,7 @@ void app_push_ptr(bm_app *a, uint8_t type, uint8_t x, const void *p);
 void app_push_ev(bm_app *a, int t, int s, int k, const bm_event *e);
 void app_set_track(bm_app *a, int t, uint8_t off, int v);
 void app_set_meta(bm_app *a, uint8_t off, int v);
+void app_midi_sync(bm_app *a);
 void app_edited(bm_app *a);
 
 /* avisos */

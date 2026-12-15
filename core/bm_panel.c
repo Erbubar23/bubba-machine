@@ -115,7 +115,45 @@ static const bxp BT_LFO[3][4] = {
     BT_MAC("M3", BT_M3D, BT_M3A, "M4", BT_M4D, BT_M4A)};
 static const char *const BT_LFO_N[3] = {"", "MACRO 1-2", "MACRO 3-4"};
 
-/* ------------------------------------------------------------ los efectos, iguales en las tres */
+/* ------------------------------------------------------------ CUERDA y MODAL (Plaits) */
+static const char *const ST_EXC_N[STE_N] = {"PLUCK", "PICK", "MALLET", "BOW"};
+static const char *const ST_LD_N[STL_N] = {"PITCH", "BRIGHT", "BOW"};
+static const bxp ST_EDIT[3][4] = {
+    {{"BRIGHT", K_MAC, 0, 0, 127, F_PCT, NULL}, {"DAMP", K_MAC, 1, 0, 127, F_PCT, NULL},
+     {"STRUCT", K_MAC, 2, 0, 127, F_PCT, NULL}, {"BOW", K_MAC, 3, 0, 127, F_PCT, NULL}},
+    {{"EXCITER", K_PRM, ST_EXC, 0, STE_N - 1, F_LIST, ST_EXC_N}, {"POS", K_PRM, ST_POS, 0, 127, F_PCT, NULL},
+     {"BODY", K_PRM, ST_BODY, 0, 127, F_PCT, NULL}, {"GLIDE", K_PRM, ST_GLIDE, 0, 127, F_TIME, NULL}},
+    {{"MODE", K_PRM, ST_MODE, 0, WM_MODES - 1, F_LIST, BT_MODES}, NONE, NONE, VOLUME}};
+static const char *const ST_EDIT_N[3] = {"STRING", "EXCITER", "VOICE"};
+static const bxp ST_ENV[1][4] = {
+    {{"ATTACK", K_PRM, ST_AA, 0, 127, F_TIME, NULL}, {"DECAY", K_PRM, ST_AD, 0, 127, F_TIME, NULL},
+     {"SUSTAIN", K_PRM, ST_AS, 0, 127, F_PCT, NULL}, {"RELEASE", K_PRM, ST_AR, 0, 127, F_TIME, NULL}}};
+static const char *const ST_ENV_N[1] = {""};
+static const bxp ST_LFO[1][4] = {
+    {{"RATE", K_PRM, ST_LRATE, 0, 127, F_RATE, NULL}, {"AMOUNT", K_PRM, ST_LAMT, 0, 127, F_PCT, NULL},
+     {"DEST", K_PRM, ST_LDEST, 0, STL_N - 1, F_LIST, ST_LD_N}, NONE}};
+static const char *const ST_LFO_N[1] = {""};
+
+static const char *const MD_EXC_N[MDE_N] = {"MALLET", "STRIKE", "DUST", "NOISE"};
+static const char *const MD_LD_N[MDL_N] = {"PITCH", "BRIGHT", "STRUCT"};
+static const bxp MD_EDIT[3][4] = {
+    {{"BRIGHT", K_MAC, 0, 0, 127, F_PCT, NULL}, {"DAMP", K_MAC, 1, 0, 127, F_PCT, NULL},
+     {"STRUCT", K_MAC, 2, 0, 127, F_PCT, NULL}, {"POS", K_MAC, 3, 0, 127, F_PCT, NULL}},
+    {{"EXCITER", K_PRM, MD_EXC, 0, MDE_N - 1, F_LIST, MD_EXC_N}, {"DENS", K_PRM, MD_DENS, 0, 127, F_PCT, NULL},
+     {"STIFF", K_PRM, MD_STIFF, 0, 127, F_PCT, NULL}, {"MODES", K_PRM, MD_MODES, 0, 127, F_PCT, NULL}},
+    {{"MODE", K_PRM, MD_MODE, 0, WM_MODES - 1, F_LIST, BT_MODES}, {"GLIDE", K_PRM, MD_GLIDE, 0, 127, F_TIME, NULL},
+     NONE, VOLUME}};
+static const char *const MD_EDIT_N[3] = {"MODAL", "RESON", "VOICE"};
+static const bxp MD_ENV[1][4] = {
+    {{"ATTACK", K_PRM, MD_AA, 0, 127, F_TIME, NULL}, {"DECAY", K_PRM, MD_AD, 0, 127, F_TIME, NULL},
+     {"SUSTAIN", K_PRM, MD_AS, 0, 127, F_PCT, NULL}, {"RELEASE", K_PRM, MD_AR, 0, 127, F_TIME, NULL}}};
+static const char *const MD_ENV_N[1] = {""};
+static const bxp MD_LFO[1][4] = {
+    {{"RATE", K_PRM, MD_LRATE, 0, 127, F_RATE, NULL}, {"AMOUNT", K_PRM, MD_LAMT, 0, 127, F_PCT, NULL},
+     {"DEST", K_PRM, MD_LDEST, 0, MDL_N - 1, F_LIST, MD_LD_N}, NONE}};
+static const char *const MD_LFO_N[1] = {""};
+
+/* ------------------------------------------------------------ los efectos, iguales en las cinco */
 static const bxp PX_FX1[4] = {{"DRIVE", K_PRM, PX_DS_G, 0, 127, F_PCT, NULL}, {"TONE", K_PRM, PX_DS_T, 0, 127, F_PCT, NULL},
                               {"LEVEL", K_PRM, PX_DS_L, 0, 127, F_PCT, NULL}, {"ON", K_ON, PXF_DIST, 0, 1, F_ONOFF, NULL}};
 #define PX_FX2(...) {{__VA_ARGS__}, NONE, {"REVERB", K_TRK, TRK(rsend), 0, 127, F_PCT, NULL}, {"REV ON", K_ON, PXF_REVERB, 0, 1, F_ONOFF, NULL}}
@@ -132,18 +170,22 @@ typedef struct {
     bxp algo;                                      /* ALGORITHM: el corte */
 } pmach;
 
-static const pmach PM[3] = {
+static const pmach PM[5] = {
     {"B-MINI", 5, MN_EDIT, MN_EDIT_N, 2, MN_ENV, MN_ENV_N, 2, MN_LFO, MN_LFO_N, PX_FX2_STD,
      {"CUTOFF", K_MAC, 0, 0, 127, F_PHZ, NULL}},
     {"BUNO-6", 5, BN_EDIT, BN_EDIT_N, 1, BN_ENV, BN_ENV_N, 1, BN_LFO, BN_LFO_N, PX_FX2_BN,
      {"FREQ", K_MAC, 0, 0, 127, F_PHZ, NULL}},
     {"BITTAL", 7, BT_EDIT, BT_EDIT_N, 2, BT_ENV, BT_ENV_N, 3, BT_LFO, BT_LFO_N, PX_FX2_STD,
-     {"CUTOFF", K_PRM, BT_CUT, 0, 127, F_PHZ, NULL}}};
+     {"CUTOFF", K_PRM, BT_CUT, 0, 127, F_PHZ, NULL}},
+    {"CUERDA", 3, ST_EDIT, ST_EDIT_N, 1, ST_ENV, ST_ENV_N, 1, ST_LFO, ST_LFO_N, PX_FX2_STD,
+     {"BRIGHT", K_MAC, 0, 0, 127, F_PCT, NULL}},
+    {"MODAL", 3, MD_EDIT, MD_EDIT_N, 1, MD_ENV, MD_ENV_N, 1, MD_LFO, MD_LFO_N, PX_FX2_STD,
+     {"BRIGHT", K_MAC, 0, 0, 127, F_PCT, NULL}}};
 
 static const pmach *pm_of(const bm_app *a)
 {
     int e = a->pat.trk[a->track].engine;
-    return &PM[e == ENG_BUNO ? 1 : e == ENG_BITTAL ? 2 : 0];
+    return &PM[e == ENG_BUNO ? 1 : e == ENG_BITTAL ? 2 : e == ENG_STRING ? 3 : e == ENG_MODAL ? 4 : 0];
 }
 
 int panel_page_of(int btn)
@@ -166,11 +208,13 @@ static int pages(const pmach *m, int p)
     switch (p) {
     case BXP_MAIN: return m->edit_n;
     case BXP_ENV: return m->env_n;
-    case BXP_LFO: return m->lfo_n;
+    case BXP_LFO: return m->lfo_n + 1;
     case BXP_SEQ: return 1;
     default: return 2;
     }
 }
+
+int panel_lfo_n(const bm_app *a) { return pm_of(a)->lfo_n; }
 
 int panel_sub(const bm_app *a) { return a->bx.sub[a->bx.page % BXP_N] % pages(pm_of(a), a->bx.page); }
 
@@ -182,7 +226,7 @@ static const bxp *cur(const bm_app *a, int *n)
     switch (a->bx.page) {
     case BXP_SEQ: return MACH_SEQ;
     case BXP_ENV: return m->env[s];
-    case BXP_LFO: return m->lfo[s];
+    case BXP_LFO: return s < m->lfo_n ? m->lfo[s] : P_NONE;
     case BXP_FX: return s ? m->fx2 : PX_FX1;
     case BXP_SCL: return P_NONE;
     case BXP_GLO: return MACH_GLO[s];
@@ -297,7 +341,8 @@ const char *panel_title(const bm_app *a, char *buf, int cap)
         else snprintf(buf, (size_t)cap, "%s", "ENV");
         break;
     case BXP_LFO:
-        if (n > 1) snprintf(buf, (size_t)cap, m->lfo_names[s][0] ? "LFO %d/%d %s" : "LFO %d/%d", s + 1, n, T(m->lfo_names[s]));
+        if (s >= m->lfo_n) snprintf(buf, (size_t)cap, "LFO %d/%d %s", s + 1, n, T("MOTION"));
+        else if (n > 1) snprintf(buf, (size_t)cap, m->lfo_names[s][0] ? "LFO %d/%d %s" : "LFO %d/%d", s + 1, n, T(m->lfo_names[s]));
         else snprintf(buf, (size_t)cap, "%s", "LFO");
         break;
     case BXP_FX: snprintf(buf, (size_t)cap, "FX %d/2 %s", s + 1, T(s ? "CHORUS REVERB" : "DISTORTION")); break;

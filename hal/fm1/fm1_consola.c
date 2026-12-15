@@ -107,10 +107,20 @@ void fm1_consola(const uint8_t *m, uint32_t n)
         uint32_t adr = nib_in(m + 5, 8), cnt = nib_in(m + 13, 2);
         if (cnt > sizeof buf)
             cnt = sizeof buf;
-        if (m[4] == 0x02)
-            memcpy(buf, (const void *)(uintptr_t)adr, cnt);
-        else if (fm1_flash_read(adr, buf, cnt))
-            cnt = 0;
+        if (m[4] == 0x02) {
+            /* solo SRAM (0x01C00000..0x01C90000) o registros (0x01E00000..0x01F00000) */
+            int ok_mem = (adr >= 0x01C00000u && adr <= 0x01C90000u && cnt <= 0x01C90000u - adr) ||
+                         (adr >= 0x01E00000u && adr <= 0x01F00000u && cnt <= 0x01F00000u - adr);
+            if (ok_mem)
+                memcpy(buf, (const void *)(uintptr_t)adr, cnt);
+            else
+                cnt = 0;
+        } else {
+            /* nunca exponer arranque/llaves (< 0x4000) ni MAC/BTIF de fábrica (>= 0xED000) */
+            int ok_fl = adr >= 0x004000u && adr <= 0x0ED000u && cnt <= 0x0ED000u - adr;
+            if (!ok_fl || fm1_flash_read(adr, buf, cnt))
+                cnt = 0;
+        }
         cab[0] = (uint8_t)(adr >> 24); cab[1] = (uint8_t)(adr >> 16); cab[2] = (uint8_t)(adr >> 8); cab[3] = (uint8_t)adr;
         cab[4] = (uint8_t)cnt;
         responder(m[4], cab, 5, buf, cnt);
@@ -186,6 +196,17 @@ void fm1_consola(const uint8_t *m, uint32_t n)
         cab[0] = (uint8_t)sub; cab[1] = (uint8_t)(r == 0);
         cab[2] = (uint8_t)(a >> 16); cab[3] = (uint8_t)(a >> 8); cab[4] = (uint8_t)a;
         responder(0x24, cab, 5, NULL, 0);
+        break;
+    }
+    case 0x25: {                                    /* respaldo/restauración completa .bmbak (solo STOP) */
+        if (n < 5 + 2 + 8 + 4 + 1)
+            return;
+        int sub = (int)nib_in(m + 5, 2);
+        uint32_t a = nib_in(m + 7, 8);
+        int r = fm1_backup(sub, a, m + 19, n - 19 - 1);
+        cab[0] = (uint8_t)sub; cab[1] = (uint8_t)(r == 0);
+        cab[2] = (uint8_t)(a >> 16); cab[3] = (uint8_t)(a >> 8); cab[4] = (uint8_t)a;
+        responder(0x25, cab, 5, NULL, 0);
         break;
     }
     case 0x23: {                                    /* informe: sub (1 byte), idx (1 byte) */

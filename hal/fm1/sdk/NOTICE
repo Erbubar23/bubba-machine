@@ -1,0 +1,11 @@
+Bubba Machine — FM-1 Hardware Abstraction Layer (hal/fm1/sdk/)
+==============================================================
+
+hal/fm1/sdk/wl82_debug.c is derived from the JieLi AC79 AIoT SDK
+(cpu/wl82/debug.c), which is licensed under the Apache License, Version 2.0.
+See hal/fm1/sdk/LICENSE-APACHE-2.0.txt for license details.
+
+Modifications made by Erbubar23 (2026):
+- Replaced SDK debug logging with SRAM fault/watchdog breadcrumb capture
+  (0x01C7FDF8) for post-mortem diagnostics over USB-MIDI console.
+- Added cross-core pause synchronization when recording CPU exception state.

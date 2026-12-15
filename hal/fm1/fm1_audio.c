@@ -43,10 +43,13 @@ static int32_t *buf;
 static uint32_t half_words;
 static fm1_audio_render render;
 static volatile uint32_t halves, late, seq;
-static volatile uint8_t calculando;
+static volatile uint8_t calculando, pausando;
 static volatile uint8_t libre;
-static int en_marcha, tarea, mudo;
+static volatile int en_marcha, mudo;
+static int tarea;
 static OS_SEM sem;
+
+#define AUDIO_SYNC() __asm__ volatile("csync" ::: "memory")
 
 #define RESERVA 3u                                        /* bloques listos por adelantado (2 de reserva) */
 #define COLA_PALABRAS (256u * 2u)                         /* fm1_main.c HALF_FRAMES, estéreo */
@@ -70,8 +73,10 @@ static ___interrupt void alnk0_isr(void)
     JL_ALNK0->CON2 |= 0x08u;
     if (!mudo) {
         int32_t *h = buf + (uint32_t)libre * half_words;
+        AUDIO_SYNC();
         if (cola_w != cola_r) {
             memcpy(h, cola[cola_r % RESERVA], half_words * 4u);
+            AUDIO_SYNC();
             cola_r++;
         } else {
             memset(h, 0, half_words * 4u);
@@ -92,23 +97,37 @@ static void audio_task(void *p)
     (void)p;
     for (;;) {
         if (mudo) {                                       /* sin salida: el núcleo corre igual, callado */
-            if (render && en_marcha)
-                render(buf, half_words / 2u);
+            if (!pausando && render && en_marcha) {
+                calculando = 1;
+                AUDIO_SYNC();
+                if (!pausando)
+                    render(buf, half_words / 2u);
+                calculando = 0;
+                AUDIO_SYNC();
+            }
             halves++;
             os_time_dly(1);
             continue;
         }
-        while (cola_w - cola_r < RESERVA) {               /* la cola llena: el que suena y la reserva */
+        while (!pausando && cola_w - cola_r < RESERVA) {  /* la cola llena: el que suena y la reserva */
             uint32_t l0 = late, t0 = fm1_scan_now_us();
             int32_t *h = cola[cola_w % RESERVA];
             calculando = 1;
+            AUDIO_SYNC();
+            if (pausando) {
+                calculando = 0;
+                AUDIO_SYNC();
+                break;
+            }
             if (render && en_marcha)
                 render(h, half_words / 2u);
             else
                 memset(h, 0, half_words * 4u);
             halves++;
-            calculando = 0;
+            AUDIO_SYNC();
             cola_w++;
+            calculando = 0;
+            AUDIO_SYNC();
             uint32_t dt = fm1_scan_now_us() - t0;
             if (dt > 1000000u)
                 dt = 0;                                   /* el reloj no anda (barrido apagado) */
@@ -199,20 +218,28 @@ void fm1_audio_stop(void)
     en_marcha = 0;
 }
 
-/* pausa para escribir la flash: sin DMA no hay interrupción; se espera a que la tarea termine el
- * bloque que esté calculando (código en la flash). Al volver, silencio y DMA de nuevo. */
+/* pausa para escribir la flash: primero avisamos a la tarea (pausando = 1), luego paramos DMA
+ * y esperamos a que termine el bloque en curso (también en modo mudo). Al volver, silencio y DMA. */
 void fm1_audio_pause(int on)
 {
-    if (!en_marcha || mudo)
+    if (!tarea)
         return;
     if (on) {
-        JL_ALNK0->CON0 &= ~0x800u;
-        for (int i = 0; i < 20 && calculando; i++)
+        pausando = 1;
+        AUDIO_SYNC();
+        if (en_marcha && !mudo)
+            JL_ALNK0->CON0 &= ~0x800u;
+        for (int i = 0; i < 40 && calculando; i++)
             os_time_dly(1);
     } else {
-        memset(buf, 0, half_words * 2u * 4u);
-        JL_ALNK0->CON2 = 0x0Fu;
-        JL_ALNK0->CON0 |= 0x800u;
+        pausando = 0;
+        AUDIO_SYNC();
+        if (en_marcha && !mudo) {
+            memset(buf, 0, half_words * 2u * 4u);
+            JL_ALNK0->CON2 = 0x0Fu;
+            JL_ALNK0->CON0 |= 0x800u;
+            os_sem_post(&sem);
+        }
     }
 }
 

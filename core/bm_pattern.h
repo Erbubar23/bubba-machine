@@ -48,6 +48,7 @@ typedef struct {
 
 /* Un instrumento de la rejilla. Batería: modelo y su golpe (core/bm_drums.h, core/bm_params.h). */
 typedef struct { uint8_t len, level, tune, decay, model, tone, color, choke; } bm_lane;   /* 8 bytes */
+typedef struct { uint8_t tune, decay, tone, color; } bm_lane_b;                            /* 4 bytes: estado B para Morph A/B */
 typedef struct { uint8_t step, lane, param, val; } bm_lock;       /* 4 bytes; lane 0xFF = libre */
 
 typedef struct {
@@ -56,20 +57,35 @@ typedef struct {
     uint8_t rsv[2];
     uint8_t st[BM_LANES][BM_STEPS];
     bm_lock lk[BM_LANE_LOCKS];
+    uint8_t ghost[BM_LANES][8];          /* bitfield de Ghost Notes por instrumento/paso (128 B) */
+    bm_lane_b ab[BM_LANES];              /* estado B por instrumento de batería (64 B) */
+    uint8_t morph[BM_LANES];             /* Morph A (0) -> B (127) por instrumento (16 B) */
 } bm_tr;
+
+static inline bool bm_tr_ghost(const bm_tr *tr, int lane, int step)
+{
+    return ((tr->ghost[lane & 15][(step & 63) >> 3] >> (step & 7)) & 1u) != 0;
+}
+static inline void bm_tr_ghost_set(bm_tr *tr, int lane, int step, int on)
+{
+    uint8_t bit = (uint8_t)(1u << (step & 7));
+    if (on) tr->ghost[lane & 15][(step & 63) >> 3] |= bit;
+    else tr->ghost[lane & 15][(step & 63) >> 3] &= (uint8_t)~bit;
+}
 
 /* T2: un pad del sampler = un trozo de una toma guardada. El nivel y el grupo de corte del pad son
  * los de su línea (bm_lane.level, bm_lane.choke). */
 enum { PAD_ONESHOT, PAD_KEY, PAD_THRU, PAD_LOOP, PAD_MODES };
 #define PAD_REV     0x01u      /* flags: suena al revés */
 #define PAD_TEMPO   0x02u      /* sigue el tempo: velocidad = BPM del proyecto / BPM de la toma */
+#define PAD_SCALE2  0x04u      /* start y len en unidades de 2 muestras (tomas > 65535 muestras, ej. 24 kHz ADPCM) */
 typedef struct {
     uint8_t src;               /* toma 0..7; BM_SRC_NONE = pad vacío */
     uint8_t mode;              /* PAD_*: cómo responde a la tecla sostenida */
     uint8_t pitch;             /* 24 = 0 semitonos (0..48) */
     uint8_t flags;
     uint8_t attack, release;   /* 0..127 */
-    uint16_t start, len;       /* muestras dentro de la toma */
+    uint16_t start, len;       /* muestras dentro de la toma (x2 si PAD_SCALE2) */
     uint8_t loop_s, loop_e;    /* LOOP: el tramo que se repite al sostener, en 1/255 del pad (loop_e 0 = el pad entero) */
 } bm_pad;                      /* 12 bytes */
 
@@ -83,7 +99,7 @@ typedef struct {
 
 /* ------------------------------------------------------------ motores y tipos de canal */
 /* Cada canal es una máquina. T3-T6 eligen la suya desde HOME (la tarjeta del canal o GLO > MACHINES; por patrón). */
-enum { ENG_DRUM, ENG_BREAK, ENG_ACID, ENG_MINI, ENG_FM, ENG_BITTAL, ENG_BUNO, ENG_COUNT };
+enum { ENG_DRUM, ENG_BREAK, ENG_ACID, ENG_MINI, ENG_FM, ENG_BITTAL, ENG_BUNO, ENG_STRING, ENG_MODAL, ENG_COUNT };
 enum { KIND_TR, KIND_NOTE };
 extern const char *const bm_engine_names[ENG_COUNT];     /* nombres de las máquinas: BR-8, BP-1, BB-303... */
 
@@ -139,7 +155,12 @@ typedef struct {
     uint8_t rv_size, rv_damp, rv_mix;  /* reverb del master */
     uint8_t mfilt;         /* filtro del master: 64 = abierto, menos = pasa-bajos, más = pasa-altos */
     uint8_t beatfx;        /* BEAT FX de HOME (K4): 0 = apagado, 1..16 un efecto de PUNCH sostenido */
-    uint8_t rsv[40];
+    uint8_t dly_wow;       /* Tape Delay: wow & flutter + saturación de cinta (0 = limpio, 1..127) */
+    uint8_t dly_tone;      /* Tape Delay: calidez / filtro de realimentación (0 = oscuro, 127 = abierto) */
+    uint8_t comp_amt;      /* Master Compressor: compresión estéreo (0 = apagado, 1..127) */
+    uint8_t comp_lvl;      /* Master Leveler: compensación de salida (64 = 0 dB, 0..127) */
+    uint8_t morph;         /* HOME MORPH A-B: posición actual 0..127 */
+    uint8_t rsv[35];
 } bm_meta;
 
 /* T3-T6: notas (la unión con la rejilla deja copiar canales enteros con el mismo buffer). */
@@ -154,6 +175,10 @@ typedef struct {
     bm_loop  loop[BM_SYN_TRACKS];
     uint8_t  prm[BM_TRACKS][BM_PRM];                 /* parámetros del motor de cada canal (bm_params.h) */
     uint8_t  fmv[BM_FMV_BYTES];                      /* BX-7 (una sola por patrón): su voz entera, editable como en el FM-1 */
+    uint8_t  morph_a[BM_TRACKS][6];                  /* HOME MORPH A: macro[0..3], djf, send */
+    uint8_t  morph_b[BM_TRACKS][6];                  /* HOME MORPH B */
+    uint8_t  morph_has;                              /* bit 0 = A guardado, bit 1 = B guardado */
+    uint8_t  motion[BM_TRACKS][4][BM_STEPS];         /* LFO > MOTION: automatización de macros por paso (0xFF = libre) */
 } bm_pattern;
 
 /* Escenas y canción (0.9): una escena = solo mutes (los 6 canales y los instrumentos de BR-8 y
@@ -220,10 +245,25 @@ void bm_tr_lock_clear_step(bm_tr *tr, int step, int lane);
 /* Pads: vacía uno · ¿suena? (tiene toma y largo) */
 void bm_pad_clear(bm_pad *p);
 static inline bool bm_pad_ok(const bm_pad *p) { return p->src < 8 && p->len > 0; }
+static inline uint32_t bm_pad_start(const bm_pad *p) { return (uint32_t)p->start << ((p->flags & PAD_SCALE2) ? 1 : 0); }
+static inline uint32_t bm_pad_len(const bm_pad *p) { return (uint32_t)p->len << ((p->flags & PAD_SCALE2) ? 1 : 0); }
+static inline void bm_pad_set_range(bm_pad *p, uint32_t s, uint32_t n)
+{
+    if (s > 65535u || n > 65535u) {
+        p->flags |= PAD_SCALE2;
+        p->start = (uint16_t)(s >> 1);
+        p->len = (uint16_t)(n >> 1);
+        if (n && !p->len) p->len = 1;
+    } else {
+        p->flags &= (uint8_t)~PAD_SCALE2;
+        p->start = (uint16_t)s;
+        p->len = (uint16_t)n;
+    }
+}
 /* el loop de sustain (como el OP-1): sostenido repite [inicio, fin) y al soltar sigue hasta el final */
 static inline bool bm_pad_has_loop(const bm_pad *p) { return p->loop_e > p->loop_s; }
-static inline uint32_t bm_pad_loop_start(const bm_pad *p) { return (uint32_t)p->len * p->loop_s / 255u; }
-static inline uint32_t bm_pad_loop_end(const bm_pad *p) { return bm_pad_has_loop(p) ? (uint32_t)p->len * p->loop_e / 255u : p->len; }
+static inline uint32_t bm_pad_loop_start(const bm_pad *p) { return bm_pad_len(p) * p->loop_s / 255u; }
+static inline uint32_t bm_pad_loop_end(const bm_pad *p) { return bm_pad_has_loop(p) ? bm_pad_len(p) * p->loop_e / 255u : bm_pad_len(p); }
 
 /* Escalas y acordes */
 #define BM_SCALES 9

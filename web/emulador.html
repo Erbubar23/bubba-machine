@@ -147,7 +147,7 @@ button.act:hover { background: #33373d; }
       <p data-i18n="fwlang">La pantalla del FM-1 viene en inglés. El español es un paquete de idioma que se carga aparte (en el aparato, con <code>tools/fm1/idioma.py</code>); después se cambia en SISTEMA (HOME 2 s) &gt; LANGUAGE.</p>
       <div class="stat"><span data-i18n="hw.takes">Memoria de tomas libre</span><span id="tfree">-</span></div>
       <div class="meter"><div id="tmeter"></div></div>
-      <div class="stat"><span data-i18n="hw.take1">Máximo por toma</span><span>3.0 s · 48 KB</span></div>
+      <div class="stat"><span data-i18n="hw.take1">Máximo por toma</span><span>4.0 s · 24 kHz ADPCM</span></div>
       <p id="msg" style="color:var(--yellow)"></p>
     </div>
   </aside>
@@ -181,7 +181,7 @@ button.act:hover { background: #33373d; }
     'e.lang': 'Para el transporte (PLAY) y prueba otra vez: escribir la flash corta el audio.'
   };
   var EN = {
-    title: 'Firmware emulator 0.10.0-beta',
+    title: 'Firmware emulator 0.11.0-beta',
     sub: 'The same C99 code that will run on the FM-1, compiled to WebAssembly.',
     nav: '<a href="en/index.html">Home</a><a href="en/docs/manual.html">Manual</a><a href="en/docs/install.html">Install</a><a href="https://github.com/Erbubar23/bubba-machine">Code</a><a href="?lang=es" data-lang="es" lang="es" class="lang">Español</a>',
     on: 'Power on',
@@ -267,9 +267,10 @@ button.act:hover { background: #33373d; }
     if (saved) REG.forEach(([lo], i) => M.HEAPU8.set(unb64(saved[i]), flashPtr + lo));
   } catch (e) { /* sin almacenamiento: arranca vacío */ }
   let lastWrites = 0;
+  const smpRate = () => (M._bm_web_sampler_rate ? M._bm_web_sampler_rate() : 24000);
   const showTakes = () => {
-    const free = M._bm_web_takes_free(), total = M._bm_web_takes_total();
-    document.getElementById('tfree').textContent = (free / 16000).toFixed(1) + ' s · ' + Math.round(free / 1024) + ' KB / ' + (total / 16000).toFixed(1) + ' s';
+    const free = M._bm_web_takes_free(), total = M._bm_web_takes_total(), sr = smpRate();
+    document.getElementById('tfree').textContent = (free / sr).toFixed(1) + ' s · ' + Math.round(free * 256 / 504 / 1024) + ' KB / ' + (total / sr).toFixed(1) + ' s';
     document.getElementById('tmeter').style.width = (100 * (total - free) / total) + '%';
   };
   const persist = () => {
@@ -287,7 +288,11 @@ button.act:hover { background: #33373d; }
   const langBtn = document.getElementById('langbtn');
   const showLang = () => { langBtn.textContent = M._bm_web_lang_on() ? T('b.en') : T('b.es'); };
   const loadEs = async () => {
-    const raw = new Uint8Array(await (await fetch('lang/es.bmlang', { cache: 'no-cache' })).arrayBuffer());
+    const resp = await fetch('lang/es.bmlang', { cache: 'no-cache' });
+    if (!resp.ok) return -1;
+    const raw = new Uint8Array(await resp.arrayBuffer());
+    const cap = M._bm_web_lang_cap ? M._bm_web_lang_cap() : 16384;
+    if (raw.length > cap) return -1;
     M.HEAPU8.set(raw, M._bm_web_lang_buf());
     return M._bm_web_lang_load(raw.length);
   };
@@ -421,20 +426,80 @@ button.act:hover { background: #33373d; }
     if (++frame % 60 === 0) persist();
   }, 33);
 
-  /* ---------------- audio ---------------- */
+  /* ---------------- audio (AudioWorkletNode con respaldo ScriptProcessorNode para file://) ---------------- */
   let ac = null;
+  const WORKLET_SRC = `
+    class BmWorklet extends AudioWorkletProcessor {
+      constructor() {
+        super();
+        this.cap = 8192; this.mask = 8191;
+        this.l = new Float32Array(this.cap); this.r = new Float32Array(this.cap);
+        this.rd = 0; this.wr = 0; this.pending = false;
+        this.port.onmessage = (e) => {
+          const d = e.data;
+          if (d && d.l && d.r) {
+            const n = d.l.length;
+            for (let i = 0; i < n; i++) {
+              const p = (this.wr + i) & this.mask;
+              this.l[p] = d.l[i]; this.r[p] = d.r[i];
+            }
+            this.wr = (this.wr + n) & this.mask;
+            this.pending = false;
+          }
+        };
+      }
+      process(_, outputs) {
+        const out = outputs[0], L = out[0], R = out[1], n = L.length;
+        const avail = (this.wr - this.rd) & this.mask;
+        if (avail >= n) {
+          for (let i = 0; i < n; i++) {
+            const p = (this.rd + i) & this.mask;
+            L[i] = this.l[p]; R[i] = this.r[p];
+          }
+          this.rd = (this.rd + n) & this.mask;
+        } else { L.fill(0); R.fill(0); }
+        if (((this.wr - this.rd) & this.mask) < 1024 && !this.pending) {
+          this.pending = true;
+          this.port.postMessage(512);
+        }
+        return true;
+      }
+    }
+    registerProcessor('bm-worklet', BmWorklet);
+  `;
   document.getElementById('on').addEventListener('click', async () => {
     document.getElementById('power').remove();
     ac = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100 });
-    const sp = ac.createScriptProcessor(1024, 0, 2);
-    sp.onaudioprocess = (e) => {
-      const n = e.outputBuffer.length;
-      const p = M._bm_web_render(n);
-      const f = new Float32Array(M.HEAPF32.buffer, p, n * 2);
-      e.outputBuffer.getChannelData(0).set(f.subarray(0, n));
-      e.outputBuffer.getChannelData(1).set(f.subarray(n, 2 * n));
-    };
-    sp.connect(ac.destination);
+    let usedWorklet = false;
+    if (ac.audioWorklet) {
+      try {
+        const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
+        await ac.audioWorklet.addModule(url);
+        URL.revokeObjectURL(url);
+        const node = new AudioWorkletNode(ac, 'bm-worklet', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+        const feed = (n) => {
+          const p = M._bm_web_render(n);
+          const f = new Float32Array(M.HEAPF32.buffer, p, n * 2);
+          const l = new Float32Array(f.subarray(0, n)), r = new Float32Array(f.subarray(n, 2 * n));
+          node.port.postMessage({ l, r }, [l.buffer, r.buffer]);
+        };
+        node.port.onmessage = (e) => feed(e.data || 512);
+        node.connect(ac.destination);
+        feed(1024);
+        usedWorklet = true;
+      } catch (_) { usedWorklet = false; }
+    }
+    if (!usedWorklet) {
+      const sp = ac.createScriptProcessor(1024, 0, 2);
+      sp.onaudioprocess = (e) => {
+        const n = e.outputBuffer.length;
+        const p = M._bm_web_render(n);
+        const f = new Float32Array(M.HEAPF32.buffer, p, n * 2);
+        e.outputBuffer.getChannelData(0).set(f.subarray(0, n));
+        e.outputBuffer.getChannelData(1).set(f.subarray(n, 2 * n));
+      };
+      sp.connect(ac.destination);
+    }
     await ac.resume();
   });
 
@@ -444,13 +509,14 @@ button.act:hover { background: #33373d; }
   wav.addEventListener('change', async () => {
     const f = wav.files[0]; if (!f) return;
     try {
+      const sr = smpRate();
       const buf = await f.arrayBuffer();
-      const tmp = new OfflineAudioContext(1, 1, 16000);
+      const tmp = new OfflineAudioContext(1, 1, sr);
       const dec = await tmp.decodeAudioData(buf);
       const cap = M._bm_web_sampler_cap();
       if (cap < 1600) { msg(T('e.full')); wav.value = ''; return; }
-      const len = Math.min(cap, Math.floor(dec.duration * 16000));
-      const off = new OfflineAudioContext(1, len, 16000);
+      const len = Math.min(cap, Math.floor(dec.duration * sr));
+      const off = new OfflineAudioContext(1, len, sr);
       const src = off.createBufferSource(); src.buffer = dec; src.connect(off.destination); src.start();
       const out = (await off.startRendering()).getChannelData(0);
       let pk = 0; for (const v of out) pk = Math.max(pk, Math.abs(v));
@@ -460,7 +526,7 @@ button.act:hover { background: #33373d; }
       const id = M._bm_web_sampler_set(len, M._bm_web_bpm());
       if (id < 0) { msg(T('e.slot')); return; }
       persist();
-      msg(T('ok.slot')(String(id + 1).padStart(2, '0'), (len / 16000).toFixed(2)));
+      msg(T('ok.slot')(String(id + 1).padStart(2, '0'), (len / sr).toFixed(2)));
     } catch (e) { msg(T('e.read')); }
     wav.value = '';
   });
@@ -477,6 +543,8 @@ button.act:hover { background: #33373d; }
       if (/\.syx$/i.test(f.name)) r = B.syxToBsnap(raw);
       else if (/\.bsnap$/i.test(f.name)) r = { bytes: raw, report: { id: '----', dropped: [] } };
       else r = B.vitalToBsnap(JSON.parse(new TextDecoder().decode(raw)), { machine: document.getElementById('sndmach').value, name: f.name.replace(/\.vital$/i, '') });
+      const cap = M._bm_web_sound_cap ? M._bm_web_sound_cap() : 5120;
+      if (r.bytes.length > cap) { msg(T('e.snd')); snd.value = ''; return; }
       M.HEAPU8.set(r.bytes, M._bm_web_sound_buf());
       if (M._bm_web_sound_load(r.bytes.length)) { msg(T('e.snd')); snd.value = ''; return; }
       persist();

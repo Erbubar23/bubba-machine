@@ -176,7 +176,9 @@ def wav(f, hz, x):
 
 def vacio():
     with open(os.path.join(RAIZ, 'core', 'gen', 'bm_kit_rom.c'), 'w', encoding='utf-8', newline='\n') as f:
-        f.write('/* Generado por tools/gen_kit.py: no editar. Sin golpes de fábrica (pedido del usuario, 2026-10-26):\n'
+        f.write('/* SPDX-License-Identifier: GPL-3.0-or-later\n'
+                ' * Copyright (C) 2026 Erbubar23 */\n'
+                '/* Generado por tools/gen_kit.py: no editar. Sin golpes de fábrica (pedido del usuario, 2026-10-26):\n'
                 ' * los modelos ACOUSTIC tocan los que sube el usuario (web/control_kit.js, tools/fm1/kit.py). */\n'
                 '#include "../bm_kit.h"\n\n'
                 'const uint32_t bm_kit_rom_len = 0u;\n'
@@ -210,7 +212,9 @@ def main():
         if oir: wav(os.path.join(RAIZ, 'build', 'kit_oir', base + '.wav'), hz, y)
         print('  %-6s %5d Hz  %.3f s  bucle %s  ADPCM %.1f dB' % (nombre, hz, len(x) / hz, lb if lb >= 0 else '-', snr))
     with open(os.path.join(RAIZ, 'core', 'gen', 'bm_kit_rom.c'), 'w', encoding='utf-8', newline='\n') as f:
-        f.write('/* Generado por tools/gen_kit.py: no editar. La batería acústica de fábrica: Virtuosity Drums\n'
+        f.write('/* SPDX-License-Identifier: GPL-3.0-or-later\n'
+                ' * Copyright (C) 2026 Erbubar23 */\n'
+                '/* Generado por tools/gen_kit.py: no editar. La batería acústica de fábrica: Virtuosity Drums\n'
                 ' * (Versilian Studios y Karoryfer Samples, CC0 1.0), en el formato de core/bm_kit.h. */\n'
                 '#include "../bm_kit.h"\n\n'
                 'const uint32_t bm_kit_rom_len = %du;\n' % len(img))

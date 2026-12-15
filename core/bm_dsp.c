@@ -47,13 +47,13 @@ static inline float svf_run(float *ic1, float *ic2, float x, float a1, float a2,
     return hp ? x - k * v1 - v2 : v2;
 }
 
-/* Pasa-bajos de la grabación del sampler (biquad Butterworth a 7 kHz, antes de diezmar a 16 kHz). */
+/* Pasa-bajos de la grabación del sampler (biquad Butterworth a 9.6 kHz, antes de diezmar a 24 kHz ADPCM). */
 static float rb0, rb1, rb2, ra1, ra2;
 
 static void rec_lp_init(void)
 {
     if (rb0 != 0.0f) return;
-    double w = 2.0 * 3.14159265358979 * 7000.0 / BM_FS, cw = cos(w), al = sin(w) / (2.0 * 0.7071);
+    double w = 2.0 * 3.14159265358979 * 9600.0 / BM_FS, cw = cos(w), al = sin(w) / (2.0 * 0.7071);
     double a0 = 1.0 + al;
     rb0 = (float)((1.0 - cw) / 2.0 / a0); rb1 = (float)((1.0 - cw) / a0); rb2 = rb0;
     ra1 = (float)(-2.0 * cw / a0); ra2 = (float)((1.0 - al) / a0);
@@ -70,6 +70,9 @@ typedef struct { int16_t *b; uint16_t n, i; } rv_line;
 static rv_line rl[12];
 static float rv_lp1, rv_lp2, rv_bw, rv_fb1, rv_fb2, rv_acc, rv_prevL, rv_prevR, rv_curL, rv_curR;
 static uint8_t rv_ph, rv_inited;
+static uint16_t rv_quiet;
+static int sc_last_rel = -1;
+static float sc_top_cache = 1.0f;
 
 static void rv_init(void)
 {
@@ -80,6 +83,7 @@ static void rv_init(void)
     rv_lp1 = rv_lp2 = rv_bw = rv_fb1 = rv_fb2 = rv_acc = 0.0f;
     rv_prevL = rv_prevR = rv_curL = rv_curR = 0.0f;
     rv_ph = 0;
+    rv_quiet = 0;
     rv_inited = 1;
 }
 
@@ -147,6 +151,8 @@ void bm_dsp_reset(void)
 {
     rv_init();
     memset(CHS, 0, sizeof CHS);
+    sc_last_rel = -1;
+    sc_top_cache = 1.0f;
 }
 
 void bm_dsp_tick(bm_ctx *c)
@@ -189,7 +195,7 @@ static uint32_t fx_len(const bm_ctx *c, uint32_t ticks)
  * cerrado), 65-127 abre un pasa-altos. El mismo SVF que el master; el estado vuelve a cero abierto. */
 static void dj_filter(bm_ctx *c, int t, uint8_t djf, int32_t *x, uint32_t n)
 {
-    if (!djf || djf == 64) { c->dj_ic1[t] = c->dj_ic2[t] = 0.0f; return; }
+    if (!djf || djf == 64) { c->dj_ic1[t] = flush(c->dj_ic1[t] * 0.5f); c->dj_ic2[t] = flush(c->dj_ic2[t] * 0.5f); return; }
     int hp = djf > 64;
     int ci = hp ? 12 + (djf - 64) * 100 / 63 : 127 - djf * 112 / 63;
     float gq = (float)bm_svf_g[bm_clampi(ci, 0, 127)] * (1.0f / 65536.0f), kq = 1.1f;
@@ -284,7 +290,13 @@ static void dsp_guard(bm_ctx *c)
 {
     uint32_t fix = 0;
     if (bad(c->sc_env)) { c->sc_env = 0.0f; fix++; }
-    if (bad(c->d_acc + c->d_prev + c->d_cur)) { c->d_acc = c->d_prev = c->d_cur = 0.0f; fix++; }
+    if (bad(c->d_acc + c->d_prev + c->d_cur + c->d_lp + c->d_wow_ph + c->d_flt_ph)) {
+        c->d_acc = c->d_prev = c->d_cur = c->d_lp = c->d_wow_ph = c->d_flt_ph = 0.0f; fix++;
+    }
+    if (bad(c->comp_env + c->comp_gain + c->clip_prev[0] + c->clip_prev[1] + c->clip_yprev[0] + c->clip_yprev[1])) {
+        c->comp_env = 0.0f; c->comp_gain = 1.0f;
+        c->clip_prev[0] = c->clip_prev[1] = c->clip_yprev[0] = c->clip_yprev[1] = 0.0f; fix++;
+    }
     if (bad(rv_lp1 + rv_lp2 + rv_bw + rv_fb1 + rv_fb2 + rv_acc + rv_prevL + rv_prevR + rv_curL + rv_curR)) { rv_init(); fix++; }
     for (int i = 0; i <= BM_SYN_TRACKS; i++)
         if (bad(CHS[i].lfo + CHS[i].lpL + CHS[i].lpR)) { memset(CHS[i].buf, 0, sizeof CHS[i].buf); CHS[i].lfo = CHS[i].lpL = CHS[i].lpR = 0.0f; fix++; }
@@ -312,10 +324,15 @@ void bm_dsp_mix(bm_ctx *c, int32_t *out, uint32_t n)
     int duck_any = 0;
     for (int t = 1; t < BM_TRACKS; t++) if (c->pat->trk[t].duck && (c->tact & (1u << t))) duck_any = 1;
     {
-        float e = c->sc_env, k = (float)bm_decay_coef[m->sc_release / 2] * (1.0f / 1073741824.0f);
+        int rel_idx = m->sc_release / 2;
+        float e = c->sc_env, k = (float)bm_decay_coef[rel_idx] * (1.0f / 1073741824.0f);
         int trig = c->sc_trig_at;
         if (duck_any || trig >= 0 || e > 0.0f) {
-            float top = trig >= 0 && k > 0.9f ? expf(-logf(k) * (float)(SC_HOLD_MS * BM_FS / 1000)) : 1.0f;
+            if (trig >= 0 && rel_idx != sc_last_rel) {
+                sc_last_rel = rel_idx;
+                sc_top_cache = k > 0.9f ? expf(-logf(k) * (float)(SC_HOLD_MS * BM_FS / 1000)) : 1.0f;
+            }
+            float top = trig >= 0 ? sc_top_cache : 1.0f;
             for (uint32_t i = 0; i < n; i++) {
                 if ((int)i == trig) e = top;
                 SC[i] = e < 1.0f ? e : 1.0f;
@@ -379,22 +396,62 @@ void bm_dsp_mix(bm_ctx *c, int32_t *out, uint32_t n)
             fb += -mv * 0.35f; if (fb > 0.9f) fb = 0.9f;
             if (mix < -mv * 0.6f) mix = -mv * 0.6f;
         }
+        /* Congela la escritura en fxb tras capturar la ventana en STUT / REV / TAPESTOP (evita sobrescribir a 0.74 s) */
+        int freeze_fxb = 0;
+        if (pc >= FX_STUT4 && pc <= FX_TAPESTOP) {
+            static const uint8_t TKF[4] = {96, 48, 24, 12};
+            uint32_t cap_len = pc <= FX_STUT32 ? fx_len(c, TKF[pc]) :
+                               (pc == FX_REV8 || pc == FX_REV4) ? fx_len(c, pc == FX_REV8 ? 48 : 96) :
+                               bm_ticks_to_samples(c, 96);
+            if (cap_len > BM_FXBUF_LEN - BM_BLOCK) cap_len = BM_FXBUF_LEN - BM_BLOCK;
+            freeze_fxb = c->punch_t >= cap_len;
+        }
+        float wow_amt = (float)m->dly_wow * (1.0f / 127.0f);
+        float tone_u  = (float)m->dly_tone * (1.0f / 127.0f);
+        int tape_on   = m->dly_wow > 0 || m->dly_tone < 126;
+        float lp_a    = 0.08f + 0.88f * tone_u * tone_u;
+        const float WOW_INC = 6.2831853f * 0.55f / ((float)BM_FS * 0.5f);
+        const float FLT_INC = 6.2831853f * 5.80f / ((float)BM_FS * 0.5f);
         for (uint32_t i = 0; i < n; i++) {
             c->d_acc += in_g * (S[i] + thr * (L[i] + R[i]));
             float dv;
             if (c->fx_w & 1u) {
-                uint32_t rd = c->dly_w >= dd ? c->dly_w - dd : c->dly_w + BM_DELAY_LEN - dd;   /* el búfer no es potencia de 2 */
                 c->d_prev = c->d_cur;
-                c->d_cur = (float)dly[rd] * K15;
-                dly[c->dly_w] = to16(c->d_acc * 0.5f + c->d_cur * fb);
+                if (m->dly_wow > 0) {                             /* Tape Delay: lectura fraccional con wow & flutter */
+                    c->d_wow_ph += WOW_INC; if (c->d_wow_ph >= 6.2831853f) c->d_wow_ph -= 6.2831853f;
+                    c->d_flt_ph += FLT_INC; if (c->d_flt_ph >= 6.2831853f) c->d_flt_ph -= 6.2831853f;
+                    float mod = (sinf(c->d_wow_ph) * 0.72f + sinf(c->d_flt_ph) * 0.28f) * wow_amt * 28.0f;
+                    float ddf = (float)dd + mod;
+                    if (ddf < 1.0f) ddf = 1.0f;
+                    if (ddf > (float)(BM_DELAY_LEN - 3)) ddf = (float)(BM_DELAY_LEN - 3);
+                    float rpf = (float)c->dly_w - ddf;
+                    if (rpf < 0.0f) rpf += (float)BM_DELAY_LEN;
+                    uint32_t r0 = (uint32_t)rpf;
+                    if (r0 >= BM_DELAY_LEN) r0 -= BM_DELAY_LEN;
+                    uint32_t r1 = r0 + 1u >= BM_DELAY_LEN ? 0u : r0 + 1u;
+                    float fr = rpf - (float)(uint32_t)rpf;
+                    c->d_cur = ((float)dly[r0] + ((float)dly[r1] - (float)dly[r0]) * fr) * K15;
+                } else {
+                    uint32_t rd = c->dly_w >= dd ? c->dly_w - dd : c->dly_w + BM_DELAY_LEN - dd;   /* el búfer no es potencia de 2 */
+                    c->d_cur = (float)dly[rd] * K15;
+                }
+                float fb_in = c->d_cur;
+                if (tape_on) {                                    /* calidez de cinta (LP) y saturación suave en realimentación */
+                    c->d_lp += lp_a * (fb_in - c->d_lp);
+                    fb_in = c->d_lp;
+                    if (m->dly_wow > 0) fb_in = fb_in / (1.0f + 0.35f * wow_amt * fabsf(fb_in));
+                    c->d_cur = fb_in;
+                }
+                dly[c->dly_w] = to16(c->d_acc * 0.5f + fb_in * fb);
                 if (++c->dly_w >= BM_DELAY_LEN) c->dly_w = 0;
                 c->d_acc = 0.0f;
                 dv = 0.5f * (c->d_prev + c->d_cur);
             } else dv = c->d_cur;
             L[i] += dv * mix; R[i] += dv * mix;
-            fxb[c->fx_w & FX_MASK] = to16((L[i] + R[i]) * 0.5f);   /* captura para stutter/reverse/tape */
+            if (!freeze_fxb) fxb[c->fx_w & FX_MASK] = to16((L[i] + R[i]) * 0.5f);   /* captura para stutter/reverse/tape */
             c->fx_w++;
         }
+        c->d_lp = flush(c->d_lp);
     }
 
     /* ---- reverb (a Fs/2: suma de dos muestras, sale con interpolación lineal) */
@@ -403,21 +460,29 @@ void bm_dsp_mix(bm_ctx *c, int32_t *out, uint32_t n)
         const bm_meta *mm = &c->pat->meta;
         float mix = (float)mm->rv_mix * (1.0f / 127.0f);
         if (mv > 0.0f && mix < mv * 0.7f) mix = mv * 0.7f;
-        if (rv_any || rv_fb1 != 0.0f || rv_fb2 != 0.0f || rv_curL != 0.0f) {
+        if (rv_any || rv_fb1 != 0.0f || rv_fb2 != 0.0f || rv_curL != 0.0f || rv_curR != 0.0f) {
             float decay = 0.45f + 0.5f * (float)mm->rv_size * (1.0f / 127.0f);
             float damp = 0.05f + 0.85f * (float)mm->rv_damp * (1.0f / 127.0f);
+            float rv_pk = 0.0f;
             for (uint32_t i = 0; i < n; i++) {
                 rv_acc += RV[i];
                 if (rv_ph) {
                     rv_prevL = rv_curL; rv_prevR = rv_curR;
                     rv_step(rv_acc * 0.5f, decay, damp, &rv_curL, &rv_curR);
                     rv_acc = 0.0f;
+                    float aL = fabsf(rv_curL), aR = fabsf(rv_curR);
+                    if (aL > rv_pk) rv_pk = aL;
+                    if (aR > rv_pk) rv_pk = aR;
                     L[i] += 0.5f * (rv_prevL + rv_curL) * mix; R[i] += 0.5f * (rv_prevR + rv_curR) * mix;
                 } else { L[i] += rv_curL * mix; R[i] += rv_curR * mix; }
                 rv_ph ^= 1u;
             }
             rv_fb1 = flush(rv_fb1); rv_fb2 = flush(rv_fb2); rv_lp1 = flush(rv_lp1); rv_lp2 = flush(rv_lp2);
-            if (!rv_any && fabsf(rv_curL) < 1e-6f && fabsf(rv_curR) < 1e-6f) rv_curL = rv_curR = rv_fb1 = rv_fb2 = 0.0f;
+            if (rv_any || rv_pk >= 1e-5f) rv_quiet = 0;
+            else if (++rv_quiet > 210u) {                         /* >300 ms en silencio real (supera pre-delay y tanque) */
+                rv_curL = rv_curR = rv_prevL = rv_prevR = rv_fb1 = rv_fb2 = 0.0f;
+                rv_quiet = 0;
+            }
         }
     }
 
@@ -497,45 +562,100 @@ void bm_dsp_mix(bm_ctx *c, int32_t *out, uint32_t n)
                 R[i] = svf_run(&c->mf_ic1[1], &c->mf_ic2[1], R[i], a1, a2, a3, kq, hp);
             }
             for (int ch = 0; ch < 2; ch++) { c->mf_ic1[ch] = flush(c->mf_ic1[ch]); c->mf_ic2[ch] = flush(c->mf_ic2[ch]); }
-        } else c->mf_ic1[0] = c->mf_ic1[1] = c->mf_ic2[0] = c->mf_ic2[1] = 0.0f;
+        } else {
+            for (int ch = 0; ch < 2; ch++) { c->mf_ic1[ch] = flush(c->mf_ic1[ch] * 0.5f); c->mf_ic2[ch] = flush(c->mf_ic2[ch] * 0.5f); }
+        }
     }
 
-    /* ---- sampler: la mezcla (post-FX, pre-master), filtrada y diezmada a 16 kHz, 8 bit */
+    /* ---- Master Compressor & Leveler (VCA estéreo enlazado con ataque/relajación musicales) */
+    if (m->comp_amt > 0 || m->comp_lvl != 64) {
+        float amt    = (float)m->comp_amt * (1.0f / 127.0f);
+        float thr    = 0.65f - 0.50f * amt;                       /* umbral: -3.7 dB .. -16.5 dB */
+        float slope  = amt * (1.0f - 1.0f / (1.0f + 5.0f * amt)); /* razón 1:1 .. 6:1 */
+        float makeup = (1.0f + 0.85f * amt) * (0.5f + (float)m->comp_lvl * (1.0f / 128.0f));
+        if (c->comp_gain <= 0.0f) c->comp_gain = 1.0f;
+        float min_gr = 1.0f;
+        for (uint32_t i = 0; i < n; i++) {
+            float det = fmaxf(fabsf(L[i]), fabsf(R[i]));
+            float k = det > c->comp_env ? 0.0045f : 0.00025f;     /* ~5 ms ataque, ~90 ms release */
+            c->comp_env += k * (det - c->comp_env);
+            float gr = 1.0f;
+            if (amt > 0.0f && c->comp_env > thr) {
+                float over = c->comp_env / (thr > 0.02f ? thr : 0.02f);
+                gr = powf(over, -slope);
+            }
+            if (gr < min_gr) min_gr = gr;
+            float tgt = gr * makeup;
+            if (tgt > 2.5f) tgt = 2.5f;
+            c->comp_gain += 0.04f * (tgt - c->comp_gain);
+            L[i] *= c->comp_gain;
+            R[i] *= c->comp_gain;
+        }
+        c->comp_env = flush(c->comp_env);
+        c->st.comp_gr = (uint8_t)bm_clampi((int)((1.0f - min_gr) * 127.0f + 0.5f), 0, 127);
+    } else {
+        c->comp_env = flush(c->comp_env * 0.5f);
+        c->comp_gain = 1.0f;
+        c->st.comp_gr = 0;
+    }
+
+    /* ---- sampler: la mezcla (post-FX, pre-master), filtrada y codificada a 24 kHz IMA-ADPCM 4-bit */
     if (c->smp_rec) {
         rec_lp_init();
         float *z = c->smp_z;
+        uint32_t rate = c->smp_rec_adpcm ? BM_SMP_REC_RATE : BM_SMP_RATE;
+        uint32_t lim  = c->smp_rec_adpcm ? BM_SMP_ADPCM_MAX : BM_SMP_REC_MAX;
+        uint32_t cap  = c->smp_cap && c->smp_cap < lim ? c->smp_cap : lim;
         for (uint32_t i = 0; i < n && c->smp_rec; i++) {
             float x = (L[i] + R[i]) * 0.5f;
             float y = rb0 * x + rb1 * z[0] + rb2 * z[1] - ra1 * z[2] - ra2 * z[3];
             z[1] = z[0]; z[0] = x; z[3] = z[2]; z[2] = y;
-            c->smp_dec_acc += BM_SMP_RATE;
+            c->smp_dec_acc += rate;
             if (c->smp_dec_acc >= BM_FS) {
                 c->smp_dec_acc -= BM_FS;
-                uint32_t cap = c->smp_cap && c->smp_cap < BM_SMP_REC_MAX ? c->smp_cap : BM_SMP_REC_MAX;
                 if (c->smp_rec_pos < cap) {
-                    float v = y * 128.0f;
-                    int32_t q = (int32_t)(v + (v >= 0.0f ? 0.5f : -0.5f));
-                    c->mem->arena[c->smp_rec_pos++] = (uint8_t)(int8_t)(q > 127 ? 127 : (q < -128 ? -128 : q));
+                    if (c->smp_rec_adpcm) {
+                        if (bm_adpcm_enc_sample(&c->smp_enc, c->mem->arena, BM_SMP_REC_MAX, to16(y)))
+                            c->smp_rec_pos++;
+                        else
+                            bm_smp_rec_stop(c);
+                    } else {
+                        float v = y * 128.0f;
+                        int32_t q = (int32_t)(v + (v >= 0.0f ? 0.5f : -0.5f));
+                        c->mem->arena[c->smp_rec_pos++] = (uint8_t)(int8_t)(q > 127 ? 127 : (q < -128 ? -128 : q));
+                    }
                 } else bm_smp_rec_stop(c);                    /* tope: se para sola */
             }
         }
         z[2] = flush(z[2]); z[3] = flush(z[3]);
     }
 
-    /* ---- soft-clipper con DRIVE, MASTER (rampa por bloque) y fade de escritura de flash */
+    /* ---- soft-clipper 2x oversampled con DRIVE, MASTER (rampa por bloque) y fade de escritura de flash */
     uint32_t mt = (uint32_t)c->master_target * c->master_target >> 5;   /* curva cuadrática, Q15 */
     if (mt > 32767) mt = 32767;
     float mg = (float)c->master_gain * K15, dmg = ((float)mt * K15 - mg) / (float)(n ? n : 1);
     float drv = 1.0f + (float)c->drive * (7.0f / 127.0f);
+    int os2 = c->drive > 0;                                             /* 2x oversampling cuando hay DRIVE */
     const float FADE = 1.0f / (0.005f * (float)BM_FS);                  /* 5 ms */
     const float CEIL = 29000.0f / 32768.0f * 8388352.0f;                /* techo ≈ -1 dBFS, a 24 bit */
     for (uint32_t i = 0; i < n; i++) {
         float y[2], in[2] = {L[i] * drv, R[i] * drv};
         for (int ch = 0; ch < 2; ch++) {
-            float u = in[ch];
-            if (u >= 1.0f) { y[ch] = 1.0f; c->clip_hold = 1; }
-            else if (u <= -1.0f) { y[ch] = -1.0f; c->clip_hold = 1; }
-            else y[ch] = u * (1.5f - 0.5f * u * u);
+            float u = bad(in[ch]) ? 0.0f : in[ch];
+            if (os2) {
+                float u0 = 0.5f * (c->clip_prev[ch] + u);
+                c->clip_prev[ch] = u;
+                float y0 = u0 >= 1.0f ? (c->clip_hold = 1, 1.0f) : u0 <= -1.0f ? (c->clip_hold = 1, -1.0f) : u0 * (1.5f - 0.5f * u0 * u0);
+                float y1 = u  >= 1.0f ? (c->clip_hold = 1, 1.0f) : u  <= -1.0f ? (c->clip_hold = 1, -1.0f) : u  * (1.5f - 0.5f * u  * u);
+                y[ch] = 0.25f * c->clip_yprev[ch] + 0.5f * y0 + 0.25f * y1;   /* FIR half-band [0.25, 0.5, 0.25] */
+                c->clip_yprev[ch] = y1;
+            } else {
+                c->clip_prev[ch] = 0.0f;
+                if (u >= 1.0f) { y[ch] = 1.0f; c->clip_hold = 1; }
+                else if (u <= -1.0f) { y[ch] = -1.0f; c->clip_hold = 1; }
+                else y[ch] = u * (1.5f - 0.5f * u * u);
+                c->clip_yprev[ch] = 0.0f;
+            }
         }
         if (c->fade_req) { c->fade_gain -= FADE; if (c->fade_gain < 0.0f) c->fade_gain = 0.0f; }
         else { c->fade_gain += FADE; if (c->fade_gain > 1.0f) c->fade_gain = 1.0f; }

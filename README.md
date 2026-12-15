@@ -20,7 +20,7 @@ Batería, sampler de pads, bajo, FM, wavetable y polifónico, calculados en vivo
 
 ---
 
-> **Estado: 0.10.0-beta.** Corre en el aparato y se instala desde el navegador, plug and play, pero es una **beta**: se probó en un solo FM-1 y todavía cambia mucho (la 0.10.0-beta corre en el FM-1 del autor). **Una actualización puede borrar lo que guardaste** (patrones, escenas, ajustes y tomas): hasta la v1 no hay compatibilidad hacia atrás. Ver [cómo instalar](docs/INSTALAR.md) y [cómo volver al firmware de fábrica](docs/INSTALAR.md#volver-al-firmware-de-fábrica).
+> **Estado: 0.11.0-beta.** Corre en el aparato y se instala desde el navegador, plug and play, pero es una **beta**: se probó en hardware FM-1 y todavía evoluciona antes de la v1. **Una actualización puede borrar lo que guardaste** (patrones, escenas, ajustes y tomas); usa el respaldo `.bmbak` en [Control](https://erbubar23.github.io/bubba-machine/control.html) antes de actualizar. Ver [cómo instalar](docs/INSTALAR.md) y [cómo volver al firmware de fábrica](docs/INSTALAR.md#volver-al-firmware-de-fábrica).
 
 ## El objetivo: una máquina hi-fi
 
@@ -36,12 +36,14 @@ Bubba Machine busca **el mejor sonido que puede dar el hardware del FM-1**, sin 
 
 Bubba Machine convierte el FM-1 en una groovebox de directo con **seis canales**, **cuatro gestos por botón y HOME en todas partes**:
 
-- **T1 BR-8, batería estilo TR:** 16 instrumentos, cada uno con su largo (polímetro), con acentos, repeticiones y mutes, en un secuenciador por pasos con acceso rápido a cada instrumento.
-- **BP-1 Slicer, el último canal:** corta una toma en 16 pads como un KO II o un OP-1 field (AUTO, 8 o 16 cortes) y escribe la secuencia que suena como el loop. Cada pad tiene su tono, nivel, modo, reversa, ataque, release y loop; una rejilla por pasos los toca. Puede grabar la mezcla en un pad.
-- **Pantalla en inglés**, para que se entienda en todo el mundo, con el español como paquete de idioma que se carga aparte ([cómo](docs/MANUAL.md#idioma-de-la-pantalla)).
-- **Los demás canales eligen su máquina, y cada una es su instrumento:** al entrar, la máquina toma todo el FM-1 con el panel y los menús de la original. **BB-303** (la TB-303 sobre Open303, con ACCENT y SLIDE por paso y overdrive estilo TB-03), **B-MINI** (Minimoog), **BX-7** (el FM del FM-1: 6 operadores, 32 algoritmos, sus efectos y arpegiador), **BITTAL** (wavetable estilo Vital) y **BUNO-6** (Juno-6 con chorus). Sonidos de fábrica, muchos históricos, y MIDI OUT por canal.
-- **HOME es el mezclador:** 9 patrones, los seis canales con volumen, filtro, delay y reverb, mutes, solo y 4 escenas de mutes por patrón (de fábrica la B deja todo muteado).
-- **Patrones de fábrica:** recreaciones de *Da Funk* (Daft Punk), *Confusion* en la versión de *Blade* (New Order) y *Enjoy the Silence* (Depeche Mode), tocadas por las máquinas.
+- **T1 BR-8, batería estilo TR:** 16 instrumentos, cada uno con su largo (polímetro), con acentos, **notas fantasma (Ghost Notes)**, repeticiones, **Morph A/B por instrumento** (`SOUND A / SOUND B / MORPH A-B`), **generador euclidiano y fills rápidos** (`ARP`) y mutes.
+- **BP-1 Slicer, el último canal:** sampler **IMA-ADPCM de 4 bits a 24 kHz** (hasta 4,0 s por toma y 7,8 s en total) con **grabación directa al pad (`REC + pad`)** y **UNDO de ediciones de pad**. Corta una toma en 16 pads (AUTO, 8 o 16 cortes) con tono, nivel, modo, reversa, ataque, release y loop.
+- **Pantalla en inglés**, con **español completo al 100%** como paquete de idioma opcional (`lang/es.bmlang`), **4 paletas de color** en `SYSTEM` (`NEON`, `STUDIO`, `AMBER`, `DAYLIGHT`) y **guía rápida contextual manteniendo `GLO`**.
+- **Los demás canales eligen su máquina, y cada una es su instrumento:** **BB-303** (TB-303 sobre Open303), **B-MINI** (Minimoog), **BX-7** (FM de 6 operadores y 32 algoritmos), **BITTAL** (wavetable estilo Vital), **BUNO-6** (Juno-6 con chorus) y los nuevos motores de **modelado físico Plaits: `CUERDA` (String)** y **`MODAL`**, más **`LFO > MOTION`** para secuenciar y grabar movimiento de perillas por paso.
+- **Master FX hi-fi:** **Tape Delay** (wow/flutter, tono y saturación de cinta), **Compresor y nivelador maestro**, reverb Dattorro y **soft-clipper sobremuestreado 2×**.
+- **HOME es el mezclador (y `MORPH A-B`):** 9 patrones, 6 canales con volumen, filtro, delay y reverb, mutes, solo, 4 escenas por patrón y **crossfader `MORPH A-B`** pulsando `HOME` estando en `HOME`.
+- **Patrones de fábrica (A01–A09):** A01–A03 recrean *Around the World* (Intro, Verso y Estribillo Funk); A04–A09 incluyen 6 demos originales hi-fi (*Acid Techno*, *Synthwave*, *Electro FM*, *Wavetable Dub*, *Physical Acoustic* y *Deep House*).
+- **Hardware 2026, MIDI y Web:** soporte para lotes FM-1 con flash `UC25HQ80` o Puya, firmware de fábrica M-VAVE V15 y V16, init completo de pantalla ST7789V, reloj CPU `360 / 320 MHz`, **MIDI Program Change / Bank Select y MIDI Learn**, **respaldo/restauración `.bmbak`** en `control.html` y emulador web con **`AudioWorkletNode`**.
 - **Grabación como SLOOP:** largo fijo que da la vuelta, cuantización de lo que tocas en vivo, paso a paso dentro de SEQ, y REC sostenido para borrar la secuencia del canal.
 - **Tiempo por pista:** cada pista tiene su largo (1-64 pasos) y su velocidad.
 - **Guardado seguro** en flash (CRC, commit al final, wear-leveling y autoguardado al parar), MIDI IN, reloj externo y salida de sync.
@@ -84,7 +86,7 @@ M-VAVE y FM-1 son marcas de sus respectivos dueños. Este proyecto no está afil
 
 - **The goal is hi-fi:** the best sound the FM-1's hardware can give. Every machine and the mix run at 44.1 kHz / 24-bit in floating point, everything is computed live (no low-res samples), each machine has its own engine modeled on the real one, and both 360 MHz cores can share the work (TWO CORES). Every change is measured on the device ([audio quality](docs/en/AUDIO.md)).
 
-- **Status:** 0.10.0-beta. It runs on the device and installs from the browser, plug and play, but it is a **beta**: tested on a single FM-1 and still changing a lot (0.10.0-beta runs on the author's FM-1). **An update may erase what you saved** (patterns, scenes, settings and takes): there is no backward compatibility until v1. You can also try it in the [web emulator](https://erbubar23.github.io/bubba-machine/emulador.html).
+- **Status:** 0.11.0-beta. Includes Plaits physical modeling (`CUERDA` String & `MODAL`), Tape Delay + Master Compressor + 2× oversampled soft-clipper, 24 kHz 4-bit IMA-ADPCM `BP-1` sampler with `REC + pad` & pad `UNDO`, `BR-8` Ghost Notes, Drum Morph A/B & Euclidean/Fills, `HOME MORPH A-B`, `LFO > MOTION`, MIDI Program Change & Learn, 4 UI themes, `GLO`-hold Quick Guide, 100% Spanish pack, 9 factory patterns (A01–A03 *Around the World* + A04–A09 original hi-fi demos), 2026 FM-1 hardware support (Dual-Flash, V15/V16, ST7789V, 320/360 MHz), `.bmbak` Backup/Restore, and `AudioWorkletNode` web emulator.
 - **Website and docs in English:** [erbubar23.github.io/bubba-machine/en](https://erbubar23.github.io/bubba-machine/en/), with the [manual](docs/en/MANUAL.md), [install status](docs/en/INSTALL.md), [audio quality](docs/en/AUDIO.md) and [roadmap](docs/en/ROADMAP.md). The firmware screens are in English; Spanish is an optional language pack. Issues and pull requests in English are welcome.
 - **Clean room:** all project code is original; synthesis libraries (Plaits, msfa, Open303) and the community Vital presets in the factory bank keep their free licenses ([credits](docs/en/CREDITS.md)). Only hardware facts from public FM-1 reverse engineering were used.
 - M-VAVE and FM-1 are trademarks of their respective owners. This project is not affiliated with or endorsed by M-VAVE.

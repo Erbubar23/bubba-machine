@@ -60,15 +60,15 @@ typedef struct {
 #define BM_MACH_MS 2000u          /* cambio de máquina: la elegida se carga si se queda 2 s */
 /* SYSTEM (2026-10-21, más simple): las filas que se ven, de las de siempre (sys_val / system_change):
  * reloj MIDI, sync, luces en reposo, idioma, versión. Las demás quedan como estaban. */
-#define BM_SYS_VIS 5
-static const uint8_t BM_SYS_ROWS[BM_SYS_VIS] = {0, 1, 5, 9, 10};
+#define BM_SYS_VIS 9
+static const uint8_t BM_SYS_ROWS[BM_SYS_VIS] = {0, 1, 5, 9, 11, 12, 13, 14, 10};
 #define BM_SAVE_ROWS 3            /* SAVE: guardar (con las escenas), guardar como, borrar el patrón */
-#define BM_GLO_PAGES 3
+#define BM_GLO_PAGES 4
 typedef enum { PG_SEQ, PG_COUNT } bm_page;
 
 /* Capas del secuenciador de la batería: un clic en su botón la abre y otro la cierra (o HOME); sostenerlo es lo
  * mismo que un clic. */
-typedef enum { L_NONE, L_ACC, L_REP, L_HIT, L_INST, L_MUTE, L_LEN, L_COUNT } bm_layer;   /* LFO, la negra 11, ENV, EDIT, SCL y (Slicer) SEQ otra vez: LENGTH AND SPEED */
+typedef enum { L_NONE, L_ACC, L_REP, L_HIT, L_INST, L_MUTE, L_LEN, L_EUC, L_COUNT } bm_layer;   /* LFO, negra 11, ENV, EDIT, SCL, SEQ(Slicer), ARP(Euclid) */
 
 typedef struct {
     uint8_t ver, clock, sync_mode, sync_ppqn, sync_lat, drive, led_dim, autosave, last_pat;
@@ -77,9 +77,14 @@ typedef struct {
     uint8_t fast_lcd;       /* 1 = SPI a 30 MHz con DMA (a prueba; el modo seguro lo apaga) */
     uint8_t dual_core;      /* 1 = el audio en los dos núcleos (a prueba; el modo seguro lo apaga) */
     uint8_t factory;        /* los patrones de fábrica que se escribieron (BM_FACTORY_VER); otro número los vuelve a escribir */
-    uint8_t rsv[18];
+    uint8_t theme;          /* 0 = NEON, 1 = STUDIO, 2 = AMBER, 3 = DAYLIGHT */
+    uint8_t clk_320;        /* FM-1: 0 = 360 MHz (estándar), 1 = 320 MHz (lotes conservadores) */
+    uint8_t midi_pc;        /* 1 = Program Change cambia patrón */
+    uint8_t midi_learn;     /* 1 = esperando un CC entrante para asignar a macro */
+    uint8_t cc_map[4];      /* CCs asignados a macros 0..3 */
+    uint8_t rsv[10];
 } bm_settings;
-#define BM_FACTORY_VER 7          /* 1 (2026-10-24): DA FUNK, BLADE, ENJOY THE SILENCE · 3 (2026-10-24): AROUND THE WORLD, verso y estribillo · 4 (2026-10-25): + la intro · 5 (2026-10-25): la batería del usuario achica los patrones · 6 (2026-10-26): la forma documentada, los seis canales · 7 (2026-10-26): la voz entra con el "a-" antes del compás */
+#define BM_FACTORY_VER 8          /* 7: Around the World (A01-A03) · 8: + 6 demos originales (A04-A09: Acid, Synthwave, Electro FM, Wavetable Dub, Physical Acoustic, Deep House) */
 
 typedef struct {
     uint8_t on, enc, pct, ghost;
@@ -138,6 +143,17 @@ typedef struct bm_app {
 
     /* portapapeles, undo y redo (un canal) */
     bm_trackbuf scratch;          /* bolsa de trabajo: un canal entero a medias */
+    bm_pad pad_stage[BM_LANES];   /* copia estable para enviar 16 pads al audio (CMD_SET_PAD PAD_F_BULK) */
+    bm_pad pad_undo[BM_LANES];    /* UNDO de ediciones de pads en BP-1 */
+    uint8_t pad_undo_ok;
+    uint8_t rec_pad;              /* REC + pad (estilo KO II): 1..16 = pad destino al guardar toma */
+    uint8_t hit_mode;             /* BR-8 L_HIT: 0 = SOUND A, 1 = SOUND B, 2 = MORPH A-B */
+    uint8_t euc_hits[BM_LANES], euc_rot[BM_LANES], euc_acc[BM_LANES], euc_fill[BM_LANES];
+    uint8_t home_ab;              /* HOME: 0 = MIXER, 1 = MORPH A-B */
+    uint8_t mot_step;             /* LFO > MOTION: paso seleccionado (0..63) */
+    uint8_t guide_on;             /* mantener GLO: guía rápida contextual */
+    uint8_t midi_learn_seen;      /* contador de aprendizajes MIDI ya sincronizados */
+    uint8_t learn_slot;           /* macro objetivo para MIDI Learn (0..3) */
 
     /* UI */
     bm_gesture ges;
@@ -162,7 +178,7 @@ typedef struct bm_app {
     uint32_t step_t0;
     uint8_t keys_down[BM_KEYS];
     uint8_t key_notes[BM_KEYS][4], key_nn[BM_KEYS], key_trk[BM_KEYS];
-    int8_t key_rec_step[BM_KEYS], key_rec_slot[BM_KEYS];
+    int8_t key_rec_step[BM_KEYS], key_rec_slot[BM_KEYS], key_rec_micro[BM_KEYS];
     uint32_t key_rec_tick[BM_KEYS];
     uint32_t key_rec_bt[BM_KEYS];   /* btick al grabarla: lo que se sostuvo (rtick vuelve a 0 con el maestro) */
     uint8_t rec_vel;              /* la fuerza de la última nota tocada: 127 se graba con ACCENT */
@@ -205,7 +221,7 @@ typedef struct bm_app {
     uint8_t enc_new;              /* este giro empieza un gesto nuevo (la perilla estaba quieta) */
     int8_t stick;                 /* el centro de un control bipolar: detents que lleva retenidos */
     uint8_t stick_id;
-    uint8_t snap_buf[BM_SNAP_MAX];  /* un sonido que llega de afuera (bm_app_sound_load) */
+    uint8_t snap_buf[BM_SNAP_MAX] __attribute__((aligned(4)));  /* sonido externo (bm_app_sound_load) y scratch IFFT/onsets */
     uint16_t snap_len;
     bm_bx7ui bx;                  /* la BX-7 (core/bm_bx7.c) */
     /* 0.10.1: la hora de las teclas. key_lag_ms = cuánto tardó la UI en ver la tecla que se está

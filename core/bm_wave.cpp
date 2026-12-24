@@ -22,6 +22,8 @@ using namespace stmlib;
 
 static float fs_ = 44118.0f;
 
+extern "C" { volatile float bm_wv_btpos[2]; volatile uint32_t bm_wv_btseq; }
+
 namespace {
 
 enum { ST_OFF, ST_A, ST_D, ST_S, ST_R };
@@ -207,7 +209,6 @@ inline float ladder_g(float semis)
 /* búfer de trabajo, uno por núcleo: con el audio en dos núcleos, T3 (B-MINI) calcula en uno y T5-T6
  * (BITTAL, BUNO-6) en el otro al mismo tiempo */
 float SB[2][BM_BLOCK];
-extern "C" { volatile float bm_wv_btpos[2]; volatile uint32_t bm_wv_btseq; }
 
 /* ------------------------------------------------------------ B-MINI */
 float mini_osc(Osc &o, int w, float dt)

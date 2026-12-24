@@ -29,7 +29,7 @@ Every version of Bubba Machine. The format follows [Keep a Changelog](https://ke
 - **A machine has one color** wherever it plays: it used to depend on the channel.
 
 ### Added
-- **PIANO:** a new machine for T3-T6, with 12 sounds and 8 voices. Its waves are measured from a Steinway; it carries no recordings.
+- **PIANO:** a new machine for T2-T5, with 12 sounds and 8 voices. Its waves are measured from a Steinway; it carries no recordings.
 - **LOOP on BR-8 and BP-1:** SEQ again opens LOOP (UNDO, REDO, KEEP, X2, /2, CLEAR, 1-4 bars) and once more LENGTH AND SPEED, where each sound keeps its own length.
 - **BR-8:** FX (VOLUME, FILTER, DELAY, REVERB) and GLO (KIT, SPEED, MIDI CH, MIDI OUT) pages, and the EUCLID page draws its steps.
 - **LOOP** (SEQ again): exact length, 1-4 bars, X2, /2, CLEAR and one UNDO / REDO, which also takes back the last recording.

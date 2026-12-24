@@ -572,6 +572,8 @@ void exception_analyze(int *sp)
         extern volatile u8 bm_ui_paso;
         volatile u8 *m = (volatile u8 *)0x01C7FDF8;
         u32 retx = (u32)sp[18], reti = (u32)sp[16], cpu = current_cpu_id();
+        /* pausar el otro núcleo antes de escribir la huella y reiniciar, para evitar contención */
+        q32DSP(!cpu)->CMD_PAUSE = -1;
         u32 pc = retx ? retx : reti;
         u32 emu = q32DSP(cpu)->EMU_MSG, dbg = corex2(0)->DBG_MSG;
         u32 eb = 0, db = 0, tk = 6;
@@ -586,10 +588,12 @@ void exception_analyze(int *sp)
             else if (!strcmp(tn, "systimer") || !strcmp(tn, "sys_timer")) tk = 5;
             else tk = 7;
         }
+        u32 tag = emu ? eb : bm_ui_paso;
         m[0] = 0xBB; m[1] = 0xB0;
         m[2] = (u8)pc; m[3] = (u8)(pc >> 8); m[4] = (u8)(pc >> 16); m[5] = (u8)(pc >> 24);
-        m[6] = (u8)((cpu & 1u) | (fm1_c1_trabajo[cpu & 1u] ? 2u : 0u) | ((bm_ui_paso & 31u) << 2) | (retx ? 0u : 0x80u));
+        m[6] = (u8)((cpu & 1u) | (fm1_c1_trabajo[cpu & 1u] ? 2u : 0u) | ((tag & 31u) << 2) | (retx ? 0u : 0x80u));
         m[7] = (u8)((db & 31u) | (tk << 5));
+        __asm__ volatile("csync" ::: "memory");
         cpu_reset();
     }
 

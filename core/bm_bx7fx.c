@@ -24,6 +24,8 @@ static struct {
 
 static float od_tone[BM_TRACKS];                     /* el BB-303 puede estar en varios canales */
 
+static inline float ftz(float x) { return (x > -1e-20f && x < 1e-20f) ? 0.0f : x; }
+
 void bm_bx7_fx_reset(void) { memset(&S, 0, sizeof S); memset(od_tone, 0, sizeof od_tone); }
 
 /* 0..127 -> 100 Hz..20 kHz (logarítmico, como el CutOff del FM-1) */
@@ -45,7 +47,7 @@ static void fx_filter(float *x, uint32_t n, const uint8_t *p)
         x[i] = type == 0 ? lp : type == 1 ? bp : hp;
     }
     if (!(fabsf(lp) < 1e6f) || !(fabsf(bp) < 1e6f)) lp = bp = 0.0f;       /* NaN o desborde: de cero */
-    S.lp = lp; S.bp = bp;
+    S.lp = ftz(lp); S.bp = ftz(bp);
 }
 
 /* recorte suave con tono de un polo: la distorsión de la BX-7 y el OVERDRIVE del BB-303 */
@@ -59,7 +61,7 @@ static void fx_dist(float *x, uint32_t n, int gain, int tone, int level, float *
         t += k * (v - t);
         x[i] = t * lvl * 32768.0f;
     }
-    *st = (fabsf(t) < 1e6f) ? t : 0.0f;
+    *st = (fabsf(t) < 1e6f) ? ftz(t) : 0.0f;
 }
 
 static float ch_read(float d)
@@ -105,7 +107,8 @@ static void fx_phaser(float *x, uint32_t n, const uint8_t *p)
         x[i] = x[i] * (1.0f - 0.5f * mix) + v * mix;
     }
     if (!(fabsf(fb) < 1e6f)) { fb = 0.0f; memset(S.ap, 0, sizeof S.ap); }
-    S.pfb = fb;
+    for (int k = 0; k < 4; k++) S.ap[k] = ftz(S.ap[k]);
+    S.pfb = ftz(fb);
 }
 
 void bm_bx7_fx(bm_ctx *c, int t, int32_t *buf, uint32_t n)

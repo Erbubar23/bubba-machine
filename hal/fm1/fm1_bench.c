@@ -409,12 +409,14 @@ static void bench_pantalla(int solo)
     for (int k = 0; k < 4; k++) {
         if (solo >= 0 && k != solo)
             continue;
+        fm1_lcd_flush();
         JL_SPI1->BAUD = BAUD[k];
         for (int i = 0; i < 240 * 8; i++)
             fila[i] = (uint16_t)(((i % 240) / 30) & 1 ? COL[k] : 0xFFFFu);
         uint32_t t0 = fm1_scan_now_ticks();
         for (int y = 0; y < 240; y += 8)
             fm1_lcd_blit(NULL, 0, y, 240, 8, fila);
+        fm1_lcd_flush();
         uint32_t t = fm1_scan_now_ticks() - t0;
         char l[64], *p = txt(l, "pantalla SPI baud ");
         p = num(p, BAUD[k]);
@@ -422,6 +424,7 @@ static void bench_pantalla(int solo)
         log_mil(l, ns(t, 1000), "ms por cuadro (240x240)");
         os_time_dly(150);
     }
+    fm1_lcd_flush();
     JL_SPI1->BAUD = 4;                                    /* vuelve a lo de siempre (12 MHz) */
 }
 

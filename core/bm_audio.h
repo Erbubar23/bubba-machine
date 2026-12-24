@@ -14,6 +14,7 @@
 
 #include "bm_types.h"
 #include "bm_pattern.h"
+#include "bm_takes.h"
 
 /* frames the engines compute per job (a multiple of BM_BLOCK). The FM-1 renders 256 per half
  * buffer: with TWO CORES that is 2 hand-offs per half buffer (plus one per sequencer step), down
@@ -51,7 +52,7 @@ typedef enum {
     CMD_SMP_SAVED,      /* ptr=bm_smp_src: la toma nueva ya está en flash, se libera la arena */
     CMD_SMP_DISCARD,    /* descarta la toma sin guardar y vuelve al loop A del patrón (ptr) */
     CMD_BRK_LIVE,       /* a=bits: 1 reversa, 2 media velocidad, 4 stutter (negras 9-11 del sampler) */
-    CMD_SMP_PREVIEW,    /* a=1 escuchar la toma b (BM_TAKE_NEW = la nueva) desde i&0xFFFF, i>>16 muestras · a=0 soltar */
+    CMD_SMP_PREVIEW,    /* a=1 escuchar la toma b (BM_TAKE_NEW = la nueva) desde i&0xFFFF, i>>16 muestras (c=1: las dos >> 1) · a=0 soltar */
     CMD_ENGINE,         /* a=canal T3-T6 b=máquina (las notas quedan; el sonido, su primer preset) */
     CMD_PCHAIN,         /* a=largo, ptr=uint8_t[8] patrones (dos blancas en HOME) */
     CMD_MIDI_SEND,      /* a,b,c = bytes MIDI de salida (b o c = 0xFF: no se mandan) */
@@ -75,8 +76,18 @@ typedef enum {
     CMD_ROLL_CFG,       /* ROLL: a=rampa (0 no, 1 CRESC, 2 DECRESC) b=swing 50..75 c=cola en ticks i=largo de la rampa */
     CMD_CLONE,          /* a=canal de origen b=destino (T3-T6): su máquina y su sonido (HOME + EDIT) */
     CMD_MUTE_CUE,       /* a=bits de los canales cuyo mute cambia en el próximo compás (CUE de HOME; parado: ya) */
-    CMD_FMV             /* la voz de la BX-7: a=byte (0..155) b=valor */
+    CMD_FMV,            /* la voz de la BX-7: a=byte (0..155) b=valor */
+    CMD_SET_PAD,        /* pads de T2 (escritor único = audio): a=pad (0..15), b=PAD_F_*, c/u.i/u.ptr */
+    CMD_TR_EXTRA,       /* extras de BR-8 (ghost notes, morph A/B, estado B): a=track, b=lane, c=TRE_*, u.i=arg */
+    CMD_MORPH,          /* HOME MORPH A-B: a=0 snap A, 1 snap B, 2 interpolar a b (0..127) */
+    CMD_SET_MOTION,     /* LFO > MOTION: a=track, b=macro (0..3 o 0xFF borrar), c=step, u.i=val (0..127 o 0xFF) */
+    CMD_TR_EUC,         /* EUCLID: a=track b=lane c=largo u.ptr=sus pasos (ST_ON, ST_ACC, condición) */
+    CMD_MIDI_CFG        /* MIDI PC & Learn: a=midi_pc, b=midi_learn, c=learn_slot, u.i=cc_map[0..3] */
 } bm_cmd_type;
+
+enum { PAD_F_SRC, PAD_F_MODE, PAD_F_PITCH, PAD_F_FLAGS, PAD_F_ATK, PAD_F_REL, PAD_F_LOOPS, PAD_F_LOOPE,
+       PAD_F_RANGE, PAD_F_CLEAR, PAD_F_RESET, PAD_F_TAKE, PAD_F_BULK };
+enum { TRE_GHOST, TRE_B_TUNE, TRE_B_DECAY, TRE_B_TONE, TRE_B_COLOR, TRE_MORPH, TRE_COPY_AB, TRE_SWAP_AB };
 
 typedef struct {
     uint8_t type, a, b, c;
@@ -95,9 +106,12 @@ bool bm_cmd_pop(bm_cmdq *q, bm_cmd *c);
 typedef struct {
     const int8_t *data;
     uint32_t len;
+    uint32_t data_bytes;        /* bytes reales (len en PCM 8-bit, bloques*256 en ADPCM 4-bit) */
     uint8_t nmarks;             /* 0 = 8 slices iguales */
     uint8_t kslice, sslice;     /* slices con el bombo y la caja (para ANCLAR); 0xFF = no hay */
     uint8_t gain;               /* 64 = 0 dB */
+    uint8_t flags;              /* 0 = PCM 8-bit, BM_TAKE_F_ADPCM = IMA-ADPCM 4-bit */
+    uint16_t rate;              /* frecuencia en Hz (16000 clásico, 24000/32000 ADPCM) */
     uint16_t bpm_x10;           /* tempo al que se grabó (0 = sin sync) */
     uint8_t bars;
     uint32_t marks[BM_SLICES];
@@ -120,6 +134,7 @@ typedef struct {
 /* ------------------------------------------------------------ estado DSP -> UI */
 typedef struct {
     volatile uint8_t playing;
+    volatile uint16_t count;            /* cuenta de entrada: ticks que faltan para el 1 (0 = no cuenta) */
     volatile uint32_t rtick;            /* ticks desde el último reinicio maestro */
     volatile uint32_t btick;            /* ticks desde PLAY (compases para fills y loopera) */
     volatile uint16_t tn[BM_TRACKS];    /* contador de pasos de cada pista (sin módulo) */
@@ -141,6 +156,7 @@ typedef struct {
     volatile int8_t brk_slice;                 /* último pad que sonó */
     volatile int8_t smp_pos_src;               /* cabezal del sampler: fuente que suena (-1 nada) */
     volatile uint32_t smp_pos;                 /* y la muestra donde va */
+    volatile uint8_t smp_prev;                 /* suena una escucha (CMD_SMP_PREVIEW): smp_pos es la suya */
     volatile uint8_t pchain_n, pchain_pos;
     volatile uint8_t punch;
     volatile uint8_t ext_ok;
@@ -152,6 +168,10 @@ typedef struct {
     volatile uint16_t edits;            /* el audio editó el patrón (roll/loopera grabando) */
     volatile uint8_t roll_vel[BM_TR_TRACKS];   /* velocidad del último golpe del roll */
     volatile uint32_t nan_fix;          /* estados del DSP con NaN/inf que se pusieron en cero (mezcla, FX y voces) */
+    volatile uint8_t comp_gr;           /* compresor del master: reducción de ganancia actual (0..127) */
+    volatile uint8_t midi_learned;      /* contador de MIDI Learn completados */
+    volatile uint8_t last_cc;           /* último CC aprendido (0..127) */
+    volatile uint8_t last_cc_slot;      /* macro destino (0..3) */
 } bm_status;
 
 /* ------------------------------------------------------------ voces y motores */
@@ -204,7 +224,7 @@ struct bm_engine {
     uint8_t machine;            /* la máquina con que se armó (ENG_*): si cambia, se reinicia */
 };
 
-extern const bm_engine_vt bm_eng_drum, bm_eng_sampler, bm_eng_wave, bm_eng_acid, bm_eng_fm, bm_eng_midi_out;
+extern const bm_engine_vt bm_eng_drum, bm_eng_sampler, bm_eng_wave, bm_eng_acid, bm_eng_fm, bm_eng_phys, bm_eng_midi_out;
 /* FM: lo que hacen las macros y los ajustes (prm del canal) sobre el patch (para la pantalla) */
 int bm_fm_alg_of(const bm_pattern *pat);              /* algoritmo de la BX-7: 1..32 */
 void bm_bx7_fx(struct bm_ctx *c, int t, int32_t *buf, uint32_t n);   /* core/bm_bx7fx.c: la cadena de efectos de la BX-7 */
@@ -262,6 +282,8 @@ typedef struct bm_ctx {
     uint8_t rec_trk;             /* el canal que graba (CMD_REC b): el arpegiador graba lo que toca ahí */
     uint32_t live_held[BM_TRACKS][4];   /* las notas que se están tocando en vivo (bit por nota): al grabar no se repiten desde el patrón */
     uint32_t rtick, btick;
+    uint16_t count, click;       /* la cuenta de entrada: ticks que faltan, y muestras que le quedan al click */
+    uint8_t click_hi;
     int8_t queued;
     int8_t scene_q;
     uint8_t scene_bar;           /* 1 = scene_q entra en el próximo compás (si no, al ciclo maestro: cadenas) */
@@ -281,8 +303,12 @@ typedef struct bm_ctx {
     bm_looper lp[BM_SYN_TRACKS];
     bm_arp arp[BM_TRACKS];
     bm_strum strum[8];
-    struct { uint8_t t, s, k, fill; uint8_t wait; } dq[16];   /* notas corridas en el tiempo (micro) */
+    struct { uint8_t t, s, k, rep; uint8_t wait; } dq[48];    /* notas corridas en el tiempo (micro) y las repeticiones que faltan */
+    uint8_t luck[BM_TRACKS];          /* CHANCE: la suerte del próximo paso de cada canal, 0..99 */
     uint8_t dq_n;
+    uint8_t midi_status, midi_d1, midi_have;                  /* analizador MIDI de entrada (por contexto) */
+    uint8_t midi_pc, midi_learn, learn_slot;
+    uint8_t cc_map[4], midi_bank[BM_TRACKS];
 
     /* mezcla y FX (bus en coma flotante, 1.0 = 32768 de los motores)
      * 0.8.1: the engines write a whole chunk (up to BM_CHUNK frames, BM_CHUNK / BM_BLOCK mix
@@ -300,6 +326,9 @@ typedef struct bm_ctx {
     uint8_t arena_busy;          /* la arena tiene un sample sin guardar: sin delay ni punch con buffer */
     uint32_t dly_w;
     float d_acc, d_prev, d_cur;  /* delay a Fs/2: suma de dos muestras y las dos últimas leídas */
+    float d_lp, d_wow_ph, d_flt_ph; /* Tape Delay: filtro de cinta y LFOs de wow/flutter */
+    float comp_env, comp_gain;      /* Master Compressor & Leveler */
+    float clip_u[2][3], clip_m[2][3];  /* soft-clipper 2x: la entrada y el residuo de los puntos medios, 3 muestras atrás */
     uint32_t fx_w;
     uint8_t punch_req, punch_cur;
     uint32_t punch_t, punch_w0, punch_rp;
@@ -321,8 +350,9 @@ typedef struct bm_ctx {
     bm_smp_src takes[BM_TAKES];  /* las tomas guardadas (flash XIP), para los pads */
     bm_pad preview_pad;          /* lo que suena al escuchar una toma (TAKES, grabadora) */
     uint32_t smp_base_inc;       /* 16 kHz -> BM_FS en Q16 */
-    uint8_t smp_rec, smp_armed;
+    uint8_t smp_rec, smp_armed, smp_rec_adpcm;
     uint32_t smp_rec_pos, smp_dec_acc, smp_cap;
+    bm_adpcm_enc smp_enc;        /* codificador IMA-ADPCM 4-bit @ 24 kHz en tiempo real */
     float smp_z[4];              /* pasa-bajos antes de diezmar la grabación (biquad) */
     uint8_t brk_live;            /* negras 9-11 de PADS: reversa, media velocidad, stutter */
     uint8_t brk_last;            /* última nota del sampler (la repite el stutter) */

@@ -131,9 +131,11 @@ export async function revisarPaquete(raw) {
     if (crc16(img.subarray(e.off, e.off + e.size)) !== e.dcrc) bad("una parte del paquete está dañada");
   }
   if (hex(img.subarray(ota.off, ota.off + 32)) !== LOADER_HEAD) bad("el cargador no es el oficial de M-VAVE");
-  if (await sha256(img.slice(fl.off, fl.off + 0x4000)) !== V15_HEAD_SHA256) bad("el paquete cambia el arranque del FM-1");
+  const headSha = await sha256(img.slice(fl.off, fl.off + 0x4000));
+  const isV16 = ident === "FM-1_016" && fl.size === 0x93000;
+  if (headSha !== V15_HEAD_SHA256 && !isV16) bad("el paquete cambia el arranque del FM-1");
   if (!/^FM-1_\d+$/.test(ident)) bad(`identidad desconocida (${ident || "vacía"})`);
-  return { ident, image: img, sha, stock: sha === V15_SHA256 };
+  return { ident, image: img, sha, stock: sha === V15_SHA256 || isV16 };
 }
 
 // ------------------------------------------------------------------ SysEx ---

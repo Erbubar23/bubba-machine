@@ -42,6 +42,8 @@ static void flush(void)
     enviando = 0;
 }
 
+void fm1_lcd_flush(void) { flush(); }
+
 static void cmd(uint8_t c)
 {
     flush();
@@ -113,6 +115,11 @@ void fm1_lcd_speed(int fast)
 void fm1_lcd_init(void)
 {
     static const uint8_t madctl = 0x00, colmod = 0x55;
+    static const uint8_t b2[] = {0x0C, 0x0C, 0x00, 0x33, 0x33};
+    static const uint8_t b7 = 0x35, bb = 0x19, c0 = 0x2C, c2 = 0x01, c3 = 0x12, c4 = 0x20, c6 = 0x0F;
+    static const uint8_t d0[] = {0xA4, 0xA1};
+    static const uint8_t e0[] = {0xD0, 0x04, 0x0D, 0x11, 0x13, 0x2B, 0x3F, 0x54, 0x4C, 0x18, 0x0D, 0x0B, 0x1F, 0x23};
+    static const uint8_t e1[] = {0xD0, 0x04, 0x0C, 0x11, 0x13, 0x2C, 0x3F, 0x44, 0x51, 0x2F, 0x1F, 0x1F, 0x20, 0x23};
     int i;
     gpio_direction_output(FM1_LCD_BL, 0);          /* luz de fondo (y teclado) encendidos */
     gpio_direction_output(FM1_LCD_CS, 1);
@@ -128,6 +135,18 @@ void fm1_lcd_init(void)
     os_time_dly(12);
     cmd(0x3A); data(&colmod, 1);                   /* 16 bits */
     cmd(0x36); data(&madctl, 1);
+    /* Inicialización completa ST7789V (compatible con paneles de lotes 2025 y 2026) */
+    cmd(0xB2); data(b2, sizeof b2);                /* Porch Setting */
+    cmd(0xB7); data(&b7, 1);                       /* Gate Control */
+    cmd(0xBB); data(&bb, 1);                       /* VCOM Setting */
+    cmd(0xC0); data(&c0, 1);                       /* LCM Control */
+    cmd(0xC2); data(&c2, 1);                       /* VDV & VRH Command Enable */
+    cmd(0xC3); data(&c3, 1);                       /* VRH Set */
+    cmd(0xC4); data(&c4, 1);                       /* VDV Set */
+    cmd(0xC6); data(&c6, 1);                       /* Frame Rate Control (60 Hz) */
+    cmd(0xD0); data(d0, sizeof d0);                /* Power Control 1 */
+    cmd(0xE0); data(e0, sizeof e0);                /* Positive Gamma */
+    cmd(0xE1); data(e1, sizeof e1);                /* Negative Gamma */
     cmd(0x21);                                     /* INVON */
     cmd(0x13);                                     /* NORON */
     memset(tx, 0, sizeof tx);

@@ -148,8 +148,95 @@ static const bm_pdef MN_FDEC = P("F DECAY", PS_M0 + 3, 64, 127, PF_BIP, 0);
 static const bm_pdef BT_MAC[4] = {P("MACRO 1", PS_M0 + 0, 64, 127, PF_PCT, 0), P("MACRO 2", PS_M0 + 1, 0, 127, PF_PCT, 0),
                                   P("MACRO 3", PS_M0 + 2, 0, 127, PF_PCT, 0), P("MACRO 4", PS_M0 + 3, 0, 127, PF_PCT, 0)};
 
+/* CUERDA (Plaits String) y MODAL (Plaits Modal) */
+static const char *const ST_EXCS[STE_N] = {"PLUCK", "PICK", "MALLET", "BOW"};
+static const char *const ST_LDESTS[STL_N] = {"PITCH", "BRIGHT", "BOW"};
+const bm_ppage bm_st_pages[BM_ST_PAGES] = {
+    {"STRING", 4, {P("BRIGHT", PS_M0 + 0, 82, 127, PF_PCT, 0), P("DAMP", PS_M0 + 1, 88, 127, PF_PCT, 0),
+                   P("STRUCT", PS_M0 + 2, 18, 127, PF_PCT, 0), P("BOW", PS_M0 + 3, 0, 127, PF_PCT, 0)}},
+    {"EXCITER", 4, {P("EXCITER", ST_EXC, STE_PLUCK, STE_N - 1, PF_LIST, ST_EXCS), P("POS", ST_POS, 42, 127, PF_PCT, 0),
+                    P("BODY", ST_BODY, 45, 127, PF_PCT, 0), P("GLIDE", ST_GLIDE, 0, 127, PF_TIME, 0)}},
+    {"ENV", 4, {P("A", ST_AA, 0, 127, PF_TIME, 0), P("D", ST_AD, 64, 127, PF_TIME, 0),
+                P("S", ST_AS, 127, 127, PF_PCT, 0), P("R", ST_AR, 60, 127, PF_TIME, 0)}},
+    {"LFO", 4, {P("RATE", ST_LRATE, 48, 127, PF_RATE, 0), P("AMOUNT", ST_LAMT, 0, 127, PF_PCT, 0),
+                P("DEST", ST_LDEST, STL_PITCH, STL_N - 1, PF_LIST, ST_LDESTS), P("MODE", ST_MODE, WM_POLY, WM_MODES - 1, PF_LIST, WMODES)}},
+};
+
+const bm_st_preset bm_st_presets[BM_ST_PRESETS] = {
+    /* name          BRT  DMP  STR  BOW  EXC         POS  BDY  REL  GLD */
+    {"NYLON",         76,  92,  12,   0, STE_PLUCK,   48,  60,  58,   0},
+    {"ACOUSTIC",      98,  96,  24,   0, STE_PICK,    36,  72,  65,   0},
+    {"HARP",          92, 114,  10,   0, STE_PLUCK,   62,  45,  90,   0},
+    {"SITAR",        116, 108,  96,   0, STE_PICK,    18,  85,  80,  22},
+    {"KOTO",         112,  74,  58,   0, STE_PICK,    24,  55,  48,  10},
+    {"CELLO",         68,  98,  20,  96, STE_BOW,     42,  95,  62,  18},
+    {"VIOLIN",        96,  94,  30, 104, STE_BOW,     30,  75,  55,  14},
+    {"CLAVINET",     122,  58,  48,   0, STE_PICK,    14,  30,  25,   0},
+    {"E.BASS",        56,  86,  14,   0, STE_PLUCK,   56,  78,  44,   8},
+    {"PLUCK",        104,  68,  18,   0, STE_PLUCK,   40,  36,  42,   0},
+    {"KALIMBA",       84,  82,  72,   0, STE_MALLET,  52,  65,  60,   0},
+    {"AMBIENT",       64, 122,  36,  72, STE_BOW,     64,  80, 105,  24},
+};
+
+static const char *const MD_EXCS[MDE_N] = {"MALLET", "STRIKE", "DUST", "NOISE"};
+static const char *const MD_LDESTS[MDL_N] = {"PITCH", "BRIGHT", "STRUCT"};
+const bm_ppage bm_md_pages[BM_MD_PAGES] = {
+    {"MODAL", 4, {P("BRIGHT", PS_M0 + 0, 74, 127, PF_PCT, 0), P("DAMP", PS_M0 + 1, 78, 127, PF_PCT, 0),
+                  P("STRUCT", PS_M0 + 2, 62, 127, PF_PCT, 0), P("POS", PS_M0 + 3, 52, 127, PF_PCT, 0)}},
+    {"RESON", 4, {P("EXCITER", MD_EXC, MDE_MALLET, MDE_N - 1, PF_LIST, MD_EXCS), P("DENS", MD_DENS, 56, 127, PF_PCT, 0),
+                  P("STIFF", MD_STIFF, 32, 127, PF_PCT, 0), P("MODES", MD_MODES, 88, 127, PF_PCT, 0)}},
+    {"ENV", 4, {P("A", MD_AA, 0, 127, PF_TIME, 0), P("D", MD_AD, 70, 127, PF_TIME, 0),
+                P("S", MD_AS, 127, 127, PF_PCT, 0), P("R", MD_AR, 70, 127, PF_TIME, 0)}},
+    {"LFO", 4, {P("RATE", MD_LRATE, 44, 127, PF_RATE, 0), P("AMOUNT", MD_LAMT, 0, 127, PF_PCT, 0),
+                P("DEST", MD_LDEST, MDL_PITCH, MDL_N - 1, PF_LIST, MD_LDESTS), P("MODE", MD_MODE, WM_POLY, WM_MODES - 1, PF_LIST, WMODES)}},
+};
+
+const bm_md_preset bm_md_presets[BM_MD_PRESETS] = {
+    /* name          BRT  DMP  STR  POS  EXC          DNS  STF  MDS  REL */
+    {"MARIMBA",       64,  62,  62,  64, MDE_MALLET,   48,  18,  72,  52},
+    {"VIBES",         78, 108,  60,  54, MDE_MALLET,   40,  20,  86,  95},
+    {"BELL",         106, 114, 116,  34, MDE_STRIKE,   64,  58, 112, 106},
+    {"GLOCKEN",      118,  98,  68,  44, MDE_STRIKE,   45,  32,  96,  86},
+    {"TUBULAR",       94, 118, 104,  38, MDE_STRIKE,   72,  76, 116, 110},
+    {"STEELPAN",      98,  84,  48,  46, MDE_MALLET,   62,  44,  92,  72},
+    {"WOODBLK",       86,  32,  72,  60, MDE_STRIKE,   28,  26,  48,  28},
+    {"GLASS",        114, 102,  92,  26, MDE_DUST,     78,  42, 108,  92},
+    {"GONG",          88, 124, 124,  22, MDE_MALLET,   96, 108, 127, 118},
+    {"KALIMBA",       76,  72,  52,  58, MDE_MALLET,   36,  24,  64,  56},
+    {"CRYSTAL",      120, 116,  86,  30, MDE_NOISE,    84,  50, 112, 104},
+    {"CHIME",        112, 110, 110,  40, MDE_DUST,     68,  62, 104,  98},
+};
+
+static const char *const PEDALS[2] = {"UP", "HOLD"}, *const PN_LDESTS[PNL_N] = {"VOLUME", "PITCH", "BRIGHT"};
+const bm_ppage bm_pn_pages[BM_PN_PAGES] = {
+    {"STRINGS", 4, {P("BRIGHT", PS_M0 + 0, 66, 127, PF_PCT, 0), P("DECAY", PS_M0 + 1, 76, 127, PF_PCT, 0),
+                    P("HAMMER", PS_M0 + 2, 40, 127, PF_PCT, 0), P("DETUNE", PS_M0 + 3, 16, 127, PF_PCT, 0)}},
+    {"ACTION", 4, {P("BODY", PN_BODY, 46, 127, PF_PCT, 0), P("TOUCH", PN_TOUCH, 84, 127, PF_PCT, 0),
+                   P("DAMPER", PN_DAMPER, 40, 127, PF_PCT, 0), P("PEDAL", PN_PEDAL, 0, 1, PF_LIST, PEDALS)}},
+    {"ENV", 4, {P("A", PN_ATK, 0, 127, PF_TIME, 0), P("S", PN_SUS, 0, 127, PF_PCT, 0),
+                P("GLIDE", PN_GLIDE, 0, 127, PF_TIME, 0), P("MODE", PN_MODE, WM_POLY, WM_MODES - 1, PF_LIST, WMODES)}},
+    {"LFO", 3, {P("RATE", PN_LRATE, 70, 127, PF_RATE, 0), P("AMOUNT", PN_LAMT, 0, 127, PF_PCT, 0),
+                P("DEST", PN_LDEST, PNL_VOLUME, PNL_N - 1, PF_LIST, PN_LDESTS)}},
+};
+
+const bm_pn_preset bm_pn_presets[BM_PN_PRESETS] = {
+    /* name          BRT  DEC  HAM  DET   BDY  TCH  DMP PED  ATK  SUS  AMT  RAT  DEST */
+    {"GRAND",        {66, 76, 40, 16}, 46, 84, 40, 0, 0, 0, 0, 70, PNL_VOLUME},
+    {"CONCERT",      {78, 96, 34, 12}, 60, 96, 52, 0, 0, 0, 0, 70, PNL_VOLUME},
+    {"UPRIGHT",      {58, 56, 70, 34}, 24, 80, 36, 0, 0, 0, 0, 70, PNL_VOLUME},
+    {"FELT",         {18, 60, 84, 22}, 64, 60, 58, 0, 20, 0, 0, 70, PNL_VOLUME},
+    {"HONKY TONK",   {88, 58, 64, 86}, 18, 60, 34, 0, 0, 0, 0, 70, PNL_VOLUME},
+    {"HOUSE KEYS",   {112, 50, 56, 28}, 30, 40, 28, 0, 0, 0, 0, 70, PNL_VOLUME},
+    {"TACK",         {124, 40, 118, 44}, 8, 50, 28, 0, 0, 0, 0, 70, PNL_VOLUME},
+    {"NOCTURNE",     {44, 108, 24, 18}, 72, 100, 90, 1, 0, 0, 0, 70, PNL_VOLUME},
+    {"STACCATO",     {84, 14, 60, 14}, 36, 70, 12, 0, 0, 0, 0, 70, PNL_VOLUME},
+    {"LO-FI",        {26, 64, 96, 58}, 40, 46, 48, 0, 0, 0, 30, 54, PNL_PITCH},
+    {"TREMOLO",      {62, 84, 20, 24}, 50, 70, 54, 0, 0, 0, 76, 86, PNL_VOLUME},
+    {"BOWED PAD",    {52, 110, 0, 70}, 56, 30, 104, 0, 88, 70, 24, 50, PNL_BRIGHT},
+};
+
 /* T3-T6: las máquinas que se eligen, en el orden de GLO > SELECT MACHINE */
-const uint8_t bm_machines[BM_MACHINES] = {ENG_ACID, ENG_MINI, ENG_BUNO, ENG_BITTAL, ENG_FM};
+const uint8_t bm_machines[BM_MACHINES] = {ENG_ACID, ENG_MINI, ENG_BUNO, ENG_BITTAL, ENG_FM, ENG_STRING, ENG_MODAL, ENG_PIANO};
 
 const char *bm_machine_origin(int engine)
 {
@@ -159,6 +246,9 @@ const char *bm_machine_origin(int engine)
     case ENG_FM: return "INSPIRED BY THE DX7";
     case ENG_BITTAL: return "INSPIRED BY VITAL";
     case ENG_BUNO: return "INSPIRED BY THE JUNO-6";
+    case ENG_STRING: return "INSPIRED BY PLAITS STRING";
+    case ENG_MODAL: return "INSPIRED BY PLAITS MODAL";
+    case ENG_PIANO: return "INSPIRED BY A GRAND PIANO";
     default: return "";
     }
 }
@@ -221,6 +311,8 @@ void bm_kit_apply(bm_tr *tr, int kit)
         bm_lane *d = &tr->lane[l];
         d->model = s->model; d->tune = s->tune; d->decay = s->decay; d->tone = s->tone;
         d->color = s->color; d->level = s->level; d->choke = s->choke;
+        tr->ab[l].tune = s->tune; tr->ab[l].decay = s->decay; tr->ab[l].tone = s->tone; tr->ab[l].color = s->color;
+        tr->morph[l] = 0;
     }
 }
 
@@ -240,14 +332,17 @@ const bm_ppage *bm_engine_pages(int engine, int *n)
     case ENG_FM: *n = BM_FX_PAGES; return bm_fx_pages;
     case ENG_BUNO: *n = BM_BN_PAGES; return bm_bn_pages;
     case ENG_BITTAL: *n = BM_BT_PAGES; return bm_bt_pages;
+    case ENG_STRING: *n = BM_ST_PAGES; return bm_st_pages;
+    case ENG_MODAL: *n = BM_MD_PAGES; return bm_md_pages;
+    case ENG_PIANO: *n = BM_PN_PAGES; return bm_pn_pages;
     default: *n = 0; return NULL;
     }
 }
 
 int bm_engine_page_of(int engine, int what)
 {
-    /* ENV, ENV otra vez, LFO: BB-303, B-MINI, BX-7, BITTAL, BUNO-6 */
-    static const int8_t PG[5][3] = {{1, 1, -1}, {6, 7, 0}, {1, 1, 3}, {6, 7, 8}, {6, 6, 0}};
+    /* ENV, ENV otra vez, LFO: BB-303, B-MINI, BX-7, BITTAL, BUNO-6, CUERDA, MODAL, PIANO */
+    static const int8_t PG[8][3] = {{1, 1, -1}, {6, 7, 0}, {1, 1, 3}, {6, 7, 8}, {6, 6, 0}, {2, 2, 3}, {2, 2, 3}, {2, 2, 3}};
     if (engine < ENG_ACID || engine >= ENG_COUNT || what < 0 || what > 2) return -1;
     return PG[engine - ENG_ACID][what];
 }
@@ -382,7 +477,8 @@ bool bm_send_on(const bm_pattern *p, int t, int rev)
     switch (p->trk[t].engine) {
     case ENG_FM: return (p->prm[t][BX_FXON] >> (rev ? BXF_REVERB : BXF_DELAY)) & 1u;
     case ENG_ACID: return bm_acid_fx_on(p->prm[t], rev ? ACF_REVERB : ACF_DELAY);
-    case ENG_MINI: case ENG_BUNO: case ENG_BITTAL: case ENG_BREAK: return !rev || bm_px_fx_on(p->prm[t], p->trk[t].engine, PXF_REVERB);   /* el DELAY, desde HOME */
+    case ENG_MINI: case ENG_BUNO: case ENG_BITTAL: case ENG_STRING: case ENG_MODAL: case ENG_PIANO: case ENG_BREAK:
+        return !rev || bm_px_fx_on(p->prm[t], p->trk[t].engine, PXF_REVERB);   /* el DELAY, desde HOME */
     default: return true;
     }
 }
@@ -431,6 +527,44 @@ void bm_preset_apply(bm_pattern *p, int t, int preset)
         p->prm[t][AC_WAVE] = a->wave;
         return;
     }
+    if (eng == ENG_STRING) {
+        uint8_t keep[BM_PRM];
+        memcpy(keep, p->prm[t], sizeof keep);
+        bm_prm_defaults(p, t);
+        const bm_st_preset *s = &bm_st_presets[(preset % BM_ST_PRESETS + BM_ST_PRESETS) % BM_ST_PRESETS];
+        bm_track *k = &p->trk[t];
+        k->macro[0] = s->bright; k->macro[1] = s->damp; k->macro[2] = s->struc; k->macro[3] = s->bow;
+        p->prm[t][ST_EXC] = s->exc; p->prm[t][ST_POS] = s->pos; p->prm[t][ST_BODY] = s->body;
+        p->prm[t][ST_AR] = s->rel; p->prm[t][ST_GLIDE] = s->glide;
+        if (keep[PX_DS_G] || keep[PX_DS_T] || keep[PX_DS_L]) memcpy(p->prm[t] + PX_FX, keep + PX_FX, (size_t)(PX_END - PX_FX));
+        else bm_px_fx_defaults(p->prm[t]);
+        return;
+    }
+    if (eng == ENG_MODAL) {
+        uint8_t keep[BM_PRM];
+        memcpy(keep, p->prm[t], sizeof keep);
+        bm_prm_defaults(p, t);
+        const bm_md_preset *m = &bm_md_presets[(preset % BM_MD_PRESETS + BM_MD_PRESETS) % BM_MD_PRESETS];
+        bm_track *k = &p->trk[t];
+        k->macro[0] = m->bright; k->macro[1] = m->damp; k->macro[2] = m->struc; k->macro[3] = m->pos;
+        p->prm[t][MD_EXC] = m->exc; p->prm[t][MD_DENS] = m->dens; p->prm[t][MD_STIFF] = m->stiff;
+        p->prm[t][MD_MODES] = m->modes; p->prm[t][MD_AR] = m->rel;
+        if (keep[PX_DS_G] || keep[PX_DS_T] || keep[PX_DS_L]) memcpy(p->prm[t] + PX_FX, keep + PX_FX, (size_t)(PX_END - PX_FX));
+        else bm_px_fx_defaults(p->prm[t]);
+        return;
+    }
+    if (eng == ENG_PIANO) {
+        uint8_t keep[BM_PRM], *q = p->prm[t];
+        memcpy(keep, q, sizeof keep);
+        bm_prm_defaults(p, t);
+        const bm_pn_preset *s = &bm_pn_presets[(preset % BM_PN_PRESETS + BM_PN_PRESETS) % BM_PN_PRESETS];
+        memcpy(p->trk[t].macro, s->mac, 4);
+        q[PN_BODY] = s->body; q[PN_TOUCH] = s->touch; q[PN_DAMPER] = s->damper; q[PN_PEDAL] = s->pedal; q[PN_ATK] = s->atk;
+        q[PN_SUS] = s->sus; q[PN_LAMT] = s->lamt; q[PN_LRATE] = s->lrate; q[PN_LDEST] = s->ldest;
+        if (keep[PX_DS_G] || keep[PX_DS_T] || keep[PX_DS_L]) memcpy(q + PX_FX, keep + PX_FX, (size_t)(PX_END - PX_FX));
+        else bm_px_fx_defaults(q);
+        return;
+    }
     uint8_t keep[BM_PRM];                      /* B-MINI, BUNO-6, BITTAL: sus efectos y LATCH quedan */
     memcpy(keep, p->prm[t], sizeof keep);
     bm_prm_defaults(p, t);
@@ -465,7 +599,7 @@ void bm_prm_fmt(const bm_pdef *d, int v, char *b, int cap)
         if (x < 1.0f) snprintf(b, (size_t)cap, "%d MS", (int)(x * 1000.0f + 0.5f)); else snprintf(b, (size_t)cap, "%.1f S", (double)x);
         break;
     case PF_RATE: x = bm_lfo_hz(v); snprintf(b, (size_t)cap, x < 10.0f ? "%.2f HZ" : "%.1f HZ", (double)x); break;
-    case PF_LIST: snprintf(b, (size_t)cap, "%s", d->list && v <= d->max ? d->list[v] : "?"); break;
+    case PF_LIST: snprintf(b, (size_t)cap, "%s", d->list && v >= 0 && v <= d->max ? d->list[v] : "?"); break;
     case PF_ONOFF: snprintf(b, (size_t)cap, "%s", v ? "YES" : "NO"); break;
     case PF_TRSP: snprintf(b, (size_t)cap, "%+d ST", v - 24); break;
     case PF_OHZ: {

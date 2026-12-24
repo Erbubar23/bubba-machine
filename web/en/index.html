@@ -4,16 +4,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bubba Machine · free firmware for the M-VAVE FM-1</title>
-<meta name="description" content="Bubba Machine: free (GPL-3.0) hi-fi groovebox firmware for the M-VAVE FM-1. Six machines computed live at 44.1 kHz / 24-bit: drums, pad sampler, bass, FM, wavetable and polysynth. Try it in your browser.">
-<meta property="og:title" content="Bubba Machine">
-<meta property="og:description" content="Free hi-fi groovebox firmware for the M-VAVE FM-1. Try it in your browser.">
-<meta property="og:image" content="../img/logo.png">
+<title>Bubba Machine · free groovebox for the M-VAVE FM-1</title>
+<meta name="description" content="Bubba Machine turns the M-VAVE FM-1 into a groovebox in the spirit of an MPC or a Maschine: six tracks, ten machines, a 16-pad sampler, chords and a sequencer. Free firmware (GPL-3.0). Try it in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Bubba Machine · free groovebox for the M-VAVE FM-1">
+<meta property="og:description" content="Bubba Machine is free firmware that turns the M-VAVE FM-1 into a groovebox in the spirit of an MPC or a Maschine: six tracks, ten machines and sixteen pads.">
+<meta property="og:image" content="https://erbubar23.github.io/bubba-machine/img/og.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="alternate" hreflang="es" href="https://erbubar23.github.io/bubba-machine/">
 <link rel="alternate" hreflang="en" href="https://erbubar23.github.io/bubba-machine/en/">
 <link rel="icon" href="../icon.png">
 <link rel="stylesheet" href="../site.css">
-<script>try { if (localStorage.getItem('bm-lang') === 'es') location.replace('../index.html'); } catch (e) {}</script>
 </head>
 <body>
 
@@ -25,7 +26,7 @@
       <a href="docs/manual.html">Manual</a>
       <a href="docs/install.html">Install</a>
       <a href="../control.html?lang=en">Control</a>
-      <a href="docs/roadmap.html">Roadmap</a>
+      <a href="docs/changelog.html">Changelog</a>
       <a href="docs/contributing.html">Contribute</a>
       <a href="https://github.com/Erbubar23/bubba-machine">Code</a>
       <a class="lang" href="../index.html" hreflang="es" lang="es" data-lang="es">Español</a>
@@ -35,98 +36,76 @@
 
 <main class="wrap">
 
-  <section class="hero">
+  <section class="hero deckhero">
     <div>
-      <img class="logo" src="../img/logo.png" alt="Bubba Machine">
-      <h1>Free firmware for your M-VAVE FM-1</h1>
-      <p class="lead">Turns the FM-1 into a <b>hi-fi</b> live groovebox: the goal is the best sound a small machine can give. Six machines (drums, a pad sampler, a bass, FM, a wavetable and a polysynth with chorus) computed live at 44.1 kHz and 24 bits, each with its own length and its own speed. Free code, licensed under the GPL-3.0.</p>
+      <h1>Chop, play and build the track on your FM-1</h1>
+      <p class="lead">Bubba Machine is free firmware that turns the M-VAVE FM-1 into a groovebox in the spirit of an MPC or a Maschine: six tracks, ten machines and sixteen pads.</p>
       <div class="cta">
         <a class="btn primary" href="../emulador.html?lang=en">Try it in your browser</a>
+        <a class="btn" href="../instalar.html?lang=en">Install on the FM-1</a>
         <a class="btn" href="docs/manual.html">Read the manual</a>
-        <a class="btn" href="https://github.com/Erbubar23/bubba-machine">See the code</a>
       </div>
     </div>
-    <div class="shot"><div class="screen"><img src="../img/00-home.png" width="240" height="240" alt="HOME: the six-channel mixer"></div></div>
-  </section>
-
-  <div class="status" role="note">
-    <b>0.10.0-beta · EVERY MACHINE IS ITS OWN INSTRUMENT</b>
-    <span>It runs on the FM-1 and installs from the browser, plug and play. It is a <b>beta</b> (0.10 runs on the author's FM-1): tested on a single device, and an update may erase what you saved (patterns, scenes, settings and takes). <a href="docs/install.html">More details</a>.</span>
-  </div>
-
-  <section class="band">
-    <div class="kicker">The goal</div>
-    <h2 class="big">A hi-fi machine that fits in your hand</h2>
-    <p class="sub">Bubba Machine chases one thing: the best sound the FM-1's hardware can give, with no shortcut you can hear. Every version is measured on the device against that goal.</p>
-    <div class="cards">
-      <div class="card"><h3>44.1 kHz, 24-bit, end to end</h3><p>Every machine and the whole mix run at the codec's real rate, in floating point. Highs reach 20 kHz and tuning is exact.</p></div>
-      <div class="card"><h3>Computed live, never low-res</h3><p>Drums, basses and synths are synthesized note by note, not played back from 8-bit recordings. Nothing is cut to fit.</p></div>
-      <div class="card"><h3>The real circuit, not a preset</h3><p>Each machine has its own engine modeled on the one that inspired it (the BB-303 uses Open303's TB-303 filter and accent), pages laid out like its panel and historic sounds rebuilt from patch sheets.</p></div>
-      <div class="card"><h3>All the hardware at work</h3><p>With TWO CORES both 360 MHz cores share the voices, the kick cuts through the mix with a sidechain, and the board runs on its stock power rails so it stays on while you play.</p></div>
-      <div class="card"><h3>Measured, not guessed</h3><p>CPU, RAM and sound are checked on the FM-1 and in hours of simulated playing, and what is still missing is written down.</p><a class="more" href="docs/audio.html">How it sounds and why</a></div>
-    </div>
-  </section>
-
-  <section class="band">
-    <div class="kicker">What it looks like</div>
-    <h2 class="big">The 240×240 screen, as it is</h2>
-    <p class="sub">These are real firmware screenshots, generated by the automated tests. The screen is in English; other languages are optional packs.</p>
-    <div class="gallery">
-      <figure><div class="screen"><img src="../img/00-home.png" width="240" height="240" alt="HOME: the six-channel mixer"></div><figcaption><b>HOME.</b> The mixer: patterns, mutes, scenes and each channel's volume, filter, delay and reverb.</figcaption></figure>
-      <figure><div class="screen"><img src="../img/02-seq-tr.png" width="240" height="240" alt="BR-8: the TR drum grid"></div><figcaption><b>BR-8.</b> 16 modeled instruments, each with its own length, with quick access on the black keys.</figcaption></figure>
-      <figure><div class="screen"><img src="../img/81-b303-panel.png" width="240" height="240" alt="BB-303: the TB-303 panel"></div><figcaption><b>BB-303.</b> A TB-303 panel, with ACCENT and SLIDE per step and overdrive.</figcaption></figure>
-      <figure><div class="screen"><img src="../img/83-bmini-filter.png" width="240" height="240" alt="B-MINI: the filter and its curve"></div><figcaption><b>B-MINI.</b> A Minimoog's menus, with the filter curve under them.</figcaption></figure>
-      <figure><div class="screen"><img src="../img/80-bx7-main.png" width="240" height="240" alt="BX-7: algorithm 6 of 32"></div><figcaption><b>BX-7.</b> The FM-1's own FM: 6 operators, 32 algorithms, its effects and arpeggiator.</figcaption></figure>
-      <figure><div class="screen"><img src="../img/85-bittal-osc1.png" width="240" height="240" alt="BITTAL: the two wavetables"></div><figcaption><b>BITTAL.</b> A Vital-style wavetable, with both tables in view.</figcaption></figure>
-      <figure><div class="screen"><img src="../img/84-buno-dco.png" width="240" height="240" alt="BUNO-6: the DCO and its waveform"></div><figcaption><b>BUNO-6.</b> A Juno-6's menus, with its chorus.</figcaption></figure>
-      <figure><div class="screen"><img src="../img/90-slicer-trim.png" width="240" height="240" alt="BP-1: the Slicer cutting a take"></div><figcaption><b>BP-1 Slicer.</b> Cuts a take into 16 pads and writes the loop's sequence.</figcaption></figure>
-    </div>
-  </section>
-
-  <section class="band">
-    <div class="kicker">What it does</div>
-    <h2 class="big">Six machines to play live</h2>
-    <p class="sub">Everything is designed around the FM-1 controls: three big knobs, four small ones, fourteen buttons and 27 keys with LEDs.</p>
-    <div class="cards">
-      <div class="card track" style="--c: var(--orange)"><span class="tag" style="color: var(--orange)">T1</span><h3>BR-8</h3><p>Modeled drums (808, 909 and SYNTH), computed live. A step sequencer with accents, repeats, mutes and a length per instrument.</p></div>
-      <div class="card track" style="--c: var(--yellow)"><span class="tag" style="color: var(--yellow)">LAST</span><h3>BP-1 Slicer</h3><p>16 pads cut from your takes, as on a KO II or an OP-1 field. Slicing writes a sequence that plays like the loop; it can also record the mix.</p></div>
-      <div class="card track" style="--c: var(--green)"><span class="tag" style="color: var(--green)">PICK</span><h3>BB-303 · B-MINI</h3><p>The TB-303 with its panel, ACCENT and SLIDE per step and TB-03-style overdrive, or a Minimoog with its menus. Each channel picks its machine.</p></div>
-      <div class="card track" style="--c: var(--blue)"><span class="tag" style="color: var(--blue)">PICK</span><h3>BX-7 · BITTAL · BUNO-6</h3><p>The FM-1's 6-operator FM, a Vital-style wavetable and a Juno-6 with chorus, each with its own menus and effects. Up to two heavy ones at a time.</p></div>
-      <div class="card track" style="--c: var(--violet)"><span class="tag" style="color: var(--violet)">HOME</span><h3>Mixer</h3><p>Nine patterns, the six channels with volume, filter, delay and reverb, mutes, solo and four scenes per pattern.</p></div>
-      <div class="card track" style="--c: var(--pink)"><span class="tag" style="color: var(--pink)">LIVE</span><h3>Factory patterns</h3><p>It starts with recreations of <i>Da Funk</i>, <i>Confusion</i> (from <i>Blade</i>) and <i>Enjoy the Silence</i>, and records like SLOOP: a fixed length that wraps around.</p></div>
-    </div>
-  </section>
-
-  <section class="band">
-    <div class="kicker">Ecosystem</div>
-    <h2 class="big">Everything around the firmware</h2>
-    <p class="sub">Bubba Machine is more than a file to flash. This is what already exists and what is coming.</p>
-    <div class="cards">
-      <div class="card"><span class="pill ok">Available</span><h3>Web emulator</h3><p>The full firmware in your browser, compiled to WebAssembly. Nothing to install.</p><a class="more" href="../emulador.html?lang=en">Open the emulator</a></div>
-      <div class="card"><span class="pill ok">Available</span><h3>Manual</h3><p>How to play it, button by button, with the four gestures of each one.</p><a class="more" href="docs/manual.html">Read the manual</a></div>
-      <div class="card"><span class="pill dev">Beta</span><h3>FM-1 firmware</h3><p>Runs on the device since 0.4.0-beta and installs plug and play from the browser. Tested on a single FM-1; an update may erase what you saved.</p><a class="more" href="docs/install.html">Install</a></div>
-      <div class="card"><span class="pill ok">Available</span><h3>Audio quality</h3><p>44.1 kHz end to end, a floating-point mix and sounds computed live. What improved, what it costs and what is missing.</p><a class="more" href="docs/audio.html">The details</a></div>
-      <div class="card"><span class="pill ok">Available</span><h3>Interface 3.0</h3><p>Four gestures per button and HOME everywhere, the base of the 0.6 machines and their new face.</p><a class="more" href="docs/design-3.html">Why it works this way</a></div>
-      <div class="card"><span class="pill ok">Available</span><h3>Control platform</h3><p>With the FM-1 connected: sampler takes, Vital presets, DX7 .syx banks, the screen language and memory, with warnings.</p><a class="more" href="../control.html?lang=en">Open the control</a></div>
-    </div>
-  </section>
-
-  <section class="band libre">
-    <div>
-      <div class="kicker">Free</div>
-      <h2 class="big">Yours to study, change and share</h2>
-      <p class="sub">Bubba Machine is released under the GNU General Public License v3.0 or later.</p>
-      <div class="cta">
-        <a class="btn" href="docs/contributing.html">How to contribute</a>
-        <a class="btn" href="https://github.com/Erbubar23/bubba-machine/issues">Report a problem</a>
+    <div class="deck">
+      <div class="view">
+        <div class="screen"><img id="pantalla" src="../img/pad-br8.png" width="240" height="240" alt="Screen of BR-8"></div>
+        <p id="que" aria-live="polite"><b>BR-8</b>TR-style drums with 16 modeled instruments. Each has its own length, accents, repeats and two sounds to morph between.</p>
+      </div>
+      <div class="pads" role="group" aria-label="Pick a pad to see its screen" data-alt="Screen of">
+        <button type="button" style="--c: #ff8a2a" data-img="../img/pad-br8.png" data-txt="TR-style drums with 16 modeled instruments. Each has its own length, accents, repeats and two sounds to morph between." aria-pressed="true">BR-8</button>
+        <button type="button" style="--c: #ff6b8f" data-img="../img/pad-bp1.png" data-txt="Sampler: record or load a take, chop it into 16 pads and it writes the sequence that plays it back." aria-pressed="false">BP-1</button>
+        <button type="button" style="--c: #c9c9d6" data-img="../img/pad-b303.png" data-txt="Acid bass with the panel of a TB-303: cutoff, resonance, and accent and slide per step." aria-pressed="false">BB-303</button>
+        <button type="button" style="--c: #e08a4a" data-img="../img/pad-bmini.png" data-txt="Three oscillators, mixer, filter and loudness, in the order of a Minimoog." aria-pressed="false">B-MINI</button>
+        <button type="button" style="--c: #38c9b4" data-img="../img/pad-bx7.png" data-txt="Six-operator FM with the 32 algorithms of a DX7 and its full editor." aria-pressed="false">BX-7</button>
+        <button type="button" style="--c: #b07bff" data-img="../img/pad-bittal.png" data-txt="Wavetables with two oscillators. Loads Vital presets from the browser." aria-pressed="false">BITTAL</button>
+        <button type="button" style="--c: #4a93ff" data-img="../img/pad-buno.png" data-txt="A polysynth with faders and chorus, like a Juno-6." aria-pressed="false">BUNO-6</button>
+        <button type="button" style="--c: #f0b860" data-img="../img/pad-cuerda.png" data-txt="Physically modeled strings: choose how and where they are plucked." aria-pressed="false">CUERDA</button>
+        <button type="button" style="--c: #8fd4ff" data-img="../img/pad-modal.png" data-txt="Physically modeled bars, bells and mallets." aria-pressed="false">MODAL</button>
+        <button type="button" style="--c: #ffe6ae" data-img="../img/pad-piano.png" data-txt="Waves computed from measurements of a Steinway. Twelve sounds, eight voices." aria-pressed="false">PIANO</button>
+        <button type="button" style="--c: #22c8b0" data-img="../img/pad-chords.png" data-txt="Sixteen white keys, sixteen chords of your scale. Hold a black key for a 7th, a 9th, a sus or an inversion." aria-pressed="false">CHORDS</button>
+        <button type="button" style="--c: #6df58a" data-img="../img/pad-steps.png" data-txt="The same sequencer on every note machine: black keys pick the note or chord, white keys place it." aria-pressed="false">STEPS</button>
+        <button type="button" style="--c: #ffc618" data-img="../img/pad-boxes.png" data-txt="Every step keeps its own chance, repeats, nudge and length." aria-pressed="false">CHANCE</button>
+        <button type="button" style="--c: #5aa2ff" data-img="../img/pad-loop.png" data-txt="A loop that grows while you record, with undo and redo, and one key to keep what you just played." aria-pressed="false">LOOP</button>
+        <button type="button" style="--c: #00e5f2" data-img="../img/pad-patterns.png" data-txt="Nine patterns with four scenes each. The change lands at the end of the bar." aria-pressed="false">PATTERNS</button>
+        <button type="button" style="--c: #ff621a" data-img="../img/pad-mixer.png" data-txt="Volume, filter, delay and reverb for the six tracks. The white keys mute and unmute." aria-pressed="false">MIXER</button>
       </div>
     </div>
-    <ul>
-      <li><b>Original code, written from scratch.</b> Only hardware facts from public FM-1 reverse engineering were used. <a href="docs/credits.html">Credits</a>.</li>
-      <li><b>Sounds computed live.</b> The firmware ships no third-party recorded audio; the community presets in the bank are freely licensed and credited.</li>
-      <li><b>Always with its source.</b> Any version that is distributed, modified ones included, has to publish its code.</li>
-      <li><b>Tested.</b> Over 600 automated checks run on every change.</li>
-    </ul>
+  </section>
+
+  <section class="band">
+    <h2 class="big">From a sample to a track</h2>
+    <p class="sub">The way of an MPC, with the controls of the FM-1.</p>
+    <ol class="flow">
+      <li><div class="screen"><img src="../img/pad-bp1.png" width="240" height="240" loading="lazy" alt="Screen of BP-1"></div><h3>Chop</h3><p>Load audio or sample what is playing. The BP-1 spreads it over 16 pads.</p></li>
+      <li><div class="screen"><img src="../img/pad-chords.png" width="240" height="240" loading="lazy" alt="Screen of CHORDS"></div><h3>Play</h3><p>Pick a scale and play full chords with one key, with no wrong notes.</p></li>
+      <li><div class="screen"><img src="../img/pad-steps.png" width="240" height="240" loading="lazy" alt="Screen of STEPS"></div><h3>Sequence</h3><p>Record live or place it step by step. Each track has its own length and speed.</p></li>
+      <li><div class="screen"><img src="../img/pad-patterns.png" width="240" height="240" loading="lazy" alt="Screen of PATTERNS"></div><h3>Build</h3><p>Launch patterns and scenes, mute tracks and glide between two settings with MORPH.</p></li>
+    </ol>
+  </section>
+
+  <section class="band">
+    <h2 class="big">It sounds like a bigger machine</h2>
+    <dl class="facts">
+      <div><dt>44.1 kHz and 24 bits</dt><dd>The machines and the mix run at the real rate of the codec, in floating point.</dd></div>
+      <div><dt>Everything is computed live</dt><dd>Drums and synths are synthesized note by note. The only recordings are the ones you chop in the sampler.</dd></div>
+      <div><dt>Master effects</dt><dd>Tape delay, reverb, compressor and oversampled saturation.</dd></div>
+      <div><dt>Nothing else to install</dt><dd>The firmware, your takes, sounds and backups are managed from Chrome or Edge.</dd></div>
+    </dl>
+  </section>
+
+  <section class="band">
+    <h2 class="big">Try it before you install it</h2>
+    <p class="sub">The emulator runs the same code as the FM-1. When you want it on the device, the installer does it over USB from the browser.</p>
+    <div class="status" role="note"><span><b>0.12.0-beta is a beta.</b> Tested on a single FM-1. If you come from 0.10 or older, the first start erases your saved patterns; takes and settings are kept. To move from Bubba to another firmware, go back to the factory one first, from the installer. <a href="docs/install.html">How to install and how to go back to the factory firmware</a>.</span></div>
+  </section>
+
+  <section class="band">
+    <h2 class="big">Free, with all its source</h2>
+    <p class="sub">Bubba Machine is released under the GPL-3.0 or later. It is written from scratch in C99, and more than 4,400 automated checks run on every change.</p>
+    <div class="cta">
+      <a class="btn" href="docs/contributing.html">How to contribute</a>
+      <a class="btn" href="https://github.com/Erbubar23/bubba-machine/issues">Report a problem</a>
+    </div>
   </section>
 
 </main>
@@ -135,16 +114,31 @@
   <div class="in">
     <div class="links">
       <a href="docs/changelog.html">Changelog</a>
+      <a href="docs/roadmap.html">Roadmap</a>
+      <a href="docs/audio.html">Audio</a>
       <a href="docs/development.html">Development</a>
       <a href="docs/credits.html">Credits</a>
       <a href="docs/conduct.html">Code of conduct</a>
       <a href="https://github.com/Erbubar23/bubba-machine/blob/main/LICENSE">GPL-3.0 license</a>
     </div>
-    <p>Bubba Machine 0.10.0-beta · © 2026 Erbubar23 · GPL-3.0-or-later.</p>
-    <p>M-VAVE and FM-1 are trademarks of their respective owners. This project is not affiliated with or endorsed by M-VAVE. Installing unofficial firmware is at your own risk.</p>
+    <p>Bubba Machine 0.12.0-beta · © 2026 Erbubar23 · GPL-3.0-or-later.</p>
+    <p>M-VAVE, FM-1, MPC, Maschine and the other machines mentioned are trademarks of their owners. This project is not affiliated with or endorsed by them. Installing unofficial firmware is at your own risk.</p>
   </div>
 </footer>
 
-<script>document.querySelectorAll('[data-lang]').forEach(function (a) { a.addEventListener('click', function () { try { localStorage.setItem('bm-lang', a.getAttribute('data-lang')); } catch (e) {} }); });</script>
+<script>
+document.querySelectorAll('[data-lang]').forEach(function (a) { a.addEventListener('click', function () { try { localStorage.setItem('bm-lang', a.getAttribute('data-lang')); } catch (e) {} }); });
+(function () {
+  var pads = document.querySelector('.pads'), img = document.getElementById('pantalla'), que = document.getElementById('que');
+  pads.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    pads.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    img.src = b.dataset.img; img.alt = pads.dataset.alt + ' ' + b.textContent;
+    var t = document.createElement('b'); t.textContent = b.textContent;
+    que.replaceChildren(t, b.dataset.txt);
+  });
+})();
+</script>
 </body>
 </html>

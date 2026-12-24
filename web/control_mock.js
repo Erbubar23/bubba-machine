@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Erbubar23
 // Un FM-1 de mentira para desarrollar la plataforma de control sin el aparato (control.html?mock=1).
-// Contesta los mismos SysEx que hal/fm1/fm1_consola.c con respuestas como las de la 0.10.0-beta:
+// Contesta los mismos SysEx que hal/fm1/fm1_consola.c con respuestas como las de la 0.12.0-beta:
 // 3 tomas, unos sonidos del usuario, el transporte parado. Las tomas y los borrados se guardan un
 // rato después, como en el aparato (un trabajo de flash al parar). window.bmMock deja tocar el estado
 // desde la consola del navegador o desde una prueba (bmMock.playing = 1, bmMock.busy = 1, …).
@@ -11,11 +11,12 @@ const SECTOR = 4096, ZONE = 25, TAKE_HDR = 128, REC_MAX = 49152, TAKES_CAP = 960
 const le32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
 const le16 = (v) => [v & 255, (v >> 8) & 255];
 const txt = (t, n) => { const a = new Array(n).fill(0); for (let i = 0; i < t.length && i < n; i++) a[i] = t.charCodeAt(i); return a; };
-const takeSect = (len) => Math.ceil((TAKE_HDR + len) / SECTOR);
+const takeBytes = (t) => (t.rate >= 24000 ? Math.ceil(t.len / 504) * 256 : t.len);
+const takeSect = (t) => Math.ceil((TAKE_HDR + takeBytes(t)) / SECTOR);   /* 24 kHz = grabada en el aparato, ADPCM */
 const sndSect = (size) => Math.ceil((size + 4) / SECTOR);
 
 const st = {
-  version: "0.10.0-beta", playing: 0, cpu: 38, dual: 0, heap: 96 * 1024, heapMin: 81 * 1024, busy: 0, late: 0,
+  version: "0.12.0-beta", playing: 0, cpu: 38, dual: 0, heap: 96 * 1024, heapMin: 81 * 1024, busy: 0, late: 0,
   takes: [{ len: 23851, bpm: 1610, bars: 1, pads: 8 }, { len: 16000, bpm: 1200, bars: 1, pads: 0 }, { len: 12000, bpm: 1280, bars: 1, pads: 0 },
     null, null, null, null, null],
   snds: [
@@ -23,16 +24,16 @@ const st = {
     { eng: 3, size: 88, fp: 0x31C2, name: "FAT LEAD", author: "" },
     { eng: 4, size: 88 + 32 * 156, fp: 0x7E10, name: "MY DX BANK", author: "" },
   ],
-  lang: null, boot: Date.now() - 754000, log: "Bubba Machine 0.10.0-beta\nflash: zona de tomas leida, 3 tomas\nnucleo 1: listo\naudio: sonando\n",
+  lang: null, boot: Date.now() - 754000, log: "Bubba Machine 0.12.0-beta\nflash: zona de tomas leida, 3 tomas\nnucleo 1: listo\naudio: sonando\n",
   buf: [], arena: [], refused: [],
   kit: new Uint8Array(0xC000).fill(0xFF),          /* la zona de la batería del usuario (0xB3000): vacía = de fábrica */
 };
 const KIT_LO = 0xB3000;
 
 function used() {
-  return st.takes.reduce((a, t) => a + (t ? takeSect(t.len) : 0), 0) + st.snds.reduce((a, s) => a + sndSect(s.size), 0);
+  return st.takes.reduce((a, t) => a + (t ? takeSect(t) : 0), 0) + st.snds.reduce((a, s) => a + sndSect(s.size), 0);
 }
-function takesLen() { return st.takes.reduce((a, t) => a + (t ? t.len : 0), 0); }
+function takesLen() { return st.takes.reduce((a, t) => a + (t ? takeBytes(t) : 0), 0); }
 function room() {
   if (st.takes.every(Boolean)) return 0;
   const free = (ZONE - used()) * SECTOR - TAKE_HDR, cap = TAKES_CAP - takesLen();
@@ -70,6 +71,12 @@ function answer(cmd, d) {
     for (let i = 0; i < n; i++) { const o = adr + i - KIT_LO; out.push(o >= 0 && o < st.kit.length ? st.kit[o] : 0xFF); }
     return [d[0], d[1], d[2], d[3], n, ...out];
   }
+  if (cmd === 0x25) {
+    const sub = d[0];
+    if (st.playing || st.busy) return [sub, 0, 0, 0, 0];
+    if (sub === 2) log("consola: respaldo restaurado (mock)");
+    return [sub, 1, 0, 0, 0];
+  }
   if (cmd === 0x24) {
     const sub = d[0], off = (d[1] << 24 | d[2] << 16 | d[3] << 8 | d[4]) >>> 0, body = d.slice(7);
     if (st.playing || st.busy) { st.refused.push([cmd, sub]); return [sub, 0, 0, 0, 0]; }
@@ -91,7 +98,7 @@ function answer(cmd, d) {
     if (sub === 0) return [0, 1, ...le32(st.heap), ...le32(st.heapMin), ...report()];
     if (sub === 1) {
       const t = st.takes[i];
-      return [1, 1, ...(t ? [1, i, ...le32(t.len), ...le16(t.bpm), t.bars, 64, t.pads, 0] : [0, i, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])];
+      return [1, 1, ...(t ? [1, i, ...le32(t.len), ...le16(t.bpm), t.bars, 64, t.pads, 0, ...le16(t.rate || RATE), ...le16(takeSect(t))] : [0, i, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])];
     }
     if (sub === 2) {
       const x = st.snds[i];

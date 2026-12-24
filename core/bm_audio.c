@@ -11,11 +11,19 @@
 #include "bm_drums.h"
 #include "bm_params.h"
 
+#ifdef __GCC_PI32V2__
+#define CMD_BARRIER() __asm__ volatile("csync" ::: "memory")
+#else
+#define CMD_BARRIER() __atomic_thread_fence(__ATOMIC_ACQ_REL)
+#endif
+
 bool bm_cmd_push(bm_cmdq *q, const bm_cmd *c)
 {
     uint16_t w = q->w, nw = (uint16_t)((w + 1) % BM_CMDQ_LEN);
+    CMD_BARRIER();
     if (nw == q->r) return false;          /* llena: se descarta (la UI lo reintenta) */
     q->q[w] = *c;
+    CMD_BARRIER();
     q->w = nw;
     return true;
 }
@@ -24,7 +32,9 @@ bool bm_cmd_pop(bm_cmdq *q, bm_cmd *c)
 {
     uint16_t r = q->r;
     if (r == q->w) return false;
+    CMD_BARRIER();
     *c = q->q[r];
+    CMD_BARRIER();
     q->r = (uint16_t)((r + 1) % BM_CMDQ_LEN);
     return true;
 }
@@ -41,6 +51,7 @@ void bm_audio_init(bm_ctx *c, bm_pattern *pat, bm_song *song, bm_cmdq *q, bm_aud
     bm_drm_init((float)BM_FS);
     bm_wv_init((float)BM_FS);
     bm_dsp_reset();
+    bm_bx7_fx_reset();
     c->scene_q = -1;
     for (int t = 0; t < BM_TRACKS; t++) {
         c->eng[t].ctx = c;
@@ -61,6 +72,7 @@ void bm_audio_init(bm_ctx *c, bm_pattern *pat, bm_song *song, bm_cmdq *q, bm_aud
     c->st.scene = 0xFF; c->st.scene_q = 0xFF;
     c->st.brk_slice = -1;
     c->st.smp_pos_src = -1;
+    c->cc_map[0] = 74; c->cc_map[1] = 71; c->cc_map[2] = 73; c->cc_map[3] = 72;
     for (int i = 0; i < 16; i++) c->st.gen_sl[i] = 0xFF;
 }
 
@@ -75,7 +87,9 @@ void bm_smp_rec_start(bm_ctx *c)
 {
     smp_voices_off(c, -1);
     c->smp_armed = 0; c->st.smp_armed = 0;
-    c->smp_rec = 1; c->smp_rec_pos = 0; c->smp_dec_acc = 0; memset(c->smp_z, 0, sizeof c->smp_z);
+    c->smp_rec = 1; c->smp_rec_adpcm = 1;
+    c->smp_rec_pos = 0; c->smp_dec_acc = 0; memset(c->smp_z, 0, sizeof c->smp_z);
+    bm_adpcm_enc_init(&c->smp_enc);
     c->punch_cur = c->punch_req = 0xFF;
     memset(c->mem->arena, 0, sizeof c->mem->arena);
     c->arena_busy = 1;
@@ -91,9 +105,12 @@ void bm_smp_rec_stop(bm_ctx *c)
     smp_voices_off(c, BM_TAKE_NEW);
     memset(m, 0, sizeof *m);
     m->data = (const int8_t *)c->mem->arena; m->len = len; m->gain = 64;
+    m->flags = c->smp_rec_adpcm ? BM_TAKE_F_ADPCM : 0;
+    m->rate = c->smp_rec_adpcm ? BM_SMP_REC_RATE : BM_SMP_RATE;
+    m->data_bytes = bm_take_data_bytes(m->flags, len);
     m->bpm_x10 = c->pat->meta.bpm_x10;
-    uint32_t bar = (uint32_t)BM_SMP_RATE * 2400u / m->bpm_x10;     /* muestras por compás */
-    uint32_t bars = (len + bar / 2) / bar;
+    uint32_t bar = (uint32_t)m->rate * 2400u / (m->bpm_x10 ? m->bpm_x10 : 1200u);     /* muestras por compás */
+    uint32_t bars = (len + bar / 2) / (bar ? bar : 1);
     m->bars = (uint8_t)(bars < 1 ? 1 : bars > 8 ? 8 : bars);
     m->kslice = m->sslice = 0xFF;
     c->st.smp_unsaved = 1; c->st.smp_len = len;
@@ -101,8 +118,6 @@ void bm_smp_rec_stop(bm_ctx *c)
 }
 
 /* ------------------------------------------------------------ MIDI de entrada */
-static uint8_t m_status, m_d1, m_have;
-
 static void midi_byte(bm_ctx *c, uint8_t b)
 {
     if (b >= 0xF8) {                        /* tiempo real */
@@ -127,15 +142,52 @@ static void midi_byte(bm_ctx *c, uint8_t b)
         }
         return;
     }
-    if (b & 0x80) { m_status = b; m_have = 0; return; }
-    if (!m_status) return;
-    if (!m_have) { m_d1 = b; m_have = 1; if ((m_status & 0xE0) == 0xC0) m_have = 0; return; }
-    m_have = 0;
-    uint8_t ch = m_status & 0x0F, ty = m_status & 0xF0;
+    if (b & 0x80) { c->midi_status = b; c->midi_have = 0; return; }
+    if (!c->midi_status) return;
+    uint8_t ch = c->midi_status & 0x0F, ty = c->midi_status & 0xF0;
+    if (ty == 0xC0) {                       /* Program Change (2 bytes: status + program) */
+        if (c->midi_pc && ch < BM_TRACKS) {
+            int prog = (int)c->midi_bank[ch] * 128 + (int)(b & 0x7F);
+            if (bm_is_tr(c->pat, ch)) bm_kit_apply(bm_trk_tr(c->pat, ch), prog);
+            else if (bm_engine_paged(c->pat->trk[ch].engine)) bm_preset_apply(c->pat, ch, prog);
+            c->pat->trk[ch].source = (uint8_t)(prog & 0x7F);
+            c->fmv_gen++;
+            c->st.edits++;
+        }
+        return;
+    }
+    if (ty == 0xD0) return;                 /* Channel Pressure (2 bytes): ignorado */
+    if (!c->midi_have) { c->midi_d1 = b; c->midi_have = 1; return; }
+    c->midi_have = 0;
     if (ch >= BM_TRACKS) return;           /* canales 1..6 = pistas */
-    if (ch == 1) m_d1 &= 7;                 /* sampler: la nota elige el slice */
-    if (ty == 0x90 && b) bm_live_note(c, ch, m_d1, b, 1);
-    else if (ty == 0x80 || (ty == 0x90 && !b)) bm_live_note(c, ch, m_d1, 0, 0);
+    if (ty == 0xB0) {                       /* Control Change: Bank Select, MIDI Learn y macros 0..3 */
+        uint8_t cc = c->midi_d1 & 0x7F, val = b & 0x7F;
+        if (cc == 0 || cc == 32) { c->midi_bank[ch] = val & 3u; return; }
+        if (c->midi_learn) {
+            uint8_t sl = c->learn_slot & 3u;
+            c->cc_map[sl] = cc;
+            c->midi_learn = 0;
+            c->st.last_cc = cc;
+            c->st.last_cc_slot = sl;
+            c->st.midi_learned++;
+            return;
+        }
+        for (int m = 0; m < 4; m++) {
+            if (c->cc_map[m] == cc) {
+                c->pat->trk[ch].macro[m] = val;
+                if (c->rec && c->playing) {
+                    int len = bm_trk_len(c->pat, ch, 0);
+                    int s = (int)(c->st.tn[ch] % (uint32_t)(len ? len : 16));
+                    c->pat->motion[ch][m][s] = val;
+                }
+                c->st.edits++;
+            }
+        }
+        return;
+    }
+    if (ch == 1) c->midi_d1 &= 7;          /* sampler: la nota elige el slice */
+    if (ty == 0x90 && b) bm_live_note(c, ch, c->midi_d1, b, 1);
+    else if (ty == 0x80 || (ty == 0x90 && !b)) bm_live_note(c, ch, c->midi_d1, 0, 0);
 }
 
 /* ------------------------------------------------------------ comandos */
@@ -165,7 +217,7 @@ static void apply(bm_ctx *c, const bm_cmd *k)
         if (k->a < BM_TRACKS && bm_is_grid(c->pat, k->a) && k->b < BM_LANES && k->c < BM_STEPS) {
             bm_tr *tr = bm_trk_tr(c->pat, k->a);
             uint8_t v = (uint8_t)k->u.i;
-            if (!(v & ST_ON)) { bm_tr_lock_clear_step(tr, k->c, k->b); v = 0; }
+            if (!(v & ST_ON)) { bm_tr_lock_clear_step(tr, k->c, k->b); bm_tr_ghost_set(tr, k->b, k->c, 0); v = 0; }
             else v = (uint8_t)((v & ~ST_LOCK) | (tr->st[k->b][k->c] & ST_LOCK));
             tr->st[k->b][k->c] = v;
         }
@@ -196,12 +248,143 @@ static void apply(bm_ctx *c, const bm_cmd *k)
         break;
     case CMD_SET_TRACK:
         if (k->a < BM_TRACKS && k->b < sizeof(bm_track) && k->b != offsetof(bm_track, engine)) {
-            ((uint8_t *)&c->pat->trk[k->a])[k->b] = k->c;
+            uint8_t v = k->c;
+            if (k->b == offsetof(bm_track, length)) v = (uint8_t)bm_clampi(v, 1, BM_STEPS);
+            else if (k->b == offsetof(bm_track, speed) && v >= SPD_COUNT) v = SPD_X1;
+            else if (k->b == offsetof(bm_track, midi_ch)) v &= 15u;
+            else if (k->b == offsetof(bm_track, qfree) && v > 3) v = 0;
+            else if (k->b == offsetof(bm_track, transpose) && v > 48) v = 48;
+            ((uint8_t *)&c->pat->trk[k->a])[k->b] = v;
             if (k->b == offsetof(bm_track, midi_out)) bm_engines_sync(c);
         }
         break;
     case CMD_SET_META:
-        if (k->b >= 2 && k->b < sizeof(bm_meta)) ((uint8_t *)&c->pat->meta)[k->b] = k->c;
+        if (k->b >= 2 && k->b < sizeof(bm_meta)) {
+            uint8_t v = k->c;
+            if (k->b == offsetof(bm_meta, swing)) v = (uint8_t)bm_clampi(v, 50, 75);
+            else if (k->b == offsetof(bm_meta, master) && v > 8) v = 8;
+            else if (k->b == offsetof(bm_meta, scale) && v >= BM_SCALES) v = 0;
+            else if (k->b == offsetof(bm_meta, root)) v %= 12;
+            else if (k->b == offsetof(bm_meta, transpose) && v > 48) v = 48;
+            ((uint8_t *)&c->pat->meta)[k->b] = v;
+        }
+        break;
+    case CMD_SET_PAD:
+        if (k->b == PAD_F_BULK) {
+            if (k->u.ptr) memcpy(c->pat->pad, k->u.ptr, sizeof c->pat->pad);
+            break;
+        }
+        if (k->a < BM_LANES) {
+            bm_pad *d = &c->pat->pad[k->a];
+            switch (k->b) {
+            case PAD_F_SRC: d->src = k->c; break;
+            case PAD_F_MODE: d->mode = (uint8_t)(k->c % PAD_MODES); break;
+            case PAD_F_PITCH: d->pitch = (uint8_t)bm_clampi(k->c, 0, 48); break;
+            case PAD_F_FLAGS: d->flags = k->c; break;
+            case PAD_F_ATK: d->attack = (uint8_t)bm_clampi(k->c, 0, 127); break;
+            case PAD_F_REL: d->release = (uint8_t)bm_clampi(k->c, 0, 127); break;
+            case PAD_F_LOOPS: d->loop_s = k->c; if (d->loop_e && d->loop_e <= d->loop_s) d->loop_e = (uint8_t)(d->loop_s + 1); break;
+            case PAD_F_LOOPE: d->loop_e = (k->c && k->c <= d->loop_s) ? (uint8_t)(d->loop_s + 1) : k->c; break;
+            case PAD_F_RANGE: {
+                uint32_t s = (uint32_t)(k->u.i & 0xFFFFu), n = (uint32_t)k->u.i >> 16;
+                if (k->c & 1u) { s <<= 1; n <<= 1; }
+                bm_pad_set_range(d, s, n);
+                break;
+            }
+            case PAD_F_CLEAR: bm_pad_clear(d); break;
+            case PAD_F_RESET:
+                d->pitch = 24; d->mode = PAD_ONESHOT; d->flags &= (uint8_t)~PAD_REV;
+                d->attack = 0; d->release = 20; d->loop_s = 0; d->loop_e = 0;
+                break;
+            case PAD_F_TAKE:
+                bm_pad_clear(d);
+                d->src = k->c;
+                bm_pad_set_range(d, 0, (uint32_t)k->u.i);
+                break;
+            default: break;
+            }
+        }
+        break;
+    case CMD_MORPH: {
+        bm_pattern *p = c->pat;
+        if (k->a == 0 || k->a == 1) {
+            uint8_t (*dst)[6] = k->a == 0 ? p->morph_a : p->morph_b;
+            for (int t = 0; t < BM_TRACKS; t++) {
+                for (int m = 0; m < 4; m++) dst[t][m] = p->trk[t].macro[m];
+                dst[t][4] = p->trk[t].djf;
+                dst[t][5] = p->trk[t].send;
+            }
+            p->morph_has |= (uint8_t)(1u << k->a);
+            if (p->morph_has == 1) memcpy(p->morph_b, p->morph_a, sizeof p->morph_b);
+            else if (p->morph_has == 2) memcpy(p->morph_a, p->morph_b, sizeof p->morph_a);
+            p->meta.morph = k->a == 0 ? 0 : 127;
+        } else if (k->a == 2) {
+            uint8_t mv = (uint8_t)bm_clampi(k->b, 0, 127);
+            p->meta.morph = mv;
+            if (p->morph_has) {
+                for (int t = 0; t < BM_TRACKS; t++) {
+                    for (int m = 0; m < 4; m++)
+                        p->trk[t].macro[m] = (uint8_t)((p->morph_a[t][m] * (127 - mv) + p->morph_b[t][m] * mv + 63) / 127);
+                    p->trk[t].djf  = (uint8_t)((p->morph_a[t][4] * (127 - mv) + p->morph_b[t][4] * mv + 63) / 127);
+                    p->trk[t].send = (uint8_t)((p->morph_a[t][5] * (127 - mv) + p->morph_b[t][5] * mv + 63) / 127);
+                }
+            }
+        }
+        break;
+    }
+    case CMD_SET_MOTION:
+        if (k->a < BM_TRACKS) {
+            if (k->b == 0xFF) memset(c->pat->motion[k->a], BM_LOCK_NONE, sizeof c->pat->motion[k->a]);
+            else if (k->b < BM_STEPS && k->c < 4) c->pat->motion[k->a][k->c][k->b] = (uint8_t)k->u.i;
+        }
+        break;
+    case CMD_MIDI_CFG:
+        c->midi_pc = k->a != 0;
+        c->midi_learn = k->b != 0;
+        c->learn_slot = k->c & 3u;
+        for (int m = 0; m < 4; m++) c->cc_map[m] = (uint8_t)((uint32_t)k->u.i >> (m * 8));
+        break;
+    case CMD_TR_EUC:                      /* la fila entera de una vez: 64 pasos sueltos no caben en la cola */
+        if (k->u.ptr && k->a < BM_TRACKS && bm_is_grid(c->pat, k->a) && k->b < BM_LANES) {
+            bm_tr *tr = bm_trk_tr(c->pat, k->a);
+            const uint8_t *src = (const uint8_t *)k->u.ptr;
+            for (int s = 0; s < k->c && s < BM_STEPS; s++) {
+                uint8_t v = src[s], old = tr->st[k->b][s];
+                bm_tr_ghost_set(tr, k->b, s, 0);
+                if (!(v & ST_ON)) { bm_tr_lock_clear_step(tr, s, k->b); v = 0; }
+                else if (old & ST_ON) v |= (uint8_t)(old & (ST_LOCK | ST_RAT_MASK | ST_FLAM));   /* el que sigue puesto conserva lo suyo */
+                tr->st[k->b][s] = v;
+            }
+        }
+        break;
+    case CMD_TR_EXTRA:
+        if (k->a < BM_TRACKS && bm_is_grid(c->pat, k->a) && k->b < BM_LANES) {
+            bm_tr *tr = bm_trk_tr(c->pat, k->a);
+            int l = k->b;
+            switch (k->c) {
+            case TRE_GHOST:
+                bm_tr_ghost_set(tr, l, k->u.i & 63, (k->u.i >> 8) & 1);
+                break;
+            case TRE_B_TUNE:  tr->ab[l].tune  = (uint8_t)bm_clampi(k->u.i, 0, 127); break;
+            case TRE_B_DECAY: tr->ab[l].decay = (uint8_t)bm_clampi(k->u.i, 0, 127); break;
+            case TRE_B_TONE:  tr->ab[l].tone  = (uint8_t)bm_clampi(k->u.i, 0, 127); break;
+            case TRE_B_COLOR: tr->ab[l].color = (uint8_t)bm_clampi(k->u.i, 0, 127); break;
+            case TRE_MORPH:   tr->morph[l]    = (uint8_t)bm_clampi(k->u.i, 0, 127); break;
+            case TRE_COPY_AB:
+                tr->ab[l].tune = tr->lane[l].tune; tr->ab[l].decay = tr->lane[l].decay;
+                tr->ab[l].tone = tr->lane[l].tone; tr->ab[l].color = tr->lane[l].color;
+                break;
+            case TRE_SWAP_AB: {
+                bm_lane_b tmp = tr->ab[l];
+                tr->ab[l].tune = tr->lane[l].tune; tr->ab[l].decay = tr->lane[l].decay;
+                tr->ab[l].tone = tr->lane[l].tone; tr->ab[l].color = tr->lane[l].color;
+                tr->lane[l].tune = tmp.tune; tr->lane[l].decay = tmp.decay;
+                tr->lane[l].tone = tmp.tone; tr->lane[l].color = tmp.color;
+                break;
+            }
+            default: break;
+            }
+        }
         break;
     case CMD_SET_BPM: c->pat->meta.bpm_x10 = (uint16_t)k->u.i; if (!c->ext_clock) bm_seq_set_bpm(c, (uint16_t)k->u.i); break;
     case CMD_TRACK_BULK:
@@ -213,7 +396,9 @@ static void apply(bm_ctx *c, const bm_cmd *k)
         if (k->a < BM_TRACKS) bm_track_clear_events(c->pat, k->a);
         break;
     case CMD_PLAY:
-        if (k->a == 0) bm_seq_stop(c); else bm_seq_start(c, k->a == 2);
+        if (k->a == 0) bm_seq_stop(c);
+        else if (k->a == 3 && !c->playing && !c->ext_clock) { c->count = c->st.count = BM_BAR_TICKS; c->acc_q16 = c->spt_q16; }   /* con un compás de cuenta */
+        else bm_seq_start(c, k->a == 2);
         break;
     case CMD_PUNCH: c->punch_req = k->a; break;
     case CMD_FILL: c->fill = k->a; break;
@@ -233,7 +418,7 @@ static void apply(bm_ctx *c, const bm_cmd *k)
     case CMD_SCENE: bm_scene_cmd(c, k->a); break;
     case CMD_CHAIN: if (k->u.ptr) bm_chain_cmd(c, (const uint8_t *)k->u.ptr, k->a); break;
     case CMD_SMP_REC:
-        c->smp_cap = k->u.i > 0 && (uint32_t)k->u.i < BM_SMP_REC_MAX ? (uint32_t)k->u.i : BM_SMP_REC_MAX;
+        c->smp_cap = k->u.i > 0 && (uint32_t)k->u.i < BM_SMP_ADPCM_MAX ? (uint32_t)k->u.i : BM_SMP_ADPCM_MAX;
         c->st.smp_cap = c->smp_cap;
         if (k->a == 2 && !c->smp_rec) { c->smp_armed = 1; c->st.smp_armed = 1; }
         else if (k->a == 1 && !c->smp_rec) bm_smp_rec_start(c);
@@ -247,17 +432,20 @@ static void apply(bm_ctx *c, const bm_cmd *k)
             if (c->smp_rec) bm_smp_rec_stop(c);
             smp_voices_off(c, -1);
             c->smp_armed = 0; c->st.smp_armed = 0;
+            c->smp_rec_adpcm = 0;
             c->punch_cur = c->punch_req = 0xFF;
             memset(c->mem->arena, 0, sizeof c->mem->arena);
             c->arena_busy = 1; c->st.smp_unsaved = 0;
         } else if (c->arena_busy && !c->smp_rec && k->u.i > 0) {
-            c->smp_rec_pos = (uint32_t)k->u.i < BM_SMP_REC_MAX ? (uint32_t)k->u.i : BM_SMP_REC_MAX;
+            c->smp_rec_adpcm = (k->a == 2) ? 1 : 0;
+            uint32_t mx = c->smp_rec_adpcm ? BM_SMP_ADPCM_MAX : BM_SMP_REC_MAX;
+            c->smp_rec_pos = (uint32_t)k->u.i < mx ? (uint32_t)k->u.i : mx;
             bm_smp_rec_stop(c);
             uint16_t bpm = (uint16_t)(k->b << 8 | k->c);
             bm_smp_src *m = &c->smp[0];
             if (bpm >= 400 && bpm <= 2400 && m->len) {
                 m->bpm_x10 = bpm;
-                uint32_t bar = (uint32_t)BM_SMP_RATE * 2400u / bpm, bars = (m->len + bar / 2) / bar;
+                uint32_t bar = (uint32_t)(m->rate ? m->rate : BM_SMP_RATE) * 2400u / bpm, bars = (m->len + bar / 2) / (bar ? bar : 1);
                 m->bars = (uint8_t)(bars < 1 ? 1 : bars > 8 ? 8 : bars);
             }
         }
@@ -286,7 +474,7 @@ static void apply(bm_ctx *c, const bm_cmd *k)
         bm_pad_key(c, k->b, k->c ? k->c : 110, k->a);
         break;
     case CMD_SMP_PREVIEW:
-        bm_smp_preview(c, k->b, (uint32_t)k->u.i & 0xFFFFu, (uint32_t)k->u.i >> 16, k->a);
+        bm_smp_preview(c, k->b, ((uint32_t)k->u.i & 0xFFFFu) << (k->c & 1), ((uint32_t)k->u.i >> 16) << (k->c & 1), k->a);
         break;
     case CMD_CLONE:                       /* la máquina y el sonido de un canal en otro (sin pasar por el preset) */
         if (k->a < BM_TR_TRACKS || k->a >= BM_TRACKS || k->b < BM_TR_TRACKS || k->b >= BM_TRACKS || k->a == k->b) break;

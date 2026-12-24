@@ -12,10 +12,13 @@ revisa el paquete y copia el cargador oficial; paso 2: el cargador de M-VAVE pid
 entero y lo escribe. Solo se contestan pedidos dentro del paquete. El registro completo queda
 en build/fm1/instalar.log.
 """
-import argparse, os, struct, sys, time
+import argparse, hashlib, os, struct, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fm1_midi import Puerto, puertos  # noqa: E402
 import fwsc  # noqa: E402
+
+V15_HEAD_SHA256 = 'd9f43191777656de01c7bed4f9e9ba2e34e94832c5d2ed02c3fc7ab7a6d9bd67'
+LOADER_HEAD = bytes.fromhex('aaeb815820000000e14d0000410000007573625f6869645f6f74612e62696e00')
 
 HANDSHAKE = bytes([0xF0, 0x00, 0x32, 0x45, 0x00, 0x00, 0x00, 0x40, 0x7F, 0xF7])
 UPGRADE = bytes([0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7])
@@ -150,7 +153,15 @@ def main():
     a = ap.parse_args()
     raw = open(a.paquete, 'rb').read()
     img = bytes(fwsc.logica(raw))
-    fwsc.Flash(fwsc.Paquete(raw).flash())          # que se entienda antes de mandarlo
+    pkg = fwsc.Paquete(raw)
+    fl = pkg.flash()
+    fwsc.Flash(fl)                                 # que se entienda antes de mandarlo
+    ota = next((e for e in pkg.ents if e['type'] == 100), None)
+    if not ota or pkg.log[ota['off']:ota['off'] + 32] != LOADER_HEAD:
+        sys.exit('ERROR: el cargador ota.bin no es el oficial de M-VAVE')
+    head_sha = hashlib.sha256(fl[:0x4000]).hexdigest()
+    if head_sha != V15_HEAD_SHA256 and not (pkg.ident == 'FM-1_016' and len(fl) == 0x93000):
+        sys.exit('ERROR: el paquete cambia los primeros 16 KiB de arranque del FM-1')
     log = Registro()
     log('paquete %s: %s, imagen %d bytes' % (os.path.basename(a.paquete), fwsc.identidad(raw), len(img)))
 

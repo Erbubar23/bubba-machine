@@ -1,10 +1,12 @@
 # Instalar Bubba Machine
 
-## Estado actual: beta (0.6.1-beta)
+## Estado actual: beta (0.12.0-beta)
 
-Bubba Machine para el FM-1 tiene **firmware completo, con sonido**, un **firmware de diagnóstico** y un **instalador web**. Corre en el FM-1 del autor, pero es una **beta**: se probó en un solo aparato y todavía cambia mucho. **La 0.6.1-beta todavía no se probó en el aparato** (pasa las pruebas automáticas y el emulador; la 0.6.0-beta no debe instalarse: le faltaba RAM); si algo falla, se vuelve a la 0.5.0-beta o al firmware de fábrica desde el instalador. El avance técnico está en [`hal/fm1/README_PORT.md`](../hal/fm1/README_PORT.md).
+Bubba Machine es una **beta**. Corre en el FM-1 del autor, el único donde se ha probado. No se ha probado en los FM-1 nuevos con flash `UC25HQ80`.
 
-> **Lo que guardes puede perderse al actualizar.** Hasta la v1 no hay compatibilidad hacia atrás: si una versión nueva cambia cómo se guardan los patrones, la canción, los ajustes o las tomas, al primer arranque lo anterior se borra y vuelve la demo. Si algo te importa, grábalo por la salida de audio antes de actualizar.
+> **Si vienes de la 0.10 o de una anterior, el primer arranque borra tus patrones y escenas guardados**, y la 0.10 no permite respaldarlos. Las tomas, los sonidos y los ajustes se quedan. Si un patrón te importa, grábalo antes por la salida de audio.
+>
+> Desde la 0.12, haz un respaldo antes de actualizar: [Control](../web/control.html) › DEVICE › **Respaldo completo (.bmbak)**.
 
 Cada versión también se publica como `bubba-machine-<versión>.fwsc` en las [releases de GitHub](https://github.com/Erbubar23/bubba-machine/releases), para los instaladores que usan ese paquete (como el [FM-1 Firmware Hub](https://fm1.designburgapps.com/)).
 
@@ -15,13 +17,13 @@ Si no quieres arriesgar tu FM-1, usa el emulador (abajo): corre el mismo código
 1. Abre el [emulador](https://erbubar23.github.io/bubba-machine/emulador.html) en Chrome o Edge.
 2. Pulsa **Encender**. Arranca con una demo.
 3. Con el teclado de la computadora:
-   - **Espacio** es PLAY, **Enter** es REC y **Shift** es HOME (el modificador: mantenlo y gira SELECT para ir a otro canal).
+   - **Espacio** es PLAY, **Enter** es REC y **Shift** es HOME (el modificador: un toque regresa al mezclador).
    - Los números **1-9 y 0** son HOME, SEQ, EDIT, ENV, FX, SCL, ARP, SAVE, LFO y GLO, y las **flechas** son OCT− y OCT+.
    - Las filas **Z-/** y **Q-P** tocan las teclas del FM-1.
    - La **rueda del mouse** sobre una perilla la gira.
 4. En **Sampler y memoria** puedes cargar un WAV de hasta 3 s como toma nueva.
 
-El emulador corre exactamente el mismo código C que irá en el aparato.
+El emulador corre el mismo código C que el aparato.
 
 ## Cómo se instala
 
@@ -50,10 +52,10 @@ Cómo funciona por dentro:
 
 ## Volver al firmware de fábrica
 
-Hay tres caminos, del más cómodo al de emergencia:
+**Hazlo siempre antes de instalar otro firmware:** algunos instaladores ajenos no funcionan desde Bubba. Hay tres caminos, del más cómodo al de emergencia:
 
 - **Desde el mismo instalador**: elige **Firmware de fábrica** y pulsa **Recuperar el firmware de fábrica**.
-- **Con M-UPGRADE**, el actualizador oficial de M-VAVE. Bubba Machine se presenta como la versión 3 del FM-1 y habla el mismo protocolo, así que M-UPGRADE debería ofrecer la V15 (todavía sin probar).
+- **Con M-UPGRADE**, el actualizador oficial de M-VAVE. Bubba Machine se presenta como la versión 3 del FM-1 y habla el mismo protocolo, así que M-UPGRADE ofrece la V15. Varios usuarios lo han confirmado en Windows.
 - **Desde X0X o su modo seguro**, con su propio instalador.
 
 ## Si algo sale mal

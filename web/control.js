@@ -8,7 +8,7 @@
 //   SOUNDS: .vital, .syx y .bsnap (bsnap.js) · DRUM KIT: los golpes acústicos de la BR-8 (control_kit.js)
 //   SCREEN LANGUAGE: .bmlang · DEVICE: estado y registro
 // Con ?mock=1 habla con un FM-1 de mentira (control_mock.js), para desarrollar sin el aparato.
-import { pedir, enviar, puertos } from "./fm1_consola.js?v=3";
+import { pedir, enviar, puertos, crc32, crearBackup, restaurarBackup } from "./fm1_consola.js?v=4";
 import { vitalToBsnap, syxToBsnap, readBsnap, renameBsnap } from "./bsnap.js?v=2";
 import { decodificar, bpmDelNombre, adivinarBpm, compases, a8bits, escuchar, parar, Onda } from "./control_audio.js?v=1";
 import { EN, TX } from "./control_i18n.js?v=2";
@@ -23,7 +23,8 @@ const VITAL = ["B-MINI", "BITTAL", "BUNO-6"];
 const SECTOR = 4096, TAKE_HDR = 128, NTAKES = 8;
 const DEF = { rate: 16000, recMax: 49152, takesCap: 96000, zone: 102400, maxSnd: 12, langCap: 16384 };   /* core/bm_config.h */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const takeSect = (len) => Math.ceil((TAKE_HDR + len) / SECTOR);        /* bm_takes.c sectors_for */
+const takeBytes = (tk) => (tk.rate >= 24000 ? Math.ceil(tk.len / 504) * 256 : tk.len);   /* bm_take_data_bytes; takesLen y takesCap del informe van en bytes */
+const takeSect = (len) => Math.ceil((TAKE_HDR + len) / SECTOR);   /* bm_takes.c sectors_for: lo que se manda es PCM de 8 bits */
 const sndSect = (size) => Math.ceil((size + 4) / SECTOR);              /* bm_snap.c sectors_for (+ CRC) */
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const kb = (n) => Math.max(0, Math.round(n / 1024)) + " KB";
@@ -95,7 +96,8 @@ async function stats() {                       /* tools/fm1/consola.py CAMPOS */
 
 async function tomaEn(i) {
   const r = await pedir(acc, 0x23, [1, i]), b = r.slice(2);
-  return r[1] === 1 && b[0] ? { slot: i, len: le32(b, 2), bpm: le16(b, 6) / 10, bars: b[8], pads: b[10] } : null;
+  return r[1] === 1 && b[0] ? { slot: i, len: le32(b, 2), bpm: le16(b, 6) / 10, bars: b[8], pads: b[10],
+    rate: (b.length >= 16 && le16(b, 12)) || DEF.rate, sect: (b.length >= 16 && le16(b, 14)) || takeSect(le32(b, 2)) } : null;   /* 0.11: las grabadas aquí son ADPCM a 24 kHz */
 }
 async function leerTomas() { const t = []; for (let i = 0; i < NTAKES; i++) t.push(await tomaEn(i)); return t; }
 async function leerSonidos(n) {
@@ -161,7 +163,7 @@ function cmpVer(a, b) {
   for (let i = 1; i <= 3; i++) if (+x[i] !== +y[i]) return +x[i] - +y[i];
   return (x[4] ? 0 : 1) - (y[4] ? 0 : 1);
 }
-fetch("fm1/versiones.json", { cache: "no-cache" }).then((r) => r.json()).then((l) => {
+fetch("fm1/versiones.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((l) => {
   const e = l.find((v) => !/diag/i.test(v.archivo || ""));
   if (e) { ultima = verDe(e.archivo)[0] || null; render(); }
 }).catch(() => {});
@@ -189,7 +191,7 @@ function plan(extra) {
   let used = tk0 + sn0, tlen = D ? D.takesLen : 0, nUser = D ? D.nSnd : 0, frTk = 0, frSn = 0, added = 0;
   const bad = new Map(), slotOf = new Map(), t = T();
   for (const it of lista) {
-    if (it.k === "tdel" && valid[it.slot]) { valid[it.slot] = false; used -= takeSect(it.len); frTk += takeSect(it.len); tlen -= it.len; }
+    if (it.k === "tdel" && valid[it.slot]) { valid[it.slot] = false; const n = it.sect || takeSect(it.len); used -= n; frTk += n; tlen -= takeBytes(it); }
     else if (it.k === "sdel") { used -= it.sect; frSn += it.sect; nUser--; }
     else if (it.k === "tadd") {
       const s = valid.indexOf(false), need = takeSect(it.len);
@@ -224,7 +226,7 @@ async function conReintento(fn) {
   }
   throw fallo(T().fBusy);
 }
-const cuenta = (l, fp) => l.filter((s) => s.fp === fp).length;
+const cuenta = (l, fp, eng) => l.filter((s) => s.fp === fp && (eng == null || s.eng === eng)).length;
 
 async function ejecutar(it, av) {
   const t = T();
@@ -254,7 +256,7 @@ async function ejecutar(it, av) {
       if (r[1] !== 1) throw Object.assign(new Error("refused"), { code: "rejected", step: 0 });
     });
     const l1 = await leerSonidos((await informe()).nSnd);
-    if (cuenta(l1, it.fp) >= cuenta(l0, it.fp)) throw fallo(t.fNotDone);
+    if (cuenta(l1, it.fp, it.eng) >= cuenta(l0, it.fp, it.eng)) throw fallo(t.fNotDone);
   } else if (it.k === "sadd") {
     const l0 = await leerSonidos((await informe()).nSnd);
     try { await conReintento(() => enviar(acc, 0x22, it.bytes, av)); } catch (e) {
@@ -262,7 +264,7 @@ async function ejecutar(it, av) {
       throw e;
     }
     const l1 = await leerSonidos((await informe()).nSnd);
-    if (cuenta(l1, it.fp) <= cuenta(l0, it.fp)) throw fallo(t.fNotSaved);
+    if (cuenta(l1, it.fp, it.eng) <= cuenta(l0, it.fp, it.eng)) throw fallo(t.fNotSaved);
     ver.snds.add(it.fp);
   } else if (it.k === "kit") {
     const cur = (await KIT.leerKit(pedir, acc)) || new Array(KIT.SLOTS).fill(null), fin = [];
@@ -456,7 +458,7 @@ function describir(it, P) {
 }
 
 function renderTakes(P) {
-  const t = T(), rate = P.rate;
+  const t = T();
   let h = "";
   for (let s = 0; s < NTAKES; s++) {
     const tk = dev ? dev.takes[s] : null;
@@ -469,10 +471,10 @@ function renderTakes(P) {
         `<div class="m">${esc(add.file)}</div>${add.st === "pend" ? badge("p", del && tk ? t.bReplace : t.bNew) : ""}${del && tk ? estadoItem(del, P) : ""}${estadoItem(add, P)}` +
         `<div class="acts">${add.st !== "run" && !sending ? `<button type="button" class="small" data-undo="${add.id}">${t.bUndo}</button>` : ""}</div></div>`;
     } else if (del && tk) {
-      h += `<div class="slot gone" data-slot="${s}">${n}<div class="v">${sec(tk.len, rate)}</div><div class="m">${esc(bars(tk.bars, tk.bpm))}</div>` +
+      h += `<div class="slot gone" data-slot="${s}">${n}<div class="v">${sec(tk.len, tk.rate)}</div><div class="m">${esc(bars(tk.bars, tk.bpm))}</div>` +
         `${del.st === "pend" ? badge("p", t.bDel) : ""}${estadoItem(del, P)}<div class="acts">${del.st !== "run" && !sending ? `<button type="button" class="small" data-undo="${del.id}">${t.bUndo}</button>` : ""}</div></div>`;
     } else if (tk) {
-      h += `<div class="slot" data-slot="${s}">${n}<div class="v">${sec(tk.len, rate)}</div><div class="m">${esc(bars(tk.bars, tk.bpm))}</div>` +
+      h += `<div class="slot" data-slot="${s}">${n}<div class="v">${sec(tk.len, tk.rate)}</div><div class="m">${esc(bars(tk.bars, tk.bpm))}</div>` +
         `<div class="m">${tk.pads ? esc(t.pads(tk.pads)) : ""}</div>${ver.takes.has(s) ? badge("ok", t.bOk) : ""}` +
         `<div class="acts"><button type="button" class="small" data-pick="${s}" aria-label="${esc(t.aReplace(s + 1))}">${t.bReplaceB}</button>` +
         `<button type="button" class="small del" data-tdel="${s}" aria-label="${esc(t.aDel("TAKE " + (s + 1)))}">${t.bDelete}</button></div></div>`;
@@ -692,7 +694,7 @@ document.addEventListener("click", (ev) => {
   if (b.dataset.undo) quitar(+b.dataset.undo);
   else if (b.dataset.tdel !== undefined) {
     const s = +b.dataset.tdel, tk = dev && dev.takes[s];
-    if (tk && !pend.some((x) => x.k === "tdel" && x.slot === s)) agregar({ k: "tdel", slot: s, len: tk.len });
+    if (tk && !pend.some((x) => x.k === "tdel" && x.slot === s)) agregar({ k: "tdel", slot: s, len: tk.len, rate: tk.rate, sect: tk.sect });
   } else if (b.dataset.sdel !== undefined) {
     const s = dev && dev.snds.find((x) => x.idx === +b.dataset.sdel);
     if (s && !pend.some((x) => x.k === "sdel" && x.fp === s.fp)) agregar({ k: "sdel", eng: s.eng, fp: s.fp, name: s.name, sect: s.sect });
@@ -782,9 +784,9 @@ function notaToma() {
   $("tbars").textContent = (bars ? t.barsAt(bars, bpmX10() / 10) : "") + (tCur.bpmSrc === "guess" ? " · " + t.guessed : tCur.bpmSrc === "name" ? " · " + t.fromName : "");
   const extra = [{ id: -1, k: "tadd", len }];
   const tk = tCur.target != null && dev ? dev.takes[tCur.target] : null;
-  if (tk && !pend.some((x) => x.k === "tdel" && x.slot === tCur.target)) extra.unshift({ id: -2, k: "tdel", slot: tCur.target, len: tk.len });
+  if (tk && !pend.some((x) => x.k === "tdel" && x.slot === tCur.target)) extra.unshift({ id: -2, k: "tdel", slot: tCur.target, len: tk.len, rate: tk.rate, sect: tk.sect });
   const P = plan(extra), bad = P.bad.get(-1);
-  const rep = tk ? t.replaces(tCur.target + 1, sec(tk.len, tCur.rate)) + " " : "";
+  const rep = tk ? t.replaces(tCur.target + 1, sec(tk.len, tk.rate)) + " " : "";
   $("tnote").className = "note " + (bad ? "bad" : "ok");
   $("tnote").textContent = rep + (bad || t.fitsTake("TAKE " + String(P.slotOf.get(-1) + 1).padStart(2, "0"), kb(P.freeB)));
   $("tok").disabled = sending;
@@ -802,7 +804,7 @@ $("tok").addEventListener("click", () => {
   const it = { k: "tadd", bytes, len: bytes.length, bpm10: b10, bars: compases(bytes.length, b10, tCur.rate), rate: tCur.rate, file: tCur.file.name };
   const tk = tCur.target != null && dev ? dev.takes[tCur.target] : null;
   if (tk && !pend.some((x) => x.k === "tdel" && x.slot === tCur.target)) {
-    agregar({ k: "tdel", slot: tCur.target, len: tk.len });
+    agregar({ k: "tdel", slot: tCur.target, len: tk.len, rate: tk.rate, sect: tk.sect });
     it.link = null;
     agregar(it);
     pend[pend.length - 2].link = it.id;                 /* quitar la toma nueva también quita el borrado */
@@ -929,11 +931,15 @@ $("flang").addEventListener("change", async () => {
   $("flang").value = "";
   if (!f) return;
   const bytes = new Uint8Array(await f.arrayBuffer());
-  if (bytes.length < 20 || str(bytes, 0, 4) !== "BMLG") { aviso = ["bad", T().notLang]; render(); return; }
+  const sz = bytes.length >= 28 ? le32(bytes, 20) : 0;
+  const crc = bytes.length >= 28 ? le32(bytes, 24) : 0;
+  if (bytes.length < 28 || str(bytes, 0, 4) !== "BMLG" || sz !== bytes.length || crc32(bytes.subarray(28, sz)) !== crc) {
+    aviso = ["bad", T().notLang]; render(); return;
+  }
   ponerIdioma({ k: "lang", mode: "file", bytes, name: str(bytes, 8, 12) || f.name });
 });
 
-/* ---------------------------------------------------------------- DEVICE: el registro */
+/* ---------------------------------------------------------------- DEVICE: el registro y respaldo .bmbak */
 $("dlog").addEventListener("click", async () => {
   const pre = $("logtxt");
   if (!acc) return;
@@ -948,6 +954,37 @@ $("dlog").addEventListener("click", async () => {
     pre.textContent = new TextDecoder().decode(new Uint8Array(out)) || "—";
   } catch (e) { pre.textContent = porque(e); }
   pre.hidden = false; $("dlog").disabled = false;
+});
+$("bakdl").addEventListener("click", async () => {
+  if (!acc || sending) return;
+  sending = true; $("bakdl").disabled = $("bakup").disabled = true;
+  $("bakst").textContent = lang === "en" ? "Reading flash…" : "Leyendo flash…";
+  try {
+    const data = await crearBackup(acc, (p) => { $("bakst").textContent = Math.round(p * 100) + "%"; });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([data], { type: "application/octet-stream" }));
+    a.download = "bubba-fm1-backup-" + new Date().toISOString().slice(0, 10) + ".bmbak";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    $("bakst").textContent = lang === "en" ? "Backup saved." : "Respaldo descargado.";
+  } catch (e) { $("bakst").textContent = porque(e); }
+  finally { sending = false; $("bakdl").disabled = $("bakup").disabled = false; }
+});
+$("bakup").addEventListener("click", () => { if (acc && !sending) $("fbak").click(); });
+$("fbak").addEventListener("change", async () => {
+  const f = $("fbak").files[0]; $("fbak").value = "";
+  if (!f || !acc || sending) return;
+  const okMsg = lang === "en" ? "Restore full backup (patterns, takes, sounds, settings)? Stop playback first." : "¿Restaurar el respaldo completo (patrones, tomas, sonidos y ajustes)? Detén la reproducción primero.";
+  if (!confirm(okMsg)) return;
+  sending = true; $("bakdl").disabled = $("bakup").disabled = true;
+  $("bakst").textContent = lang === "en" ? "Restoring…" : "Restaurando…";
+  try {
+    const raw = new Uint8Array(await f.arrayBuffer());
+    await restaurarBackup(acc, raw, (p) => { $("bakst").textContent = Math.round(p * 100) + "%"; });
+    $("bakst").textContent = lang === "en" ? "Restored. Reboot FM-1 to load all patterns." : "Restaurado. Reinicia el FM-1 para cargar todos los patrones.";
+    await leer(true);
+  } catch (e) { $("bakst").textContent = porque(e); }
+  finally { sending = false; $("bakdl").disabled = $("bakup").disabled = false; }
 });
 
 /* ---------------------------------------------------------------- arranque */

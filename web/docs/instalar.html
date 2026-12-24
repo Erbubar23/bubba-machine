@@ -46,9 +46,9 @@
     <a href="diseno-0-2.html">Diseño 0.2</a></aside>
   <main class="doc">
 <h1 id="instalar-bubba-machine">Instalar Bubba Machine</h1>
-<h2 id="estado-actual-beta-061-beta">Estado actual: beta (0.6.1-beta)</h2>
-<p>Bubba Machine para el FM-1 tiene <strong>firmware completo, con sonido</strong>, un <strong>firmware de diagnóstico</strong> y un <strong>instalador web</strong>. Corre en el FM-1 del autor, pero es una <strong>beta</strong>: se probó en un solo aparato y todavía cambia mucho. <strong>La 0.6.1-beta todavía no se probó en el aparato</strong> (pasa las pruebas automáticas y el emulador; la 0.6.0-beta no debe instalarse: le faltaba RAM); si algo falla, se vuelve a la 0.5.0-beta o al firmware de fábrica desde el instalador. El avance técnico está en <a href="https://github.com/Erbubar23/bubba-machine/blob/main/hal/fm1/README_PORT.md"><code>hal/fm1/README_PORT.md</code></a>.</p>
-<blockquote><p><strong>Lo que guardes puede perderse al actualizar.</strong> Hasta la v1 no hay compatibilidad hacia atrás: si una versión nueva cambia cómo se guardan los patrones, la canción, los ajustes o las tomas, al primer arranque lo anterior se borra y vuelve la demo. Si algo te importa, grábalo por la salida de audio antes de actualizar.</p></blockquote>
+<h2 id="estado-actual-beta-0120-beta">Estado actual: beta (0.12.0-beta)</h2>
+<p>Bubba Machine es una <strong>beta</strong>. Corre en el FM-1 del autor, el único donde se ha probado. No se ha probado en los FM-1 nuevos con flash <code>UC25HQ80</code>.</p>
+<blockquote><p><strong>Si vienes de la 0.10 o de una anterior, el primer arranque borra tus patrones y escenas guardados</strong>, y la 0.10 no permite respaldarlos. Las tomas, los sonidos y los ajustes se quedan. Si un patrón te importa, grábalo antes por la salida de audio.  Desde la 0.12, haz un respaldo antes de actualizar: <a href="../control.html">Control</a> › DEVICE › <strong>Respaldo completo (.bmbak)</strong>.</p></blockquote>
 <p>Cada versión también se publica como <code>bubba-machine-&lt;versión&gt;.fwsc</code> en las <a href="https://github.com/Erbubar23/bubba-machine/releases">releases de GitHub</a>, para los instaladores que usan ese paquete (como el <a href="https://fm1.designburgapps.com/">FM-1 Firmware Hub</a>).</p>
 <p>Si no quieres arriesgar tu FM-1, usa el emulador (abajo): corre el mismo código.</p>
 <h2 id="mientras-tanto-el-emulador">Mientras tanto: el emulador</h2>
@@ -59,7 +59,7 @@ Pulsa <strong>Encender</strong>. Arranca con una demo.
 </li><li>
 Con el teclado de la computadora:
 <ul><li>
-<strong>Espacio</strong> es PLAY, <strong>Enter</strong> es REC y <strong>Shift</strong> es HOME (el modificador: mantenlo y gira SELECT para ir a otro canal).
+<strong>Espacio</strong> es PLAY, <strong>Enter</strong> es REC y <strong>Shift</strong> es HOME (el modificador: un toque regresa al mezclador).
 </li><li>
 Los números <strong>1-9 y 0</strong> son HOME, SEQ, EDIT, ENV, FX, SCL, ARP, SAVE, LFO y GLO, y las <strong>flechas</strong> son OCT− y OCT+.
 </li><li>
@@ -70,7 +70,7 @@ La <strong>rueda del mouse</strong> sobre una perilla la gira.
 </li><li>
 En <strong>Sampler y memoria</strong> puedes cargar un WAV de hasta 3 s como toma nueva.
 </li></ol>
-<p>El emulador corre exactamente el mismo código C que irá en el aparato.</p>
+<p>El emulador corre el mismo código C que el aparato.</p>
 <h2 id="cómo-se-instala">Cómo se instala</h2>
 <p>Es <strong>plug and play</strong>: hace falta una computadora con <strong>Chrome o Edge</strong> (Web MIDI) y un <strong>cable USB de datos</strong>. Nada más.</p>
 <ol><li>
@@ -99,11 +99,11 @@ El arranque del chip y los datos del aparato (por encima de <code>0xED000</code>
 El paquete se niega a instalarse si el arranque del aparato no es idéntico al del archivo.
 </li></ul>
 <h2 id="volver-al-firmware-de-fábrica">Volver al firmware de fábrica</h2>
-<p>Hay tres caminos, del más cómodo al de emergencia:</p>
+<p><strong>Hazlo siempre antes de instalar otro firmware:</strong> algunos instaladores ajenos no funcionan desde Bubba. Hay tres caminos, del más cómodo al de emergencia:</p>
 <ul><li>
 <strong>Desde el mismo instalador</strong>: elige <strong>Firmware de fábrica</strong> y pulsa <strong>Recuperar el firmware de fábrica</strong>.
 </li><li>
-<strong>Con M-UPGRADE</strong>, el actualizador oficial de M-VAVE. Bubba Machine se presenta como la versión 3 del FM-1 y habla el mismo protocolo, así que M-UPGRADE debería ofrecer la V15 (todavía sin probar).
+<strong>Con M-UPGRADE</strong>, el actualizador oficial de M-VAVE. Bubba Machine se presenta como la versión 3 del FM-1 y habla el mismo protocolo, así que M-UPGRADE ofrece la V15. Varios usuarios lo han confirmado en Windows.
 </li><li>
 <strong>Desde X0X o su modo seguro</strong>, con su propio instalador.
 </li></ul>
@@ -128,7 +128,7 @@ py -3 tools/fm1/rescate.py restaurar FM-1.fwsc</code></pre>
 </div>
 <footer>
   <div class="in">
-    <p>Bubba Machine 0.6.1-beta · GPL-3.0-or-later · M-VAVE y FM-1 son marcas de sus respectivos dueños; este proyecto no está afiliado a M-VAVE.</p>
+    <p>Bubba Machine 0.12.0-beta · GPL-3.0-or-later · M-VAVE y FM-1 son marcas de sus respectivos dueños; este proyecto no está afiliado a M-VAVE.</p>
   </div>
 </footer>
 <script>document.querySelectorAll('[data-lang]').forEach(function (a) { a.addEventListener('click', function () { try { localStorage.setItem('bm-lang', a.getAttribute('data-lang')); } catch (e) {} }); });</script>

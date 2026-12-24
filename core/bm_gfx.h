@@ -14,23 +14,27 @@
 
 #define RGB565(r, g, b) ((uint16_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3)))
 
-/* Paleta de Bubba Machine 0.6 (docs/DISENO_0.6.md §5.1): fondo negro carbón azulado, una rejilla
- * apenas visible y cuatro acentos de neón. Los nombres viejos se quedan con los colores nuevos. */
-#define C_BLACK   RGB565(10, 11, 16)      /* #0A0B10 Void Black: el fondo */
-#define C_DDGREY  RGB565(22, 25, 37)      /* #161925 la rejilla */
-#define C_DGREY   RGB565(44, 50, 71)
-#define C_GREY    RGB565(124, 134, 162)
-#define C_WHITE   RGB565(234, 246, 255)
-#define C_CYAN    RGB565(0, 240, 255)     /* #00F0FF Cyber Cyan: lo activo, las ondas, el cursor */
-#define C_ORANGE  RGB565(255, 138, 0)     /* #FF8A00 Neon Amber: valores, filtro, el paso que suena */
-#define C_RED     RGB565(255, 0, 85)      /* #FF0055 Laser Red: REC, saturación, mute */
-#define C_GREEN   RGB565(112, 255, 152)   /* #70FF98 Matrix Mint: notas largas, TIE */
-#define C_YELLOW  RGB565(255, 210, 63)
-#define C_TEMPO   C_YELLOW                /* el tempo: su propio color, no el de un canal (0.7) */
-#define C_PINK    RGB565(255, 43, 214)    /* magenta */
-#define C_VIOLET  RGB565(157, 123, 255)
-#define C_BLUE    RGB565(61, 123, 255)
-#define C_ACID    RGB565(182, 255, 0)     /* verde ácido */
+/* Paleta activa (0 = NEON por defecto, 1 = STUDIO, 2 = AMBER, 3 = DAYLIGHT). */
+enum { BM_THEMES = 4 };
+extern uint16_t bm_pal[21];     /* 15 colores y los de las 6 máquinas */
+void bm_gfx_theme(int theme);
+void bm_gfx_machines(const uint8_t eng[6]);   /* el color de cada canal: el de la máquina que lleva (ENG_*) */
+
+#define C_BLACK   bm_pal[0]       /* fondo */
+#define C_DDGREY  bm_pal[1]       /* rejilla */
+#define C_DGREY   bm_pal[2]
+#define C_GREY    bm_pal[3]
+#define C_WHITE   bm_pal[4]
+#define C_CYAN    bm_pal[5]       /* activo, ondas, cursor */
+#define C_ORANGE  bm_pal[6]       /* valores, filtro, paso actual */
+#define C_RED     bm_pal[7]       /* REC, saturación, mute */
+#define C_GREEN   bm_pal[8]       /* notas largas, TIE */
+#define C_YELLOW  bm_pal[9]
+#define C_TEMPO   C_YELLOW        /* el tempo */
+#define C_PINK    bm_pal[10]      /* magenta */
+#define C_VIOLET  bm_pal[11]
+#define C_BLUE    bm_pal[12]
+#define C_ACID    bm_pal[14]      /* verde ácido */
 
 typedef struct {
     uint16_t *buf;          /* BM_LCD_W x BM_STRIP_H */

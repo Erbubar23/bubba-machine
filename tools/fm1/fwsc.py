@@ -31,6 +31,8 @@ docs/io/12-v15-reflash-proof.md; jl-misctools de kagaimiq (MIT), firmware/.
 import argparse, hashlib, os, struct, sys
 
 V15_SHA256 = 'db1642b2b6fa5c2cccb11ffd13878068bb28601678d3644049f99dc40e7edb8a'
+V15_HEAD_SHA256 = 'd9f43191777656de01c7bed4f9e9ba2e34e94832c5d2ed02c3fc7ab7a6d9bd67'
+LOADER_HEAD = bytes.fromhex('aaeb815820000000e14d0000410000007573625f6869645f6f74612e62696e00')
 BLOCKS, BLK, KEEP = 20, 0x30, 0x2F
 MARK_EMPTY = 0x7D
 ENTRY_POINT = 0x02000120
@@ -320,8 +322,16 @@ def leer(path):
 def oficial(path):
     raw = leer(path)
     sha = hashlib.sha256(raw).hexdigest()
-    if sha != V15_SHA256:
-        raise Error('%s no es el FM-1 V15 de M-VAVE (sha256 %s)' % (path, sha))
+    if sha == V15_SHA256:
+        return raw
+    p = Paquete(raw)
+    fl = p.flash()
+    ota = p.entrada(100)
+    if p.datos(ota)[:32] != LOADER_HEAD:
+        raise Error('%s no trae el cargador oficial de M-VAVE' % path)
+    head_sha = hashlib.sha256(fl[:0x4000]).hexdigest()
+    if head_sha != V15_HEAD_SHA256 and not (p.ident == 'FM-1_016' and len(fl) == 0x93000):
+        raise Error('%s no es un paquete base FM-1 V15/V16 válido (sha256 %s)' % (path, sha))
     return raw
 
 

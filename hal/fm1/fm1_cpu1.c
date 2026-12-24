@@ -207,14 +207,20 @@ static uint32_t vpus = 14u;                          /* measured on the FM-1 in 
 
 static void medir_vueltas(void)
 {
-    uint32_t hz = fm1_scan_ticks_hz();
+    uint32_t hz = fm1_scan_ticks_hz(), best = 0;
     if (hz < 1000000u || !fm1_scan_ticks())
         return;
-    uint32_t t0 = fm1_scan_now_ticks();
-    c1_listo(20000u, 0);
-    uint32_t d = fm1_scan_now_ticks() - t0, us = d / (hz / 1000000u);
-    if (us && d < hz) {
-        uint32_t v = 20000u / us;
+    /* tomar la menor de 3 pasadas para descartar cualquier interrupción en medio de la calibración */
+    for (int k = 0; k < 3; k++) {
+        uint32_t t0 = fm1_scan_now_ticks();
+        c1_listo(6000u, 0);
+        uint32_t d = fm1_scan_now_ticks() - t0;
+        if (d && d < hz && (!best || d < best))
+            best = d;
+    }
+    uint32_t us = best / (hz / 1000000u);
+    if (us) {
+        uint32_t v = 6000u / us;
         vpus = v < 4u ? 4u : v > 200u ? 200u : v;
     }
     fm1_stat[FM1_STAT_C1] = (fm1_stat[FM1_STAT_C1] & 0xFFFFu) | vpus << 16;

@@ -63,6 +63,7 @@ EMSCRIPTEN_KEEPALIVE uint8_t *bm_web_leds(void) { return sim.leds; }
 static int8_t smp_buf[BM_SMP_REC_MAX];
 EMSCRIPTEN_KEEPALIVE int8_t *bm_web_sampler(void) { return smp_buf; }
 EMSCRIPTEN_KEEPALIVE int bm_web_sampler_cap(void) { return (int)bm_app_rec_room(&app); }
+EMSCRIPTEN_KEEPALIVE int bm_web_sampler_rate(void) { return BM_SMP_RATE; }
 EMSCRIPTEN_KEEPALIVE int bm_web_bpm(void) { return app.pat.meta.bpm_x10; }
 EMSCRIPTEN_KEEPALIVE int bm_web_takes_free(void) { return (int)bm_takes_free(app.take); }      /* bytes = muestras */
 EMSCRIPTEN_KEEPALIVE int bm_web_takes_total(void) { return (int)(BM_TAKE_HI - BM_TAKE_LO); }
@@ -91,6 +92,7 @@ EMSCRIPTEN_KEEPALIVE int bm_web_midi_out(uint8_t *dst, int cap)
 
 /* Idioma de la pantalla: el JS deja un paquete .bmlang en lang_buf y lo carga (n = 0: lo quita). */
 EMSCRIPTEN_KEEPALIVE uint8_t *bm_web_lang_buf(void) { return lang_buf; }
+EMSCRIPTEN_KEEPALIVE int bm_web_lang_cap(void) { return (int)sizeof lang_buf; }
 EMSCRIPTEN_KEEPALIVE int bm_web_lang_load(int n)
 {
     if (!ready) return -1;
@@ -105,6 +107,7 @@ EMSCRIPTEN_KEEPALIVE int bm_web_lang_on(void) { return ready && app.set.lang && 
  * zona que comparten tomas y sonidos, como lo haría tools/fm1/sonido.py en el aparato. */
 static uint8_t sound_buf[BM_SNAP_MAX];
 EMSCRIPTEN_KEEPALIVE uint8_t *bm_web_sound_buf(void) { return sound_buf; }
+EMSCRIPTEN_KEEPALIVE int bm_web_sound_cap(void) { return (int)sizeof sound_buf; }
 EMSCRIPTEN_KEEPALIVE int bm_web_sound_load(int n)
 {
     if (!ready || n <= 0 || (uint32_t)n > sizeof sound_buf) return -1;

@@ -4,7 +4,8 @@
 // La página del instalador (instalar.html), plug and play: conectas el FM-1 y la página hace el
 // resto. Pide MIDI, lee el FM-1 (y lo vuelve a buscar cuando se conecta o se desconecta), elige la
 // versión más nueva de Bubba Machine y la baja ya armada (web/fm1/*.fwsc, el mismo paquete de la
-// release). Queda un botón: Instalar. La escritura la hace web/fm1_update.js. El idioma de la pantalla,
+// release). Queda un botón: Instalar. La escritura la hace web/fm1_update.js. Antes baja un
+// respaldo y al final carga el español. El idioma,
 // las tomas y los sonidos se administran después en la plataforma de control (control.html).
 //
 // El V15 de M-VAVE solo hace falta para volver al firmware de fábrica o para una versión sin
@@ -12,6 +13,7 @@
 // navegador ya guardó (IndexedDB) → fm1/local/FM-1.fwsc (tools/fm1/servir.py) → a mano.
 import { Actualizador, revisarPaquete, FalloFM1, V15_SHA256, sha256 } from "./fm1_update.js?v=5";
 import { armarPaquete } from "./fm1_pack.js?v=5";
+import { crearBackup, enviar, esperar } from "./fm1_consola.js?v=4";
 
 const EN = new URLSearchParams(location.search).get("lang") === "en";
 const T = {
@@ -32,6 +34,10 @@ const T = {
     pasos: { inicio: "Empezando…", revisa: "Paso 1 de 2: el FM-1 revisa el paquete…", cargador: "Esperando al cargador de actualización…", escribe: "Paso 2 de 2: escribiendo. No desconectes.", reinicio: "Reiniciando…", listo: "Listo." },
     hecho: (t) => `Listo: el FM-1 arrancó con ${t}.`, distinto: (t, p) => `Se escribió, pero el FM-1 dice ${t} en vez de ${p}.`,
     seguro: (n, d) => `Se va a instalar ${n} en ${d}.\n\nEs firmware beta, sin garantía. Lo guardado en el firmware actual se puede perder.\nNo desconectes el cable ni cierres la página hasta que diga «Listo».\n\n¿Instalar ahora?`,
+    respaldo: (p) => `Guardando un respaldo en Descargas… ${p}%`, sinrespaldo: (e) => `No se pudo hacer el respaldo (${e}).\n\n¿Instalar de todos modos? Lo guardado en el FM-1 se puede perder.`,
+    cancelado: "No se instaló nada.", idioma: (p) => `Cargando el español… ${p}%`,
+    conidioma: (t) => `Listo: el FM-1 arrancó con ${t}, en español.`, sinidioma: (t) => `Listo: el FM-1 arrancó con ${t}, pero el español no cargó. Ponlo desde la plataforma de control.`,
+    primero: "Primero se descarga un respaldo de lo que guardaste.\n",
     seguroF: (d) => `Se va a instalar el firmware de fábrica de M-VAVE (V15) en ${d}.\nNo desconectes el cable hasta que diga «Listo».\n\n¿Seguir?`,
     seguroC: (n) => `Se va a terminar de escribir ${n}.\nNo desconectes el cable hasta que diga «Listo».\n\n¿Seguir?`,
   },
@@ -52,6 +58,9 @@ const T = {
     pasos: { inicio: "Starting…", revisa: "Step 1 of 2: the FM-1 checks the package…", cargador: "Waiting for the update loader…", escribe: "Step 2 of 2: writing. Don't unplug.", reinicio: "Restarting…", listo: "Done." },
     hecho: (t) => `Done: the FM-1 started with ${t}.`, distinto: (t, p) => `Written, but the FM-1 reports ${t} instead of ${p}.`,
     seguro: (n, d) => `${n} will be installed on ${d}.\n\nThis is beta firmware, with no warranty. What the current firmware saved may be lost.\nDon't unplug the cable or close the page until it says "Done".\n\nInstall now?`,
+    respaldo: (p) => `Saving a backup to Downloads… ${p}%`, sinrespaldo: (e) => `The backup failed (${e}).\n\nInstall anyway? What the FM-1 saved may be lost.`,
+    cancelado: "Nothing was installed.",
+    primero: "A backup of what you saved is downloaded first.\n",
     seguroF: (d) => `M-VAVE's factory firmware (V15) will be installed on ${d}.\nDon't unplug the cable until it says "Done".\n\nContinue?`,
     seguroC: (n) => `${n} will finish being written.\nDon't unplug the cable until it says "Done".\n\nContinue?`,
   },
@@ -79,7 +88,11 @@ if (EN) {
 }
 
 // qué firmware es, por la versión que contesta al saludo
-const FIRMWARES = { 15: EN ? "the factory firmware (V15)" : "el firmware de fábrica (V15)", 3: "Bubba Machine", 900: "X0X", 910: "Felucca" };
+const FIRMWARES = {
+  15: EN ? "the factory firmware (V15)" : "el firmware de fábrica (V15)",
+  16: EN ? "the factory firmware (V16)" : "el firmware de fábrica (V16)",
+  3: "Bubba Machine", 900: "X0X", 910: "Felucca"
+};
 
 const $ = (id) => document.getElementById(id);
 const say = (t, cls = "") => { $("estado").textContent = t; $("estado").className = cls; };
@@ -323,6 +336,38 @@ $("fown").addEventListener("change", async (e) => {
   elegir(o);
 });
 
+// --------------------------------------------- antes y después de escribir ---
+// con Bubba Machine puesta: un .bmbak de patrones, tomas, sonidos y ajustes, a Descargas. false = no seguir
+async function respaldar() {
+  try {
+    say(T.respaldo(0), "info");
+    const d = await crearBackup(acc, (p) => { say(T.respaldo(Math.round(p * 100)), "info"); $("bar").value = p * 100; });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([d], { type: "application/octet-stream" }));
+    a.download = "bubba-fm1-backup-" + new Date().toISOString().slice(0, 16).replace(":", "") + ".bmbak";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    log("respaldo: " + a.download + ", " + d.length + " bytes");
+    return true;
+  } catch (e) {
+    log("respaldo: " + e.message);
+    return confirm(T.sinrespaldo(e.message));
+  }
+}
+
+// el paquete de español de esta misma versión (la página en inglés no toca el idioma)
+async function cargarIdioma() {
+  try {
+    const r = await fetch("lang/es.bmlang", { cache: "no-cache" });
+    if (!r.ok || !(await esperar(acc, 20000))) throw new Error(r.ok ? "el FM-1 no contestó" : "HTTP " + r.status);
+    const b = new Uint8Array(await r.arrayBuffer());
+    for (let k = 1; ; k++) {                      /* recién instalado puede estar escribiendo sus patrones: rechaza y se reintenta */
+      try { await enviar(acc, 0x21, b, (p) => say(T.idioma(Math.round(p * 100)), "info")); return true; }
+      catch (e) { if (k === 8) throw e; await new Promise((ok) => setTimeout(ok, 1500)); }
+    }
+  } catch (e) { log("idioma: " + e.message); return false; }
+}
+
 // ------------------------------------------------------------- escribir ---
 const guard = (e) => { e.preventDefault(); e.returnValue = ""; };
 async function correr(pkg, nombre, pregunta, fn) {
@@ -340,10 +385,13 @@ async function correr(pkg, nombre, pregunta, fn) {
     if (k === "escribe") $("bar").value = 10 + Math.min(88, (n / total) * 88);
   };
   try {
+    if (dev && !dev.ota && dev.version === 3 && !(await respaldar())) { say(T.cancelado, "info"); return; }
+    $("bar").value = 0;
     const fin = await fn(pkg, paso);
     $("bar").value = 100;
     if (fin !== pkg.ident) say(T.distinto(fin, pkg.ident), "bad");
-    else say(T.hecho(fin), "ok");
+    else if (EN || !/^Bubba Machine/.test(nombre)) say(T.hecho(fin), "ok");
+    else { const ok = await cargarIdioma(); say(ok ? T.conidioma(fin) : T.sinidioma(fin), "ok"); }
     if (/^Bubba Machine/.test(nombre)) $("despues").hidden = false;
   } catch (e) {
     say(e.message, "bad");
@@ -366,7 +414,7 @@ $("go").addEventListener("click", () => {
     correr(pkg, n, T.seguroC(n), (p, s) => up.continuar(p, s));
   } else if (sel) {
     const pkg = paqueteElegido();
-    const pregunta = sel.tipo === "fabrica" ? T.seguroF(dev ? dev.text : "FM-1") : T.seguro(sel.nombre, dev ? dev.text : "FM-1");
+    const pregunta = (dev && dev.version === 3 ? T.primero : "") + (sel.tipo === "fabrica" ? T.seguroF(dev ? dev.text : "FM-1") : T.seguro(sel.nombre, dev ? dev.text : "FM-1"));
     correr(pkg, sel.nombre, pregunta, (p, s) => up.instalar(p, s));
   }
 });

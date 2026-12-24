@@ -1,0 +1,14 @@
+{
+  "displayname": "Bubba Machine",
+  "author": "Erbubar23",
+  "what": "A groovebox in the spirit of an MPC or a Maschine: six tracks, ten machines. Chop a sample into 16 pads, play 16 chords from the white keys, and sequence with chance, repeats and nudge on every step. Drums, 303, FM, wavetable, poly, strings, mallets and piano, each with its own screen.",
+  "kinds": [
+    "groove"
+  ],
+  "image": "assets/card.png",
+  "color": "#ffc618",
+  "sounds": "licensed: community presets credited in docs/en/CREDITS.md, GPL-3.0 / Unlicense / CC0. No recordings",
+  "play": "https://erbubar23.github.io/bubba-machine/emulador.html?lang=en",
+  "editor": "https://erbubar23.github.io/bubba-machine/control.html?lang=en",
+  "cheat": "https://erbubar23.github.io/bubba-machine/en/docs/manual.html"
+}

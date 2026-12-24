@@ -12,6 +12,7 @@
 #include "bm_params.h"
 #include "bm_vpool.h"
 #include "bm_acid.h"
+#include "bm_phys.h"
 #include <math.h>
 
 /* the shared memory of the pool voices (core/bm_vpool.h) */
@@ -34,8 +35,8 @@ static int voice_prio(const bm_voice *v)
     return 2;                                         /* ataques recientes */
 }
 
-/* voces como máximo por máquina dentro del pool (BP-1 pads, BB-303, B-MINI, BX-7, BITTAL, BUNO-6) */
-static const uint8_t VCAP[ENG_COUNT] = {BM_V_DRUM_N, 6, 1, 1, 8, 4, 6};   /* BX-7: 8 voces (2026-10-21) */
+/* voces como máximo por máquina dentro del pool (BP-1 pads, BB-303, B-MINI, BX-7, BITTAL, BUNO-6, CUERDA, MODAL, PIANO) */
+static const uint8_t VCAP[ENG_COUNT] = {BM_V_DRUM_N, 6, 1, 1, 8, 4, 6, 4, 4, 8};   /* BX-7: 8 voces (2026-10-21) */
 
 bm_voice *bm_voice_get(bm_ctx *c, int track, uint8_t note, uint8_t vel, const uint8_t lk[4], uint8_t legato)
 {
@@ -316,7 +317,8 @@ static void drum_voice_start(bm_engine *e, bm_voice *v, uint8_t note, uint8_t ve
     bm_ctx *c = e->ctx;
     const bm_track *t = &c->pat->trk[e->track];
     int snd = note % BM_LANES;
-    const bm_lane *ln = &bm_trk_tr(c->pat, e->track)->lane[snd];
+    const bm_tr *tr = bm_trk_tr(c->pat, e->track);
+    const bm_lane *ln = &tr->lane[snd];
     memcpy(v->lk, lk, 4);
     v->active = 1; v->track = e->track; v->note = (uint8_t)snd; v->sound = (uint8_t)snd; v->vel = vel;
     v->stage = ENV_DEC; v->gate = 0; v->fade = 0; v->pend = 0; v->age = ++c->age;
@@ -324,15 +326,20 @@ static void drum_voice_start(bm_engine *e, bm_voice *v, uint8_t note, uint8_t ve
     v->gain = (uint8_t)bm_clampi(ln->level, 0, 127);
     v->env = 1 << 30;
     int model = ln->model % DRM_COUNT;
-    float semis = (float)(drum_mod(ln->tune, eff(v, t, 1)) - 64) * 0.375f;
+    int mp = tr->morph[snd] > 127 ? 127 : tr->morph[snd];
+    int btune  = mp ? (ln->tune  * (127 - mp) + tr->ab[snd].tune  * mp + 63) / 127 : ln->tune;
+    int bdecay = mp ? (ln->decay * (127 - mp) + tr->ab[snd].decay * mp + 63) / 127 : ln->decay;
+    int btone  = mp ? (ln->tone  * (127 - mp) + tr->ab[snd].tone  * mp + 63) / 127 : ln->tone;
+    int bcolor = mp ? (ln->color * (127 - mp) + tr->ab[snd].color * mp + 63) / 127 : ln->color;
+    float semis = (float)(drum_mod(btune, eff(v, t, 1)) - 64) * 0.375f;
     float hz = (float)bm_drm_base_hz[model] * exp2f(semis / 12.0f);
     /* lo orgánico (2026-10-26): ningún golpe sale idéntico, como en una máquina analógica: ±0.4 % de tono,
      * ±1 % de caída y ±3 % de golpe, al azar */
     float r[3];
     for (int i = 0; i < 3; i++) { hum_ = hum_ * 1664525u + 1013904223u; r[i] = (float)(int32_t)hum_ * (1.0f / 2147483648.0f); }
-    float dec = drum_mod(ln->decay, eff(v, t, 2)) / 127.0f + 0.01f * r[1], acc = vel / 127.0f * (1.0f + 0.03f * r[2]);
-    bm_drm_trigger((int)(v - c->voice), model, hz * (1.0f + 0.004f * r[0]), drum_mod(ln->tone, eff(v, t, 0)) / 127.0f,
-                   dec < 0.0f ? 0.0f : dec > 1.0f ? 1.0f : dec, drum_mod(ln->color, eff(v, t, 3)) / 127.0f, acc > 1.0f ? 1.0f : acc);
+    float dec = drum_mod(bdecay, eff(v, t, 2)) / 127.0f + 0.01f * r[1], acc = vel / 127.0f * (1.0f + 0.03f * r[2]);
+    bm_drm_trigger((int)(v - c->voice), model, hz * (1.0f + 0.004f * r[0]), drum_mod(btone, eff(v, t, 0)) / 127.0f,
+                   dec < 0.0f ? 0.0f : dec > 1.0f ? 1.0f : dec, drum_mod(bcolor, eff(v, t, 3)) / 127.0f, acc > 1.0f ? 1.0f : acc);
 }
 
 static void drum_note_on(bm_engine *e, uint8_t note, uint8_t vel)
@@ -392,10 +399,13 @@ const bm_engine_vt bm_eng_drum = {drum_init, drum_note_on, drum_note_off, common
  * Lo dispara el secuenciador (cada modo con la compuerta de un paso) o una tecla sostenida
  * (bm_pad_key): ONESHOT suena entero, KEY mientras se sostiene, THRU sigue por el resto de la
  * toma y LOOP repite el pad. */
-static int32_t smp_at(const bm_smp_src *m, int32_t i)
+static bm_adpcm_dec smp_dec[BM_VOICES];
+
+static int32_t smp_at(const bm_smp_src *m, int32_t i, bm_adpcm_dec *st)
 {
     if (i < 0 || (uint32_t)i >= m->len) return 0;
-    return (int32_t)m->data[i] << 8;
+    if (!(m->flags & BM_TAKE_F_ADPCM)) return (int32_t)m->data[i] << 8;
+    return bm_adpcm_at((const uint8_t *)m->data, m->len, m->flags, (uint32_t)i, st);
 }
 
 const bm_smp_src *bm_smp_take(const bm_ctx *c, int src)
@@ -421,11 +431,12 @@ static void pad_voice_start(bm_engine *e, bm_voice *v, uint8_t note, uint8_t vel
     const bm_pad *p = prev ? &c->preview_pad : &c->pat->pad[pi];
     const bm_smp_src *m = bm_smp_take(c, p->src);
     const bm_track *t = &c->pat->trk[1];
-    if (!m || !m->data || !p->len || p->start >= m->len) { v->active = 0; return; }
+    uint32_t ps0 = bm_pad_start(p), pl0 = bm_pad_len(p);
+    if (!m || !m->data || !pl0 || ps0 >= m->len) { v->active = 0; return; }
     memcpy(v->lk, lk, 4);
     v->active = 1; v->track = 1; v->note = (uint8_t)pi; v->sound = prev ? 0xFF : (uint8_t)pi; v->vel = vel;
     v->fade = 0; v->pend = 0; v->age = ++c->age;
-    uint32_t s = p->start, len = p->len;
+    uint32_t s = ps0, len = pl0;
     if (len > m->len - s) len = m->len - s;
     uint32_t off = (uint32_t)((uint64_t)len * eff(v, t, 3) * 9u / (127u * 10u));   /* START */
     s += off; len -= off;
@@ -437,8 +448,11 @@ static void pad_voice_start(bm_engine *e, bm_voice *v, uint8_t note, uint8_t vel
     v->choke = prev ? 0 : (c->pat->tr[1].lane[pi].choke & 3);
     uint32_t ratio = pad_rate(c, p, m, eff(v, t, 1));
     if (note & BRK_HALF) ratio >>= 1;
-    v->step = (uint32_t)(((uint64_t)c->smp_base_inc * ratio) >> 16);
+    uint32_t rate = m->rate ? m->rate : BM_SMP_RATE;
+    uint32_t base_inc = (uint32_t)(((uint64_t)rate << 16) / BM_FS);
+    v->step = (uint32_t)(((uint64_t)base_inc * ratio) >> 16);
     v->pos = 0; v->lp = 0;
+    bm_adpcm_dec_init(&smp_dec[(int)(v - c->voice)]);
     v->loopv = p->mode;
     v->gate = (uint8_t)held;
     v->ph[1] = 0; v->ph[2] = 0;                            /* LOOP: el tramo de sustain (relativo al inicio) */
@@ -516,13 +530,13 @@ void bm_smp_preview(bm_ctx *c, int src, uint32_t start, uint32_t len, int on)
     if (!on) {
         for (int i = 0; i < BM_VOICES; i++) {
             bm_voice *v = &c->voice[i];
-            if (v->active && v->track == 1 && v->gate && v->sound == 0xFF) pad_release(v);
+            if (v->active && v->track == 1 && v->sound == 0xFF) { v->gate = 0; v->phase = 0; v->stage = ENV_REL; }   /* corta ya, no al final de la toma */
         }
         return;
     }
     bm_pad_clear(&c->preview_pad);
     c->preview_pad.src = (uint8_t)src; c->preview_pad.mode = PAD_THRU;
-    c->preview_pad.start = (uint16_t)start; c->preview_pad.len = (uint16_t)len;
+    bm_pad_set_range(&c->preview_pad, start, len);
     pad_trigger(&c->eng[1], 0, 110, 1 | 2);
 }
 
@@ -542,7 +556,7 @@ static bool smp_process(bm_engine *e, int32_t *buf, uint16_t frames)
         if (!v->fade && v->age >= page) {                       /* el cabezal: la voz más nueva */
             uint32_t off = v->pos >> 16, span = v->end - v->start;
             if (off >= span) off = span ? span - 1 : 0;
-            ps = (int8_t)v->src; page = v->age;
+            ps = (int8_t)v->src; page = v->sound == 0xFF ? 0xFFFFFFFFu : v->age;   /* la escucha manda */
             pp = v->dir ? v->end - 1 - off : v->start + off;
         }
         int32_t a = bm_onepole_a[eff(v, t, 0)];
@@ -557,8 +571,16 @@ static bool smp_process(bm_engine *e, int32_t *buf, uint16_t frames)
             else if (off >= span) { voice_end(c, v); break; }                     /* suelto: hasta el final */
             int32_t idx = v->dir ? (int32_t)(v->end - 1 - off) : (int32_t)(v->start + off);
             int32_t s, dn = v->dir ? -1 : 1;
-            if (herm) s = hermite(smp_at(m, idx - dn), smp_at(m, idx), smp_at(m, idx + dn), smp_at(m, idx + 2 * dn), v->pos & 0xFFFF);
-            else s = lerp15(smp_at(m, idx), smp_at(m, idx + dn), v->pos & 0xFFFF);
+            bm_adpcm_dec *ds = &smp_dec[vi];
+            if (herm && !(m->flags & BM_TAKE_F_ADPCM))
+                s = hermite(smp_at(m, idx - dn, ds), smp_at(m, idx, ds), smp_at(m, idx + dn, ds), smp_at(m, idx + 2 * dn, ds), v->pos & 0xFFFF);
+            else if (v->dir && (m->flags & BM_TAKE_F_ADPCM)) {
+                int32_t s1 = smp_at(m, idx - 1, ds), s0 = smp_at(m, idx, ds);
+                s = lerp15(s0, s1, v->pos & 0xFFFF);
+            } else {
+                int32_t s0 = smp_at(m, idx, ds), s1 = smp_at(m, idx + dn, ds);
+                s = lerp15(s0, s1, v->pos & 0xFFFF);
+            }
             v->lp += ((s - v->lp) * a) >> 15;
             switch (v->stage) {
             case ENV_ATK: v->env += (int32_t)v->inc; if (v->env >= (1 << 30)) { v->env = 1 << 30; v->stage = ENV_SUS; } break;
@@ -569,8 +591,9 @@ static bool smp_process(bm_engine *e, int32_t *buf, uint16_t frames)
             int32_t out = (int32_t)(((int64_t)v->lp * (v->env >> 14)) >> 16);
             out = ((out * v->vel) >> 7) * v->gain >> 6;
             out = out * (int32_t)v->ph[0] / 100;
-            uint32_t left = span - off;                          /* micro-fade al final para que no haga click */
-            if (left < AT22(64) && v->loopv != PAD_LOOP) out = out * (int32_t)left / (int32_t)AT22(64);
+            uint32_t left = span - off;                          /* micro-fade al final (en muestras de la toma, <= span/4) */
+            uint32_t mf = span >= 192u ? 48u : span >> 2;
+            if (mf && left < mf && v->loopv != PAD_LOOP) out = out * (int32_t)left / (int32_t)mf;
             int fading = v->fade != 0;
             buf[i] += voice_fade_step(c, v, out);
             if (fading && v->fade == 0) break;     /* la voz cambió de dueño o terminó */
@@ -578,7 +601,7 @@ static bool smp_process(bm_engine *e, int32_t *buf, uint16_t frames)
             if (v->env < (1 << 14) && v->stage != ENV_ATK) { voice_end(c, v); break; }
         }
     }
-    c->st.smp_pos = pp; c->st.smp_pos_src = ps;
+    c->st.smp_pos = pp; c->st.smp_pos_src = ps; c->st.smp_prev = page == 0xFFFFFFFFu;
     return any;
 }
 
@@ -659,6 +682,9 @@ static int wv_mode(const bm_ctx *c, int t)
     const bm_track *tr = &c->pat->trk[t];
     if (tr->engine == ENG_MINI) return c->pat->prm[t][MN_MODE] ? WM_LEGATO : WM_MONO;
     if (tr->engine == ENG_BITTAL) return c->pat->prm[t][BT_MODE] % WM_MODES;
+    if (tr->engine == ENG_STRING) return c->pat->prm[t][ST_MODE] % WM_MODES;
+    if (tr->engine == ENG_MODAL) return c->pat->prm[t][MD_MODE] % WM_MODES;
+    if (tr->engine == ENG_PIANO) return c->pat->prm[t][PN_MODE] % WM_MODES;
     return WM_POLY;
 }
 
@@ -924,6 +950,94 @@ static void fm_init(bm_engine *e) { common_init(e); }
 
 const bm_engine_vt bm_eng_fm = {fm_init, fm_note_on, fm_note_off, common_set_macro, fm_process, fm_voice_start};
 
+/* ------------------------------------------------------------ modelado físico: CUERDA y MODAL (core/bm_phys.cpp), y PIANO (core/bm_piano.c) */
+static void phys_voice_start(bm_engine *e, bm_voice *v, uint8_t note, uint8_t vel, const uint8_t lk[4], uint8_t legato)
+{
+    bm_ctx *c = e->ctx;
+    const bm_track *t = &c->pat->trk[e->track];
+    memcpy(v->lk, lk, 4);
+    if (!legato || !v->active || v->track != e->track) legato = 0;
+    v->active = 1; v->track = e->track; v->note = note; v->vel = vel; v->gate = 1;
+    v->stage = ENV_ATK; v->fade = 0; v->pend = 0; v->age = ++c->age; v->env = 1 << 30;
+    uint8_t m[4];
+    wv_macros(v, t, m);
+    bm_phys_start((int)(v - c->voice), t->engine, (int)note_of(c, t, note), (float)vel / 127.0f, legato != 0, c->pat->prm[e->track], m);
+}
+
+static void phys_note_on(bm_engine *e, uint8_t note, uint8_t vel)
+{
+    bm_ctx *c = e->ctx;
+    uint8_t lk[4];
+    take_locks(e, lk);
+    uint8_t tie = e->legato_next;
+    e->legato_next = 0;
+    int mode = wv_mode(c, e->track);
+    if (mode != WM_POLY) held_on(e, note, track_gated(c, e->track));
+    if (mode != WM_POLY) {
+        bm_voice *best = NULL;
+        for (int i = 0; i < BM_VOICES; i++) {
+            bm_voice *v = &c->voice[i];
+            if (v->active && v->track == e->track && !v->fade && (!best || v->gate > best->gate || v->age > best->age)) best = v;
+        }
+        if (best) {
+            int leg = best->gate && (mode == WM_LEGATO || tie) ? 1 : 0;
+            phys_voice_start(e, best, note, vel, lk, (uint8_t)leg);
+            return;
+        }
+    }
+    bm_voice *v = bm_voice_get(c, e->track, note, vel, lk, 0);
+    if (v) phys_voice_start(e, v, note, vel, lk, 0);
+}
+
+static void phys_note_off(bm_engine *e, uint8_t note)
+{
+    bm_ctx *c = e->ctx;
+    int back = wv_mode(c, e->track) != WM_POLY ? held_off(e, note) : 0xFF;
+    for (int i = 0; i < BM_VOICES; i++) {
+        bm_voice *v = &c->voice[i];
+        if (v->pend && v->pend_track == e->track && v->pend_note == note) v->pend = 0;
+        if (v->active && v->track == e->track && v->note == note && v->gate) {
+            if (back != 0xFF) { phys_voice_start(e, v, (uint8_t)back, v->vel, v->lk, 1); continue; }
+            v->gate = 0; v->stage = ENV_REL;
+            bm_phys_release(i);
+        }
+    }
+}
+
+static bool phys_process(bm_engine *e, int32_t *buf, uint16_t frames)
+{
+    bm_ctx *c = e->ctx;
+    const bm_track *t = &c->pat->trk[e->track];
+    const uint8_t *prm = c->pat->prm[e->track];
+    bool any = false;
+    static float tmp2[2][BM_BLOCK];
+    float *tmp = tmp2[c->par_on ? (c->par_mask >> e->track) & 1 : 0];
+    for (int vi = 0; vi < BM_VOICES; vi++) {
+        bm_voice *v = &c->voice[vi];
+        if (!v->active || v->track != e->track) continue;
+        any = true;
+        uint8_t m[4];
+        wv_macros(v, t, m);
+        int alive = bm_phys_render(vi, t->engine, prm, m, tmp, frames);
+        if (alive < 0) { c->st.nan_fix++; alive = 0; }
+        if (!v->fade) for (uint16_t i = 0; i < frames; i++) buf[i] += (int32_t)(tmp[i] * WV_GAIN);
+        else
+            for (uint16_t i = 0; i < frames; i++) {
+                buf[i] += voice_fade_step(c, v, (int32_t)(tmp[i] * WV_GAIN));
+                if (!v->fade) { alive = v->active; break; }
+            }
+        if (v->active && v->track == e->track) {
+            v->env = (int32_t)(fminf(bm_phys_level(vi), 1.0f) * (float)(1 << 30));
+            if (!alive && !v->pend) v->active = 0;
+        }
+    }
+    return any;
+}
+
+static void phys_init(bm_engine *e) { common_init(e); }
+
+const bm_engine_vt bm_eng_phys = {phys_init, phys_note_on, phys_note_off, common_set_macro, phys_process, phys_voice_start};
+
 const bm_engine_vt *bm_engine_vt_for(int engine)
 {
     switch (engine) {
@@ -931,6 +1045,7 @@ const bm_engine_vt *bm_engine_vt_for(int engine)
     case ENG_ACID: return &bm_eng_acid;
     case ENG_DRUM: return &bm_eng_drum;
     case ENG_BREAK: return &bm_eng_sampler;
+    case ENG_STRING: case ENG_MODAL: case ENG_PIANO: return &bm_eng_phys;
     default: return &bm_eng_wave;
     }
 }

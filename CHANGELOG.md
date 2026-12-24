@@ -1,8 +1,56 @@
 # Cambios
 
-> **En pausa:** hasta una versión estable, los cambios y el manual se escriben solo en inglés ([docs/en](docs/en/CHANGELOG.md)). Este archivo queda como estaba en la 0.6.2.
+> Entre la 0.6.2 y la 0.11, el detalle de los cambios está solo en [inglés](docs/en/CHANGELOG.md).
 
 Todas las versiones de Bubba Machine. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y los números siguen [versionado semántico](https://semver.org/lang/es/): mientras la versión empiece con 0, cualquier versión menor puede cambiar la forma de tocar o el formato de los patrones.
+
+## [0.12.0-beta] - 2026-12-24
+
+**Seis canales, diez máquinas y una sola forma de tocarlas.** Bubba ahora se maneja como una MPC o una Maschine: cortas, tocas acordes, secuencias cada paso y lanzas el tema. La versión pública anterior era la 0.10, así que también trae todo lo de la 0.11.
+
+> **Si vienes de la 0.10 o de una anterior, el primer arranque borra una vez los patrones y escenas guardados** y escribe nueve de fábrica. La 0.10 no permite respaldarlos. Las tomas, los sonidos y los ajustes se quedan.
+
+### Límites conocidos
+- **Para pasar de Bubba a otro firmware, vuelve primero al de fábrica**, con el instalador web o M-UPGRADE. Algunos instaladores ajenos no funcionan desde Bubba (#6, #13).
+- Probada en un solo FM-1. Arranca y suena sin bloques de audio tarde, pero falta medir la carga con los seis canales y acordes repetidos.
+- Sin probar en los FM-1 nuevos con flash `UC25HQ80`.
+- Con el chorus prendido, en simulación crece un ruido agudo muy leve al pasar varios minutos.
+
+### Agregado
+- **CHORDS** (SCL otra vez): 16 blancas = 16 acordes de la escala, en tres juegos. Una negra sostenida da séptima, novena, sus o inversión.
+- **STEP BOXES** (SEQ otra vez): probabilidad, repeticiones, adelanto y largo de cada paso.
+- **LOOP:** largo exacto, de 1 a 4 compases, X2, /2, CLEAR, UNDO, REDO y KEEP, que escribe lo que acabas de tocar aunque no estuvieras grabando.
+- **Un loop que crece** mientras grabas, hasta cuatro compases, y cuenta de entrada.
+- **PIANO,** una máquina nueva con 12 sonidos y 8 voces.
+- **PATTERNS** muestra qué máquinas usa cada patrón.
+- **BP-1:** cortar tocando mientras suena la toma, copiar y pegar pads, borrar tomas, TEMPO y SENS.
+
+### Cambiado
+- **Una sola forma de tocar:** las blancas son los 16 pasos y las negras eligen qué va en ellos, en todas las máquinas de notas.
+- **HOME:** las blancas 11 a 16 callan canales y las negras 1 a 6 entran a las máquinas.
+- **Cada máquina con su cara:** la BX-7 con el visor y los algoritmos de una DX7, CUERDA como guitarra, MODAL como vibráfono, BITTAL con su tabla en relieve.
+- **SELECT** elige la fila que mueven las cuatro perillas.
+- **Cambiar de patrón guarda** lo que cambiaste. Si está sonando, se escribe al parar.
+- El detalle completo está en [inglés](docs/en/CHANGELOG.md).
+
+## [0.11.0-beta] - 2026-12-14
+
+**Rediseño integral hi-fi, motores físicos, sampler ADPCM 24 kHz, rendimiento en vivo y blindaje de estabilidad.**
+
+### Agregado
+- **Motores de modelado físico Plaits (`CUERDA` y `MODAL`)** seleccionables en T3–T6 sobre el pool compartido de voces, con 12 presets cada uno y panel completo.
+- **Master FX (`GLO` pág. 4 `TAPE AND COMP`):** Tape Delay (wow/flutter, filtro de tono y saturación de cinta), Compresor/Nivelador maestro y soft-clipper sobremuestreado 2×.
+- **Sampler `BP-1` mejorado:** codificación IMA-ADPCM de 4 bits a 24 kHz (hasta 4,03 s por toma / 7,87 s en total en 96 KiB), grabación directa al pad (`REC + pad`, estilo KO II) y `UNDO` de ediciones de pad.
+- **Batería `BR-8` mejorada:** Morph A/B por instrumento (`ENV` > `SOUND A / SOUND B / MORPH A-B`), notas fantasma (`GHOST`) en `LFO` y paso sostenido, y generador euclidiano + fills rápidos en `ARP`.
+- **Directo y modulación:** `HOME MORPH A-B` (tocar `HOME` en `HOME` alterna Mezclador / Morph A-B con filtro maestro) y `LFO > MOTION` (secuenciador de modulación de 4 macros por paso + grabación en vivo con `REC + PLAY`).
+- **MIDI:** Program Change / Bank Select y **MIDI Learn** configurables en `SYSTEM`.
+- **Interfaz y accesibilidad:** guía rápida contextual manteniendo `GLO`, 4 paletas de color (`NEON`, `STUDIO`, `AMBER`, `DAYLIGHT`) en `SYSTEM` y traducción al **100% en español** (`lang/es.bmlang`).
+- **Patrones de fábrica A04–A09:** 6 demos originales hi-fi (*Acid Techno*, *Synthwave*, *Electro FM*, *Wavetable Dub*, *Physical Acoustic*, *Deep House*) manteniendo *Around the World* en A01–A03.
+- **Hardware FM-1 2026 y Web Studio:** paquete oficial M-VAVE V15, init completo ST7789V, reloj CPU `360 / 320 MHz`, respaldo/restauración `.bmbak` en `control.html` (orden consola `0x25`), migración a `AudioWorkletNode` en `emulador.html`.
+- **Licencias y limpieza:** excepción de enlazado GPLv3 §7 para las bibliotecas del SDK AC79 de JieLi, aviso Apache-2.0 en `hal/fm1/sdk/`, eliminación de 21 binarios históricos obsoletos en `web/fm1/`.
+
+### Arreglado
+- Corrección de todos los hallazgos críticos y altos de la auditoría profunda en `core/`, `hal/fm1/` y `web/`: recuperación de 13,3 KiB de BSS, bloqueos Peterson + barreras `csync` en USB-MIDI y escaneo dual-core, handshake `pausando` en audio DMA, vaciado SPI antes de flash, curva real de batería ADC, protección anti-falso-UBOOT, validación de direcciones en consola `0x02`/`0x03`, byte NUL literal en `web/bsnap.js`, límites de heap WASM y validación CRC32 en `.bmlang`.
 
 ## [0.6.2-beta] - 2026-10-15
 

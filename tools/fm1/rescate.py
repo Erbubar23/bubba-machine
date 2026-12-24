@@ -40,6 +40,7 @@ LOADER_URL = ('https://raw.githubusercontent.com/kagaimiq/jl-uboot-tool/'
 LOADER_SHA256 = 'd41da6126760c9d66660bcc0cac8d27d221806c5e369a8036921efe68dca5376'
 LOADER_ADDR, LOADER_ARG = 0x1C02000, 0x0001          # RAM; argumento 1 = flash SPI NOR
 CHIP_KEY, FLASH_ID = 0x980F, 0x856014
+FLASH_IDS = {0x856014: 'Puya P25Q80H (1 MiB)', 0xB36014: 'UC25HQ80 (1 MiB)'}
 FLASH_SIZE, APP_LO, APP_HI = 0x100000, 0x4000, 0x93000
 SECTOR, IO = 0x1000, 512
 
@@ -217,9 +218,10 @@ def preparar(chip, prod, blob, say):
         chip.jump(LOADER_ADDR, LOADER_ARG)
         time.sleep(0.3)
     k, fid = chip.key(), chip.flash_id()
-    say('llave del chip %04X, flash %06X' % (k, fid))
-    if k != CHIP_KEY or fid != FLASH_ID:
-        raise Falla('no es el chip del FM-1 (se esperaba llave %04X y flash %06X): no se hizo nada' % (CHIP_KEY, FLASH_ID))
+    say('llave del chip %04X, flash %06X (%s)' % (k, fid, FLASH_IDS.get(fid, 'desconocida')))
+    if k != CHIP_KEY or fid not in FLASH_IDS:
+        esperados = ', '.join('%06X' % x for x in sorted(FLASH_IDS))
+        raise Falla('no es el chip del FM-1 (se esperaba llave %04X y flash %s): no se hizo nada' % (CHIP_KEY, esperados))
 
 
 def leer_todo(chip, say):

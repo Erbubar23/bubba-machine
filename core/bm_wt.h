@@ -34,6 +34,8 @@ static inline int bm_wt_spec_size(const uint8_t *t) { return 2 + (int)t[0] * bm_
 
 extern const uint16_t bm_wt_off[BM_WT_LEVELS];
 
+/* Búfer temporal compartido (8192 B, alineado a 4): evita 8 KiB fijos en BSS (en FM-1 usa app->snap_buf). */
+void bm_wt_set_scratch(void *buf);
 /* Arma la ranura desde un espectro (o la vacía si spec es NULL). Corre en la UI: ~10 ms. */
 void bm_wt_build(int slot, const uint8_t *spec);
 int  bm_wt_ready(int slot);

@@ -2,6 +2,82 @@
 
 Every version of Bubba Machine. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [semantic versioning](https://semver.org/): while the version starts with 0, any minor version may change how it plays or the pattern format.
 
+## [0.12.0-beta] - 2026-12-24
+
+**Six tracks, ten machines and one way of playing them all.** Bubba now works like an MPC or a Maschine: chop, play chords, sequence every step and launch the track. The public release before this one was 0.10, so it also brings everything in 0.11 below.
+
+> **Coming from 0.10 or older, the first start erases the saved patterns and scenes once** and writes nine factory patterns. 0.10 cannot back them up. Takes, sounds and settings are kept.
+
+### Known limits
+- **To move from Bubba to another firmware, go back to the factory one first**, with the web installer or M-UPGRADE. Some other installers do not work from Bubba (#6, #13).
+- Tested on a single FM-1. It starts and plays without late audio blocks, but the load with all six tracks and repeated chords has not been measured.
+- Not tested on the newer FM-1 with `UC25HQ80` flash.
+- With the chorus on, a faint high-frequency noise grows over several minutes in simulation.
+
+### Changed
+- **HOME keys swapped:** white 11-16 mute T1-T6 (hold = solo) and black 1-6 enter the machine in one tap (hold = only select it). White 1-9 are still the patterns and black 8-11 the scenes. HOME again goes MIXER > PATTERNS > MORPH A-B.
+- **SELECT picks the row the four knobs move.** Pages show up to three rows at once; the menu button again goes to the next page.
+- **B-MINI:** OSC (the three oscillators together), MIXER, FILTER and LOUD, with wooden sides and metal knobs. DRIVE is now on the panel. LFO starts with AMOUNT and says so when it is off.
+- **BUNO-6:** DCO, VCF and VCA with faders; the LFO page has its two destinations.
+- **BITTAL:** value cells and the wavetable in relief; the four macros are on the LFO button.
+- **SEQ is the same on every note machine:** white keys are the 16 steps, black 1-8 the notes of the scale (hold a step + a note = chord), 9-10 the bar, 11 switches the white keys between steps, ACCENT and GLIDE. With REC the keyboard is chromatic again. SEQ no longer goes back to the panel: use EDIT.
+- **The same pages on every note machine,** drawn the same way: SCL = KEYS (SCALE, ROOT, TRANSP, LATCH), ARP, SEQ = the four values of the step, SEQ again = LOOP, GLO = CHANNEL SETUP (MACHINE, MIDI CH, MIDI OUT, RESET). ACCENT and GLIDE per step moved from SCL to SEQ (black 11). No page has knobs that do nothing.
+- **FX:** row 1 the machine's effects, row 2 the channel's VOLUME, FILTER, DELAY and REVERB, as on HOME. DRIVE at 0 turns the distortion off; raising a send turns it on.
+- **LFO:** AMOUNT first, and the wave moves on screen at its real speed.
+- **BX-7:** hold OCT and turn SELECT to move an effect along the chain (it was SCL).
+- **REC on HOME** enters the machine and records there (the drums still record on HOME). Tapping an empty scene stores the mutes of now.
+- **Changing pattern saves what you changed,** patterns and scenes. While playing it waits in memory and goes to the flash, one pattern at a time, when you stop; if it does not fit, the pattern does not change. Mutes tapped live are not saved this way: SAVE keeps them.
+- **BR-8:** the sequencer stays as it was. Its other pages now look and work like every machine: four knobs with something to do, SELECT = row, ALGORITHM = instrument (MODEL on EDIT), PRESETS = kit. EDIT has the hit and the instrument, ENV shows SOUND A, SOUND B and MORPH together, SEQ again adds ALL LEN and SWING, and SCL has the knobs of the selected sound.
+- **BR-8 and BP-1, SCL:** black 1-8 select the sound, as on the other pages; only the white keys mute.
+- **BP-1:** EDIT = PAD and SAMPLE (tape); GLO = TAKES. A new take goes to the tape, not over a pad.
+
+- **BX-7:** its own face: display, red voice number, DATA ENTRY slider, the 32 algorithms and flat keys, on every page. EDIT goes VOICE > operator (its 16 values at once) > SCALING and CURVES > PITCH ENVELOPE; black 1-6 pick the operator.
+- **CUERDA and MODAL:** their own faces, a guitar and a vibraphone that show how and where they are struck.
+- **BP-1:** ENV shows its values in cells over the wave, like PAD; FX, LOOP and LENGTH share the frame of the other machines.
+- **A machine has one color** wherever it plays: it used to depend on the channel.
+
+### Added
+- **CHORDS (SCL again on the machines that play several notes):** 16 white keys = 16 chords of the scale, in three banks; hold a black key for 7th, 9th, SUS2, SUS4 or an inversion. SEQ places whole chords and writes their names.
+- **STEP BOXES (SEQ again on every note machine):** CHANCE, REPEAT, NUDGE and LENGTH per step. LOOP is now the third press of SEQ. Older firmware ignores the repeats of a pattern saved here.
+- **PIANO:** a new machine for T2-T5, with 12 sounds and 8 voices. Its waves are computed from measurements of a Steinway; it carries no recordings.
+- **LOOP on BR-8 and BP-1:** SEQ again opens LOOP (UNDO, REDO, KEEP, X2, /2, CLEAR, 1-4 bars) and once more LENGTH AND SPEED, where each sound keeps its own length.
+- **BR-8:** FX (VOLUME, FILTER, DELAY, REVERB) and GLO (KIT, SPEED, MIDI CH, MIDI OUT) pages, and the EUCLID page draws its steps.
+- **LOOP** (SEQ again): exact length, 1-4 bars, X2, /2, CLEAR and one UNDO / REDO, which also takes back the last recording.
+- **A growing loop:** REC on an empty channel grows bar by bar, up to 4, and REC closes it (less than half a bar is dropped).
+- **UNDO by lap:** while you overdub, UNDO takes back only the last time around.
+- **KEEP:** writes what you just played even if you were not recording.
+- **COUNT IN** (LOOP): one bar of clicks before recording from PLAY.
+- **PATTERNS** shows which machines each saved pattern uses.
+- **BP-1:** cut by tapping while the take plays, COPY / PASTE pads, DELETE takes, TEMPO and SENS.
+
+## [0.11.0-beta] - 2026-12-14
+
+**Hi-fi redesign: physical modeling engines, 24 kHz IMA-ADPCM sampler, live morphing & motion sequencing, 2026 FM-1 hardware support, and deep-audit stability hardening.**
+
+### Added
+- **Plaits physical modeling engines (`CUERDA` String & `MODAL`):** selectable on T3–T6 sharing the voice pool, with 12 presets each and full tabbed panel UI.
+- **Master FX (`GLO` page 4 `TAPE AND COMP`):** Tape Delay (wow/flutter, tone LP, tape saturation), Master Compressor & Leveler, and 2× oversampled soft-clipper.
+- **`BP-1` Sampler upgrade:** 4-bit IMA-ADPCM at 24 kHz (up to 4.03 s/take, 7.87 s total in 96 KiB flash), KO II-style direct sampling to pad (`REC + pad`), and pad edit `UNDO`.
+- **`BR-8` Drums upgrade:** Per-instrument Morph A/B (`SOUND A / SOUND B / MORPH A-B`), Ghost Notes, and Euclidean rhythm generator + quick fills (`ARP`).
+- **Live control & modulation:** `HOME MORPH A-B` crossfader mode (tap `HOME` while on `HOME`) and `LFO > MOTION` step modulation sequencer with live knob recording.
+- **MIDI:** Program Change / Bank Select and **MIDI Learn** in `SYSTEM`.
+- **UI & localization:** Contextual Quick Guide overlay on holding `GLO`, 4 subtle color palettes (`NEON`, `STUDIO`, `AMBER`, `DAYLIGHT`) in `SYSTEM`, and 100% Spanish translation (`lang/es.bmlang`).
+- **Factory patterns A04–A09:** 6 original hi-fi showcase patterns alongside *Around the World* in A01–A03.
+- **2026 FM-1 hardware & Web Studio:** M-VAVE V15 stock firmware support, full ST7789V LCD init, `360 / 320 MHz` CPU clock setting, 1-click `.bmbak` Full Backup & Restore (console opcode `0x25`), `AudioWorkletNode` in `emulador.html` (with `ScriptProcessorNode` fallback).
+- **Licensing & cleanup:** GPLv3 §7 Linking Exception for JieLi AC79 SDK static libraries, Apache-2.0 `NOTICE` in `hal/fm1/sdk/`, removed 21 obsolete historical binaries from `web/fm1/`.
+
+> On first boot 0.11 erases the saved patterns and scenes **once** and loads nine factory patterns. Takes and settings are kept. Make a `.bmbak` backup first if you want to be able to go back.
+
+### Fixed
+- **Takes recorded at 24 kHz no longer restart the ADPCM decoder on every sample**, forwards or in reverse.
+- **DRIVE keeps the highs:** only what the 2× clipper adds goes through its filters (it was losing 6 dB at 15 kHz at the factory setting).
+- **EUCLID** starts from the hits already in the pattern, and ROTATE, ACCENTS and FILL no longer erase steps placed by hand. Long patterns no longer drop steps.
+- **MOTION** reaches every note of a chord and every drum of the step, and an empty step no longer affects the next note.
+- **AUTO and CHOP** reach the end of takes longer than 2.7 s.
+- **Pad UNDO** brings LEVEL back and no longer writes one pattern's pads into another. A GHOST step that is turned off forgets it was GHOST.
+- **Control platform:** uploads are 16 kHz 8-bit again, as the firmware expects; take sizes and lengths come from the device report.
+- Resolved all deep-audit stability findings across `core/`, `hal/fm1/`, and `web/`: reclaimed 13.3 KiB BSS, Peterson dual-core locks + `csync` barriers, DMA pause handshake, SPI flush before flash writes, real battery ADC curve, anti-false-UBOOT boot protection, console memory bounds, literal NUL byte in `web/bsnap.js`, WASM buffer capacity guards, and `.bmlang` CRC32 check.
+
 ## [0.10.0-beta] - 2026-10-24
 
 **Every machine is its own instrument.** HOME was rebuilt from scratch as a six-channel mixer, and entering a channel hands the whole FM-1 to its machine, laid out like the real one: TB-303, Minimoog, Juno-6, Vital and the FM-1's own DX7-style synth. The drums have a new step sequencer and the pad sampler became the **BP-1 Slicer**. Installed and running on the author's FM-1.

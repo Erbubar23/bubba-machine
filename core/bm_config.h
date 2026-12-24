@@ -4,7 +4,7 @@
 #ifndef BM_CONFIG_H
 #define BM_CONFIG_H
 
-#define BM_VERSION_STR "0.10.0-beta"
+#define BM_VERSION_STR "0.12.0-beta"
 #define BM_FMT           3        /* generación de ajustes y tomas (0.3 no lee los de 0.2) */
 #define BM_PAT_FMT       10       /* formato de patrones (10: prm de 56). Hasta la v1 solo se lee además el anterior (9) */
 #define BM_FMV_BYTES     156      /* la voz de la BX-7 en el patrón (= BM_FM_PATCH, VCED de la DX7) */
@@ -27,7 +27,7 @@
 #define BM_PPQN          96
 #define BM_TICKS_STEP    24       /* 96 PPQN / 4 semicorcheas */
 #define BM_PATTERNS      9        /* HOME: W1-W9 (los objetos 9-15 de la flash se ignoran) */
-#define BM_CH_W0         10       /* HOME: las blancas 11-16 son los canales; la 10, espacio de seguridad sin función */
+#define BM_CH_W0         10       /* HOME: las blancas 11-16 son los mutes; la 10, espacio de seguridad sin función */
 #define BM_SONG_MAX      64
 #define BM_PAT_MAX_EVENTS 768
 #define BM_LANES         16       /* instrumentos de las pistas TR (T1 batería, T2 sampler) */
@@ -37,6 +37,7 @@
 #define BM_LOOP_EVENTS   96       /* eventos de la loopera por synth */
 #define BM_SCENES        4
 #define BM_BAR_TICKS     (BM_PPQN * 4)
+#define BM_CLICK         1600     /* la cuenta de entrada: muestras que dura cada click (36 ms) */
 
 /* ---- Voces (§3.4) ---- */
 #define BM_VOICES        22
@@ -55,7 +56,7 @@
 #define BM_SMP_RATE      16000u   /* sampler a 16 kHz, 8 bit */
 #define BM_SMP_REC_MAX   49152u   /* ≈ 3.07 s grabando: la RAM de grabación (la zona la comparten tomas y sonidos) */
 #define BM_SLICES        16       /* cortes de un loop del sampler (uno por blanca) */
-#define BM_PENDING_LEN   8192u    /* caché de un patrón sucio en formato disperso */
+#define BM_PENDING_LEN   16384u   /* patrones por escribir, empacados uno tras otro (de fábrica pesan 1.5-2.2 KB) */
 #define BM_CMDQ_LEN      128
 
 /* ---- UI (§6) ---- */

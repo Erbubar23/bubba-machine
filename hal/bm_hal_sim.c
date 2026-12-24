@@ -16,8 +16,9 @@ static int f_read(uint32_t addr, void *dst, uint32_t n)
 static int f_erase(uint32_t addr)
 {
     if ((addr & (BM_SECTOR - 1)) || addr + BM_SECTOR > BM_FLASH_SIZE) return -1;
-    /* misma regla que el firmware: nunca fuera de las zonas escribibles (SPEC_V3 §4.4) */
-    if (!((addr >= BM_STORE_LO && addr < BM_TAKE_HI) || (addr >= BM_LANG_LO && addr < BM_LANG_HI) || (addr >= BM_GLOB_LO && addr < BM_GLOB_HI))) return -1;
+    /* misma regla que el firmware: nunca fuera de las zonas escribibles (y sin tocar FM1_BOOT_SEC 0xBF000) */
+    if (!((addr >= BM_STORE_LO && addr < BM_KIT_HI) || (addr >= BM_TAKE_LO && addr < BM_TAKE_HI) ||
+          (addr >= BM_LANG_LO && addr < BM_LANG_HI) || (addr >= BM_GLOB_LO && addr < BM_GLOB_HI))) return -1;
     memset(&g_sim->flash[addr], 0xFF, BM_SECTOR);
     g_sim->flash_writes++;
     return 0;

@@ -20,6 +20,7 @@ void app_push_ptr(bm_app *a, uint8_t type, uint8_t x, const void *p);
 void app_push_ev(bm_app *a, int t, int s, int k, const bm_event *e);
 void app_set_track(bm_app *a, int t, uint8_t off, int v);
 void app_set_meta(bm_app *a, uint8_t off, int v);
+void app_midi_sync(bm_app *a);
 void app_edited(bm_app *a);
 
 /* avisos */
@@ -43,6 +44,8 @@ void app_enter(bm_app *a, int t, int page);           /* entra a un canal y a un
 
 /* guardado y tomas */
 void app_job(bm_app *a, int type, int arg);
+int app_layer_rows(const bm_app *a, int *sel);
+void app_layer_row_legend(const bm_app *a, int row, bm_legend L[4]);
 void app_save_jobs(bm_app *a, int with_cur);
 void app_save_as(bm_app *a, int obj);
 void app_save_song(bm_app *a);
@@ -51,6 +54,9 @@ bool app_take_info(const bm_app *a, int src, bm_smp_src *m);   /* toma 0..7 o BM
 /* Kit desde una toma (how: 0 en los golpes, 8 o 16 partes iguales): los pads 1..n son sus cortes.
  * También escribe la secuencia que suena como la toma (la de antes se borra). Devuelve n. */
 int  app_kit_from_take(bm_app *a, int src, int how);
+void app_pad_undo_save(bm_app *a);                    /* antes de tocar los pads: lo que devuelve UNDO */
+void app_pad_undo(bm_app *a);
+void app_euc_sync(bm_app *a);                         /* EUCLID abierto: las perillas dicen lo que hay en la rejilla */
 void app_pad_take(bm_app *a, int pad, int src);       /* la toma entera en un pad */
 static inline bool app_kit_empty(const bm_app *a) { for (int i = 0; i < BM_LANES; i++) if (bm_pad_ok(&a->pat.pad[i])) return false; return true; }
 void app_select_pattern(bm_app *a, int idx);
@@ -72,6 +78,11 @@ void app_play_notes(bm_app *a, int k, int t, const uint8_t *notes, int n, int ve
 void app_rec_at(bm_app *a, int k, int t, const uint8_t *notes, int n, uint32_t rt);   /* graba en el tick rt */
 void app_note_keys(const bm_app *a, bm_keyfn *K, int t);   /* el teclado cromático de un canal de notas */
 void app_rec_set(bm_app *a, int on);
+int  app_held_len(uint32_t held, int tps, int s, int *gate);   /* lo que se sostuvo, en pasos (y su GATE), sin pasar del compás */
+int  app_rec_micro(const bm_app *a, int t, int off);   /* lo que se adelantó o atrasó, según QUANT */
+int  app_djf_get(const bm_app *a, int t);              /* FILTER del canal, 0..126 (63 abierto) */
+int  app_djf_turn(bm_app *a, int t, int d);
+void app_djf_fmt(int v, char *b, int cap);
 void app_enc_source(bm_app *a, int t, int d);         /* PRESETS: el sonido del canal */
 void app_layer_legend(const bm_app *a, bm_legend *L, int k, const char *name, const char *val, int pct);
 /* lo de la entrada que comparte el Slicer (core/bm_slicer.c) */

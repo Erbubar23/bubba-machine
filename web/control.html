@@ -211,7 +211,7 @@ pre.log { background: #0d0e10; border: 1px solid var(--line); border-radius: 10p
         <button type="button" id="tcancel" data-t="b.cancel">Cancelar</button>
       </div>
     </div>
-    <p class="how" data-t="t.how">Suelta un audio (WAV, AIFF, MP3, FLAC u OGG) en un lugar libre, o sobre una toma para reemplazarla. Aquí se convierte a lo que graba el FM-1: mono, 16 kHz y 8 bits, hasta 3 s por toma y 6 s entre todas. En el FM-1: <b>T2 › TAKES</b>; si el kit está vacío, la toma nueva lo arma.</p>
+    <p class="how" data-t="t.how">Suelta un audio (WAV, AIFF, MP3, FLAC u OGG) en un lugar libre, o sobre una toma para reemplazarla. Aquí se convierte a lo que graba el FM-1: mono, 16 kHz y 8 bits (hasta 3 s por toma, mientras quede lugar). Lo que grabas en el aparato va a 24 kHz. En el FM-1: <b>T2 › TAKES</b>; si el kit está vacío, la toma nueva lo arma.</p>
   </section>
 
   <section class="sec" id="sounds" aria-labelledby="h-sounds">
@@ -290,7 +290,13 @@ pre.log { background: #0d0e10; border: 1px solid var(--line); border-radius: 10p
   <details class="sec" id="device">
     <summary><h2>DEVICE</h2><span class="sub" data-t="d.sub">Detalles del FM-1</span><span class="sub warn" id="dwarn"></span></summary>
     <dl class="info" id="dinfo"></dl>
-    <div class="row" style="margin-top:14px"><button type="button" id="dlog" data-t="d.log">Ver el registro del aparato</button></div>
+    <div class="row" style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+      <button type="button" id="dlog" data-t="d.log">Ver el registro del aparato</button>
+      <button type="button" id="bakdl" data-t="d.bakdl">Respaldo completo (.bmbak)</button>
+      <button type="button" id="bakup" data-t="d.bakup">Restaurar respaldo (.bmbak)</button>
+      <input type="file" id="fbak" accept=".bmbak" hidden>
+      <span class="mut" id="bakst"></span>
+    </div>
     <pre class="log" id="logtxt" hidden></pre>
   </details>
 </main>

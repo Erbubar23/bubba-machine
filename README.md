@@ -1,90 +1,110 @@
-<p align="center"><img src="assets/logo/bubba-machine-logo.png" alt="Bubba Machine" width="460"></p>
+<p align="center"><img src="web/img/og.png" alt="Bubba Machine: seis canales, diez máquinas y dieciséis pads para el M-VAVE FM-1"></p>
 
-<p align="center"><b>Firmware libre de groovebox hi-fi de 6 máquinas para el M-VAVE FM-1.</b><br>
-Batería, sampler de pads, bajo, FM, wavetable y polifónico, calculados en vivo a 44,1 kHz y 24 bits. Escrito desde cero en C99. Licencia GPL-3.0.</p>
+<p align="center"><b>Convierte tu M-VAVE FM-1 en una groovebox al estilo de una MPC o una Maschine.</b><br>
+Seis canales, diez máquinas y dieciséis pads. Firmware libre, escrito desde cero.</p>
 
 <p align="center">
 <a href="https://erbubar23.github.io/bubba-machine/">Sitio web</a> ·
 <a href="https://erbubar23.github.io/bubba-machine/emulador.html">Probar en el navegador</a> ·
+<a href="https://erbubar23.github.io/bubba-machine/instalar.html">Instalar</a> ·
 <a href="docs/MANUAL.md">Manual</a> ·
 <a href="CHANGELOG.md">Cambios</a> ·
-<a href="https://erbubar23.github.io/bubba-machine/en/">English</a>
+<a href="#in-english">English</a>
 </p>
 
 <p align="center">
-<img src="assets/screens/00-home.png" width="200" alt="HOME: el mezclador de los seis canales">
-<img src="assets/screens/02-seq-tr.png" width="200" alt="BR-8: la batería TR">
-<img src="assets/screens/81-b303-panel.png" width="200" alt="BB-303: el panel de la TB-303">
-<img src="assets/screens/90-slicer-trim.png" width="200" alt="BP-1: el Slicer cortando una toma">
+<img src="web/img/pad-br8.png" width="185" alt="BR-8">
+<img src="web/img/pad-bp1.png" width="185" alt="BP-1">
+<img src="web/img/pad-b303.png" width="185" alt="BB-303">
+<img src="web/img/pad-bmini.png" width="185" alt="B-MINI">
+<img src="web/img/pad-bx7.png" width="185" alt="BX-7">
+<img src="web/img/pad-bittal.png" width="185" alt="BITTAL">
+<img src="web/img/pad-buno.png" width="185" alt="BUNO-6">
+<img src="web/img/pad-cuerda.png" width="185" alt="CUERDA">
+<img src="web/img/pad-modal.png" width="185" alt="MODAL">
+<img src="web/img/pad-piano.png" width="185" alt="PIANO">
+<img src="web/img/pad-chords.png" width="185" alt="CHORDS">
+<img src="web/img/pad-boxes.png" width="185" alt="STEP BOXES">
 </p>
 
----
+## Qué haces con ella
 
-> **Estado: 0.10.0-beta.** Corre en el aparato y se instala desde el navegador, plug and play, pero es una **beta**: se probó en un solo FM-1 y todavía cambia mucho (la 0.10.0-beta corre en el FM-1 del autor). **Una actualización puede borrar lo que guardaste** (patrones, escenas, ajustes y tomas): hasta la v1 no hay compatibilidad hacia atrás. Ver [cómo instalar](docs/INSTALAR.md) y [cómo volver al firmware de fábrica](docs/INSTALAR.md#volver-al-firmware-de-fábrica).
+- **Cortar.** El sampler **BP-1** reparte una toma en 16 pads y escribe la secuencia que la reconstruye.
+- **Tocar.** Dieciséis teclas blancas son dieciséis acordes de tu escala. Las negras los cambian a séptima, novena, sus o inversión.
+- **Secuenciar.** Las blancas son los 16 pasos en todas las máquinas. Cada paso guarda su probabilidad, sus repeticiones, su adelanto y su largo.
+- **Armar el tema.** Nueve patrones con cuatro escenas cada uno, mutes, un loop que crece mientras grabas y MORPH entre dos ajustes del sonido.
 
-## El objetivo: una máquina hi-fi
+## Las diez máquinas
 
-Bubba Machine busca **el mejor sonido que puede dar el hardware del FM-1**, sin atajos que se oigan:
+| Máquina | Qué es |
+|---|---|
+| **BR-8** | Batería con 16 instrumentos modelados, acentos, notas fantasma, euclidiano y dos sonidos por instrumento |
+| **BP-1** | Sampler de 16 pads |
+| **BB-303** | Bajo ácido, por la TB-303 |
+| **B-MINI** | Bajos y solos, por el Minimoog |
+| **BX-7** | FM de seis operadores y 32 algoritmos, por la DX7 |
+| **BITTAL** | Tablas de onda; carga presets de Vital |
+| **BUNO-6** | Polifónico con chorus, por el Juno-6 |
+| **CUERDA** | Cuerdas por modelado físico |
+| **MODAL** | Barras y campanas por modelado físico |
+| **PIANO** | Ondas calculadas con las medidas de un Steinway |
 
-- **44,1 kHz y 24 bits de punta a punta:** todas las máquinas y la mezcla corren a la frecuencia real del códec, en coma flotante. Los agudos llegan a 20 kHz.
-- **Todo se calcula en vivo:** nada de grabaciones de 8 bits ni tablas de baja resolución.
-- **El circuito real antes que un preset:** cada máquina tiene su propio motor modelado sobre la que la inspira (el BB-303 usa el filtro y el acento de la TB-303 de Open303) y sonidos históricos recreados a partir de hojas de patches.
-- **Todo el hardware trabajando:** los dos núcleos de 360 MHz (TWO CORES), sidechain para que el kick atraviese la mezcla y los voltajes de fábrica de la placa para que no se apague.
-- **Medido, no adivinado:** cada cambio se mide en el aparato y en horas de juego simulado. Ver [la calidad de audio](docs/en/AUDIO.md).
+T1 siempre es BR-8 y T6 siempre es BP-1. De T2 a T5 eliges.
 
-## Qué es
+**El sonido:** las máquinas y la mezcla corren a 44.1 kHz y 24 bits, en coma flotante, con delay de cinta, reverb, compresor y saturación con sobremuestreo. Todo se calcula en vivo; lo único grabado es lo que tú cortas. Ver [audio](docs/AUDIO.md).
 
-Bubba Machine convierte el FM-1 en una groovebox de directo con **seis canales**, **cuatro gestos por botón y HOME en todas partes**:
+## Instalar
 
-- **T1 BR-8, batería estilo TR:** 16 instrumentos, cada uno con su largo (polímetro), con acentos, repeticiones y mutes, en un secuenciador por pasos con acceso rápido a cada instrumento.
-- **BP-1 Slicer, el último canal:** corta una toma en 16 pads como un KO II o un OP-1 field (AUTO, 8 o 16 cortes) y escribe la secuencia que suena como el loop. Cada pad tiene su tono, nivel, modo, reversa, ataque, release y loop; una rejilla por pasos los toca. Puede grabar la mezcla en un pad.
-- **Pantalla en inglés**, para que se entienda en todo el mundo, con el español como paquete de idioma que se carga aparte ([cómo](docs/MANUAL.md#idioma-de-la-pantalla)).
-- **Los demás canales eligen su máquina, y cada una es su instrumento:** al entrar, la máquina toma todo el FM-1 con el panel y los menús de la original. **BB-303** (la TB-303 sobre Open303, con ACCENT y SLIDE por paso y overdrive estilo TB-03), **B-MINI** (Minimoog), **BX-7** (el FM del FM-1: 6 operadores, 32 algoritmos, sus efectos y arpegiador), **BITTAL** (wavetable estilo Vital) y **BUNO-6** (Juno-6 con chorus). Sonidos de fábrica, muchos históricos, y MIDI OUT por canal.
-- **HOME es el mezclador:** 9 patrones, los seis canales con volumen, filtro, delay y reverb, mutes, solo y 4 escenas de mutes por patrón (de fábrica la B deja todo muteado).
-- **Patrones de fábrica:** recreaciones de *Da Funk* (Daft Punk), *Confusion* en la versión de *Blade* (New Order) y *Enjoy the Silence* (Depeche Mode), tocadas por las máquinas.
-- **Grabación como SLOOP:** largo fijo que da la vuelta, cuantización de lo que tocas en vivo, paso a paso dentro de SEQ, y REC sostenido para borrar la secuencia del canal.
-- **Tiempo por pista:** cada pista tiene su largo (1-64 pasos) y su velocidad.
-- **Guardado seguro** en flash (CRC, commit al final, wear-leveling y autoguardado al parar), MIDI IN, reloj externo y salida de sync.
+1. **Pruébala primero** en el [emulador](https://erbubar23.github.io/bubba-machine/emulador.html): es el mismo código.
+2. Conecta el FM-1 por USB y abre el [instalador](https://erbubar23.github.io/bubba-machine/instalar.html) en Chrome o Edge.
+3. En [Control](https://erbubar23.github.io/bubba-machine/control.html) cargas audio, sonidos y el español, y haces respaldos.
 
-## Pruébalo
+**Antes de instalar, ten en cuenta que la 0.12.0-beta es una beta:**
 
-Abre el [emulador web](https://erbubar23.github.io/bubba-machine/emulador.html) en Chrome o Edge y pulsa *Encender*. Arranca con el patrón 1 (*Da Funk*); la barra espaciadora es PLAY. También funciona sin internet: abre `web/emulador.html` desde tu copia del repo.
+- Se probó en un solo FM-1.
+- **Si vienes de la 0.10 o de una anterior, el primer arranque borra tus patrones y escenas.** La 0.10 no permite respaldarlos. Las tomas, los sonidos y los ajustes se quedan.
+- **Para pasar de Bubba a otro firmware, vuelve primero al de fábrica.** Algunos instaladores ajenos no funcionan desde Bubba ([#6](https://github.com/Erbubar23/bubba-machine/issues/6), [#13](https://github.com/Erbubar23/bubba-machine/issues/13)). [Cómo volver](docs/INSTALAR.md#volver-al-firmware-de-fábrica).
+- No se ha probado en los FM-1 nuevos con flash `UC25HQ80`.
 
 ## Documentación
 
 | | |
 |---|---|
-| [Manual](docs/MANUAL.md) | Cómo se toca, botón por botón |
-| [Instalar](docs/INSTALAR.md) | El instalador web, plug and play, y cómo volver al de fábrica |
-| [Control](https://erbubar23.github.io/bubba-machine/control.html) | Tomas, sonidos de Vital y DX7, idioma y memoria: preparas los cambios y los mandas al FM-1 |
-| [Desarrollo](docs/DESARROLLO.md) | Compilar, probar, generar los sonidos y el sitio |
-| [Hoja de ruta](docs/HOJA_DE_RUTA.md) | Todo lo contemplado, de audio y de interfaz |
-| [Diseño 0.6](docs/DISENO_0.6.md) | Las seis máquinas, la cara nueva y el banco de sonidos |
-| [Diseño 3.0](docs/DISENO_3.0.md) | Por qué la interfaz es así: cuatro gestos por botón y HOME en todas partes |
-| [Audio](docs/AUDIO.md) | Calidad de audio: qué se mejoró, cuánto cuesta en el FM-1 y qué falta |
-| [Especificación](docs/SPEC_V3.md) | Hardware, memoria, audio y decisiones técnicas |
+| [Manual](docs/MANUAL.md) | Cómo se toca |
+| [Instalar](docs/INSTALAR.md) | Paso a paso, y cómo volver al de fábrica |
 | [Cambios](CHANGELOG.md) | Qué trae cada versión |
-| [Contribuir](CONTRIBUTING.md) | Cómo ayudar y qué reglas seguimos |
-| [Créditos](CREDITOS.md) | Agradecimientos, terceros y marcas |
+| [Hoja de ruta](docs/HOJA_DE_RUTA.md) | Lo que sigue |
+| [Desarrollo](docs/DESARROLLO.md) | Compilar y probar |
+| [Audio](docs/AUDIO.md) | Calidad, carga y límites |
+| [Contribuir](CONTRIBUTING.md) | Cómo ayudar |
+| [Créditos](CREDITOS.md) | Bibliotecas, sonidos y marcas |
 
 ## Licencia
 
 Bubba Machine es **software libre** bajo la [GNU General Public License v3.0 o posterior](LICENSE) (`GPL-3.0-or-later`). Puedes usarlo, estudiarlo, modificarlo y compartirlo; si distribuyes una versión modificada, tiene que seguir siendo libre y con su código fuente.
 
 - **Todo el código es propio**, escrito desde cero. De la ingeniería inversa pública del FM-1 solo se usaron hechos de hardware (pines, tiempos, mapa de memoria). Ver [créditos](CREDITOS.md).
-- **Los sonidos se calculan en vivo** (Plaits, msfa y modelos propios); el firmware no lleva audio grabado de terceros. Los sonidos de fábrica de B-MINI y BITTAL salen de presets de Vital de la comunidad con licencia libre (CC0, Unlicense y GPL-3.0), con su crédito en [CREDITOS.md](CREDITOS.md).
+- **Los sonidos se calculan en vivo** (Plaits, msfa y modelos propios); el firmware no lleva audio grabado de terceros. Las ondas del `PIANO` se calculan con los armónicos medidos en un Steinway de la Universidad de Iowa. Los sonidos de fábrica de B-MINI y BITTAL salen de presets de Vital de la comunidad con licencia libre (CC0, Unlicense y GPL-3.0), con su crédito en [CREDITOS.md](CREDITOS.md).
 
-M-VAVE y FM-1 son marcas de sus respectivos dueños. Este proyecto no está afiliado a M-VAVE ni respaldado por ellos. Instalar firmware no oficial puede dejar tu aparato inservible: hazlo bajo tu propio riesgo y solo cuando exista una versión probada.
+M-VAVE, FM-1, MPC, Maschine y las demás máquinas mencionadas son marcas de sus dueños. Este proyecto no está afiliado a ellos ni respaldado por ellos. Instalar firmware no oficial puede dejar tu aparato inservible: es bajo tu propio riesgo.
 
 ---
 
 ## In English
 
-**Bubba Machine** is a free (GPL-3.0-or-later) **hi-fi** groovebox firmware for the M-VAVE FM-1: BR-8 modeled drums, the BP-1 Slicer, and on the other channels your choice of BB-303 (a TB-303 after Open303), B-MINI (Minimoog), BX-7 (the FM-1's own 6-operator FM), BITTAL wavetable and BUNO-6 (Juno-6) — each one taking over the FM-1 with the panel and menus of the real machine — plus a six-channel mixer on HOME and three factory patterns. Written from scratch in C99.
+**Bubba Machine turns the M-VAVE FM-1 into a groovebox in the spirit of an MPC or a Maschine:** six tracks, ten machines and sixteen pads. Free firmware (GPL-3.0-or-later), written from scratch in C99.
 
-- **The goal is hi-fi:** the best sound the FM-1's hardware can give. Every machine and the mix run at 44.1 kHz / 24-bit in floating point, everything is computed live (no low-res samples), each machine has its own engine modeled on the real one, and both 360 MHz cores can share the work (TWO CORES). Every change is measured on the device ([audio quality](docs/en/AUDIO.md)).
+- **Chop** a take into 16 pads; the sampler writes the sequence that plays it back.
+- **Play** sixteen chords of your scale from the white keys.
+- **Sequence** every machine the same way, with chance, repeats, nudge and length on each step.
+- **Build** the track with nine patterns, four scenes each, mutes and a morph between two settings of the sound.
 
-- **Status:** 0.10.0-beta. It runs on the device and installs from the browser, plug and play, but it is a **beta**: tested on a single FM-1 and still changing a lot (0.10.0-beta runs on the author's FM-1). **An update may erase what you saved** (patterns, scenes, settings and takes): there is no backward compatibility until v1. You can also try it in the [web emulator](https://erbubar23.github.io/bubba-machine/emulador.html).
-- **Website and docs in English:** [erbubar23.github.io/bubba-machine/en](https://erbubar23.github.io/bubba-machine/en/), with the [manual](docs/en/MANUAL.md), [install status](docs/en/INSTALL.md), [audio quality](docs/en/AUDIO.md) and [roadmap](docs/en/ROADMAP.md). The firmware screens are in English; Spanish is an optional language pack. Issues and pull requests in English are welcome.
-- **Clean room:** all project code is original; synthesis libraries (Plaits, msfa, Open303) and the community Vital presets in the factory bank keep their free licenses ([credits](docs/en/CREDITS.md)). Only hardware facts from public FM-1 reverse engineering were used.
-- M-VAVE and FM-1 are trademarks of their respective owners. This project is not affiliated with or endorsed by M-VAVE.
+[Website](https://erbubar23.github.io/bubba-machine/en/) · [Try it in your browser](https://erbubar23.github.io/bubba-machine/emulador.html?lang=en) · [Install](https://erbubar23.github.io/bubba-machine/instalar.html?lang=en) · [Manual](docs/en/MANUAL.md) · [Changelog](docs/en/CHANGELOG.md) · [Roadmap](docs/en/ROADMAP.md) · [Credits](docs/en/CREDITS.md)
+
+**0.12.0-beta is a beta,** tested on a single FM-1:
+
+- Coming from 0.10 or older, the first start erases your saved patterns and scenes, and 0.10 cannot back them up. Takes, sounds and settings are kept.
+- To move from Bubba to another firmware, go back to the factory one first ([how](docs/en/INSTALL.md#back-to-the-factory-firmware)). Some other installers do not work from Bubba (#6, #13).
+- Not tested on the newer FM-1 with `UC25HQ80` flash.
+
+Issues and pull requests in English are welcome. M-VAVE, FM-1, MPC, Maschine and the other machines mentioned are trademarks of their owners; this project is not affiliated with or endorsed by them.

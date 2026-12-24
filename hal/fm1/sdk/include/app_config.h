@@ -12,8 +12,9 @@
 #define __FLASH_SIZE__    (568 * 1024)
 #define __SDRAM_SIZE__    0                   /* el FM-1 no tiene SDRAM */
 
-/* Energía: no se toca. El arranque del chip (uboot.boot de M-VAVE) ya la deja lista y el
- * firmware no llama a power_init(): así no se cambia nada que dependa de la placa. */
+/* Energía: el SDK deja estos valores por defecto; en el firmware completo (BM_APP_bubba),
+ * fm1_power_boot() (hal/fm1/fm1_power.c) aplica al arranque los rieles de fábrica (DCDC13,
+ * VDC14 1.60 V, SYSVDD 1.38 V) antes de cualquier tarea. */
 #define TCFG_LOWPOWER_BTOSC_DISABLE  0
 #define TCFG_LOWPOWER_LOWPOWER_SEL   0
 #define TCFG_LOWPOWER_VDDIOM_LEVEL   VDDIOM_VOL_32V

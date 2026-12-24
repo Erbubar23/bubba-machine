@@ -11,35 +11,35 @@
 # core/bm_panel.c
  TO
 
+# core/bm_ui_draw.c
+%d BAR
+
+# core/bm_ui_draw.c
+%d BARS
+
+# core/bm_loop.c
+%d NOTES KEPT
+
+# core/bm_ui_draw.c
+%d PAD
+
+# core/bm_ui_draw.c
+%d PADS
+
 # core/bm_slicer.c
 %d PADS + SEQUENCE
 
 # core/bm_ui_draw.c
 %d+%d, FREE %u.%uS
 
-# core/bm_slicer.c
-%s  WHITE = PUT CUT
-
 # core/bm_input.c
 %s ALREADY ON T%d
 
-# core/bm_bx7.c
-+EXP
-
-# core/bm_bx7.c
-+LIN
-
-# core/bm_bx7.c
--EXP
-
-# core/bm_bx7.c
--LIN
-
-# core/bm_printf.c
-0123456789ABCDEF
-
-# core/bm_params.c
+# core/bm_mach.c core/bm_params.c
 1 BAR
+
+# core/bm_mach.c
+1ST
 
 # core/bm_params.c
 2 BARS
@@ -47,65 +47,44 @@
 # core/bm_input.c
 2 HEAVY ON
 
+# core/bm_mach.c
+2ND
+
+# core/bm_panel.c
+3 FREQ
+
+# core/bm_panel.c
+3 RANGE
+
+# core/bm_panel.c
+3 WAVE
+
 # core/bm_params.c
 4 BARS
 
 # core/bm_params.c
 8 BARS
 
+# core/bm_ui_draw.c
+<HOME
+
 # core/bm_app.c
 A%02d QUEUED
 
-# core/bm_drums.cpp
-AC BD
+# core/bm_mach.c
+AC
 
-# core/bm_drums.cpp
-AC CH
-
-# core/bm_params.c
-AC CL HAT
-
-# core/bm_params.c
-AC CRASH
-
-# core/bm_params.c
-AC HI TOM
-
-# core/bm_drums.cpp
-AC HT
-
-# core/bm_params.c
-AC KICK
-
-# core/bm_params.c
-AC LO TOM
-
-# core/bm_drums.cpp
-AC LT
-
-# core/bm_drums.cpp
-AC OH
-
-# core/bm_params.c
-AC OP HAT
-
-# core/bm_params.c
-AC RIDE
-
-# core/bm_drums.cpp
-AC SD
-
-# core/bm_params.c
-AC SNARE
-
-# core/bm_ui_draw.c
-ACC
-
-# core/bm_b303.c core/bm_input.c core/bm_panel.c core/bm_params.c core/bm_ui_draw.c
+# core/bm_b303.c core/bm_input.c core/bm_mach.c core/bm_params.c core/bm_ui_draw.c
 ACCENT
 
 # core/bm_input.c
+ACCENT AND GHOST
+
+# core/bm_input.c
 ACCENTS
+
+# core/bm_params.c
+ACOUSTIC
 
 # core/bm_drums.cpp
 ACOUSTIC CL HAT
@@ -131,11 +110,11 @@ ACOUSTIC RIDE
 # core/bm_drums.cpp
 ACOUSTIC SNARE
 
-# core/bm_bx7.c core/bm_ui_draw.c
-ALG
+# core/bm_panel.c core/bm_params.c
+ACTION
 
-# core/bm_input.c
-ALGO
+# core/bm_ui_draw.c
+ALGO: MAIN KNOB  PRE: PRESET
 
 # core/bm_bx7.c core/bm_ui_draw.c
 ALGORITHM
@@ -144,12 +123,18 @@ ALGORITHM
 ALGORITHM = THIS DRUM'S SOUND  K1-K3
 
 # core/bm_ui_draw.c
+ALGORITHM: CHANGE VALUE
+
+# core/bm_input.c
+ALL LEN
+
+# core/bm_faces.c
+ALL OPERATORS
+
+# core/bm_ui_draw.c
 ALWAYS
 
-# core/bm_bx7.c
-AMD
-
-# core/bm_panel.c core/bm_params.c
+# core/bm_b303.c core/bm_panel.c core/bm_params.c
 AMOUNT
 
 # core/bm_bx7.c
@@ -167,23 +152,41 @@ ANALOG SNARE
 # core/bm_ui_draw.c
 ARMED
 
-# core/bm_b303.c core/bm_bx7.c
-ARP
+# core/bm_ui_draw.c
+ARP IS OFF: TURN MODE
+
+# core/bm_ui_draw.c
+ARP: EUCLID/FILL  EDIT: MODEL
+
+# core/bm_mach.c
+ARPEGGIATOR
 
 # core/bm_bx7.c core/bm_drums.cpp core/bm_panel.c core/bm_params.c core/bm_slicer.c
 ATTACK
 
-# core/bm_slicer.c
-AUTO
-
 # core/bm_ui_draw.c
 AUTOSAVE
 
-# core/bm_panel.c core/bm_pattern.c
-B-MINI
+# core/bm_ui_draw.c
+B1-3: CUT  B4-5: COPY/PASTE
 
-# core/gen/bm_fm_rom.c
-BANANAMR
+# core/bm_ui_draw.c
+B1-6: ENTER T1-6  B8-11: SCENE
+
+# core/bm_ui_draw.c
+B6: PLAY, THEN TAP WHITES: CUT
+
+# core/bm_ui_draw.c
+B9 / OCT-: UNDO  B11: SAMPLE
+
+# core/bm_ui_draw.c
+B9-10: BAR <>  B11: CLEAR ALL
+
+# core/bm_ui_draw.c
+B9-10: BAR <>  B11: REPEAT
+
+# core/bm_mach.c
+BANK
 
 # core/bm_input.c core/bm_ui_draw.c
 BAR %d/%d
@@ -191,158 +194,65 @@ BAR %d/%d
 # core/bm_ui_draw.c
 BAR %d/%d  %d STEPS
 
-# core/bm_b303.c core/bm_pattern.c
-BB-303
-
-# core/bm_acid.cpp
-BB-303 voice does not fit the shared pool (bm_vpool.h)
-
-# core/bm_input.c
-BD
+# core/bm_slicer.c
+BARS
 
 # core/bm_params.c
-BD 808
+BELL
 
-# core/bm_params.c
-BD 909
-
-# core/bm_input.c
-BD2
-
-# core/bm_input.c
-BD3
-
-# core/bm_drums.cpp
-BD808
-
-# core/bm_drums.cpp
-BD909
-
-# core/bm_params.c
-BIG BEAT
-
-# core/bm_panel.c core/bm_pattern.c
-BITTAL
-
-# core/bm_params.c
-BLIP
-
-# core/bm_input.c
-BLK
+# core/bm_ui_draw.c
+BLACK KEYS: TOOLS, BARS
 
 # core/bm_params.c
 BLOCK
 
-# core/bm_input.c
-BLP
-
-# core/bm_kit.c
-BMK1
-
-# core/bm_drums.cpp
+# core/bm_drums.cpp core/bm_panel.c core/bm_params.c
 BODY
 
-# core/bm_params.c
-BOMBAY 82
-
-# core/bm_panel.c
+# core/bm_panel.c core/bm_ui_draw.c
 BOTH
 
-# core/bm_bx7.c core/bm_panel.c core/bm_params.c
-BP
+# core/bm_mach.c
+BOXES: CHANCE
 
-# core/bm_pattern.c
-BP-1
-
-# core/bm_input.c core/bm_ui_draw.c
-BPM
-
-# core/bm_pattern.c
-BR-8
-
-# core/gen/bm_fm_rom.c
-BRASS 80
+# core/bm_mach.c
+BOXES: REPEAT
 
 # core/bm_bx7.c
 BREAK
 
-# core/bm_bx7.c core/bm_params.c
+# core/bm_bx7.c core/bm_panel.c core/bm_params.c core/bm_ui_draw.c
 BRIGHT
-
-# core/gen/bm_fm_rom.c
-BRTHLESS
-
-# core/bm_snap.c
-BUBBA
-
-# core/bm_params.c
-BUILD
-
-# core/bm_panel.c core/bm_pattern.c
-BUNO-6
-
-# core/gen/bm_fm_rom.c
-BUZZ
-
-# core/bm_ui_draw.c
-BX-1
-
-# core/bm_pattern.c
-BX-7
 
 # core/bm_app.c
 BX-7 BANK: %d VOICES
 
-# core/bm_fm.cpp
-BX-7 voice does not fit the shared pool (bm_vpool.h)
+# core/bm_mach.c
+CHANCE
 
-# core/bm_input.c
-CB
-
-# core/bm_snap.c
-CC0
-
-# core/bm_input.c
-CG
-
-# core/bm_input.c
-CH
-
-# core/bm_params.c
-CHICAGO 86
-
-# core/gen/bm_fm_rom.c
-CHIMES
+# core/bm_input.c core/bm_mach.c
+CHANNEL SETUP
 
 # core/bm_params.c
 CHOKE
 
-# core/bm_slicer.c
-CHOP
+# core/bm_mach.c
+CHORD
 
-# core/bm_bx7.c core/bm_panel.c core/bm_params.c core/bm_slicer.c
-CHORUS
+# core/bm_mach.c
+CHORDS
 
-# core/bm_panel.c core/bm_slicer.c
-CHORUS REVERB
+# core/bm_mach.c
+CHORDS 1-8
 
-# core/bm_input.c
-CL
-
-# core/bm_params.c
-CL HH
+# core/bm_mach.c
+CHORDS 9-16
 
 # core/bm_drums.cpp core/bm_params.c
 CLAP
 
-# core/bm_params.c
-CLASSIC
-
-# core/bm_params.c
-CLAVE
-
-# core/gen/bm_fm_rom.c
-CLAVI
+# core/bm_ui_draw.c
+CLEAR
 
 # core/bm_ui_draw.c
 CLEAR PATTERN
@@ -362,14 +272,14 @@ CLOCK: EXTERNAL (MIDI)
 # core/bm_input.c
 CLOCK: INTERNAL
 
+# core/bm_mach.c
+CLR
+
 # core/bm_bx7.c
 COARSE
 
 # core/bm_params.c
 COLOR
-
-# core/bm_params.c
-CONGA
 
 # core/bm_panel.c core/bm_params.c
 CONTOUR
@@ -377,29 +287,38 @@ CONTOUR
 # core/bm_params.c
 CONTROL
 
-# core/bm_params.c
-COWB
+# core/bm_input.c
+COPIED A TO B
+
+# core/bm_slicer.c
+COPY A PAD FIRST
+
+# core/bm_input.c
+COPY A>B
+
+# core/bm_ui_draw.c
+COUNT %d
+
+# core/bm_mach.c
+COUNT IN
 
 # core/bm_drums.cpp core/bm_params.c
 COWBELL
 
-# core/bm_drums.cpp core/bm_params.c
-COWBL
+# core/bm_input.c
+CPU 320 MHZ (REBOOT)
 
 # core/bm_input.c
-CP
+CPU 360 MHZ (REBOOT)
+
+# core/bm_ui_draw.c
+CPU CLOCK
 
 # core/bm_ui_draw.c
 CPU!
 
-# core/bm_input.c
-CR
-
-# core/bm_drums.cpp core/bm_params.c
-CRASH
-
-# core/gen/bm_fm_rom.c
-CRISP BS
+# core/bm_slicer.c
+CPY
 
 # core/bm_drums.cpp
 CROSS STICK
@@ -407,82 +326,64 @@ CROSS STICK
 # core/bm_bx7.c
 CURVES
 
-# core/bm_ui_draw.c
-CUT OFF
+# core/bm_slicer.c
+CUT
 
 # core/bm_slicer.c
 CUT ON PAD %d
 
-# core/bm_b303.c core/bm_bx7.c core/bm_panel.c core/bm_params.c
+# core/bm_b303.c core/bm_bx7.c core/bm_panel.c core/bm_params.c core/bm_ui_draw.c
 CUTOFF
 
-# core/bm_input.c
-CY
-
-# core/bm_params.c
-CYMBL
+# core/bm_ui_draw.c
+CUTTING
 
 # core/bm_panel.c core/bm_params.c
-DCO
-
-# core/bm_panel.c
-DCO MOD
+DAMP
 
 # core/bm_params.c
-DCO WAVE
+DAMPER
 
-# core/bm_b303.c core/bm_bx7.c core/bm_panel.c core/bm_params.c core/bm_ui_draw.c
+# core/bm_faces.c
+DATA
+
+# core/bm_b303.c core/bm_bx7.c core/bm_panel.c core/bm_params.c
 DECAY
 
-# core/bm_b303.c core/bm_bx7.c core/bm_input.c core/bm_panel.c core/bm_params.c
-DELAY
+# core/bm_slicer.c
+DEL
 
-# core/bm_b303.c
-DELAY REVERB
+# core/bm_slicer.c
+DELETE AGAIN TO CONFIRM
 
 # core/bm_input.c
 DELETE SCENE %c
 
-# core/bm_b303.c core/bm_bx7.c
+# core/bm_bx7.c
 DEPTH
 
 # core/bm_b303.c core/bm_panel.c core/bm_params.c
 DEST
 
-# core/bm_bx7.c core/bm_params.c
-DETUNE
+# core/bm_mach.c
+DI
 
 # core/bm_pattern.c
 DIATONIC
 
-# core/bm_ui_draw.c
+# core/bm_pattern.c core/bm_ui_draw.c
 DIM
-
-# core/bm_bx7.c
-DIST
-
-# core/bm_panel.c core/bm_slicer.c
-DISTORTION
-
-# core/gen/bm_fm_rom.c
-DIVA EP
-
-# core/bm_input.c
-DLY FDBK
-
-# core/bm_b303.c
-DLY ON
-
-# core/bm_input.c
-DLY TIME
 
 # core/bm_pattern.c
 DORIAN
 
+# core/bm_ui_draw.c
+DOUBLE
+
 # core/bm_mach.c
 DOWN
 
-# core/bm_b303.c core/bm_panel.c core/bm_params.c core/bm_slicer.c
+# core/bm_b303.c core/bm_panel.c core/bm_params.c
 DRIVE
 
 # core/bm_app.c
@@ -494,17 +395,17 @@ DRUM KIT IS DAMAGED
 # core/bm_app.c
 DRUM KIT LOADED
 
-# core/bm_params.c
-E.BASS A
+# core/bm_panel.c core/bm_params.c
+DUST
 
-# core/bm_params.c
-E.BASS B
+# core/bm_ui_draw.c
+EDIT/ENV/LFO/FX: PAGE  SEL: ROW
 
-# core/bm_bx7.c
-EDIT
+# core/bm_ui_draw.c
+EDIT: PAD / SAMPLE  GLO: TAKES
 
-# core/gen/bm_fm_rom.c
-EMOTNHRP
+# core/bm_input.c core/bm_mach.c core/bm_slicer.c core/bm_ui_draw.c
+EFFECTS
 
 # core/bm_panel.c core/bm_params.c
 EMPHASIS
@@ -512,35 +413,44 @@ EMPHASIS
 # core/bm_slicer.c core/bm_ui_draw.c
 EMPTY
 
+# core/bm_ui_draw.c
+EMPTY PAD
+
+# core/bm_slicer.c
+EMPTY PAD: PICK A TAKE
+
+# core/bm_mach.c
+EMPTY STEP
+
 # core/bm_slicer.c
 END
 
-# core/bm_bx7.c core/bm_panel.c core/bm_params.c core/bm_slicer.c
-ENV
-
-# core/bm_panel.c core/bm_params.c
-ENV +/-
-
-# core/bm_panel.c core/bm_params.c
-ENV 1
-
-# core/bm_panel.c core/bm_params.c
-ENV 2
-
-# core/bm_b303.c core/bm_params.c core/bm_ui_draw.c
+# core/bm_b303.c core/bm_params.c
 ENV MOD
 
-# core/bm_panel.c core/bm_params.c
-ENV/GATE
+# core/bm_mach.c
+ENVELOPE
 
-# core/bm_panel.c core/bm_params.c
-ENV2 AMT
+# core/bm_b303.c
+ENVELOPE: ENV MOD, DECAY
 
-# core/bm_panel.c core/bm_params.c
-ENV2 POS
+# core/bm_input.c
+EUCLID ACCENTS
+
+# core/bm_input.c
+EUCLID AND FILLS
+
+# core/bm_input.c
+EUCLID HITS
+
+# core/bm_input.c
+EUCLID ROTATE
 
 # core/bm_mach.c
 EXCL
+
+# core/bm_input.c
+EXIT: ARP OR HOME  WHITE = TOGGLE
 
 # core/bm_input.c
 EXIT: BLACK 11 OR HOME
@@ -572,12 +482,6 @@ EXT?
 # core/bm_ui_draw.c
 EXTERNAL
 
-# core/bm_params.c
-F CONTOUR
-
-# core/bm_params.c
-F DECAY
-
 # core/bm_app.c
 FAC ?
 
@@ -593,10 +497,13 @@ FAST SCREEN ON (TEST)
 # core/bm_bx7.c
 FEEDBACK
 
-# core/bm_ui_draw.c
+# core/bm_input.c core/bm_ui_draw.c
 FILL
 
-# core/bm_bx7.c core/bm_input.c core/bm_panel.c core/bm_params.c
+# core/bm_input.c
+FILL STEPS
+
+# core/bm_bx7.c core/bm_input.c core/bm_mach.c core/bm_panel.c core/bm_params.c core/bm_ui_draw.c
 FILTER
 
 # core/bm_panel.c core/bm_params.c
@@ -608,35 +515,20 @@ FINE
 # core/bm_bx7.c core/bm_ui_draw.c
 FIXED
 
-# core/bm_ui_draw.c
-FL
-
-# core/bm_input.c core/bm_ui_draw.c
-FLAM
-
 # core/bm_app.c
 FLASH ERROR
-
-# core/gen/bm_fm_rom.c
-FLUTE
-
-# core/bm_drums.cpp core/bm_input.c core/bm_params.c
-FM
 
 # core/bm_panel.c core/bm_params.c
 FRAME
 
+# core/bm_ui_draw.c
+FRAME %d.%d/%d
+
+# core/bm_ui_draw.c
+FREE %u.%u S
+
 # core/bm_bx7.c core/bm_panel.c core/bm_params.c
 FREQ
-
-# core/gen/bm_fm_rom.c
-FULLTINE
-
-# core/bm_slicer.c
-FWD
-
-# core/bm_b303.c core/bm_bx7.c core/bm_panel.c core/bm_ui_draw.c
-FX
 
 # core/bm_bx7.c
 GAIN
@@ -644,20 +536,59 @@ GAIN
 # core/bm_mach.c core/bm_panel.c core/bm_params.c
 GATE
 
-# core/gen/bm_fm_rom.c
-GLASS
+# core/bm_input.c
+GHOST
+
+# core/bm_mach.c
+GL
 
 # core/bm_ui_draw.c
-GLD
+GLO TAP: MACHINES / TEMPO / FX
+
+# core/bm_ui_draw.c
+GLO TAP: NEXT PAGE (1..4)
+
+# core/bm_ui_draw.c
+GLOBAL
+
+# core/bm_ui_draw.c
+GROWING: REC CLOSES
+
+# core/bm_ui_draw.c
+GUIDE: BP-1 PADS
+
+# core/bm_ui_draw.c
+GUIDE: BP-1 SAMPLER
+
+# core/bm_ui_draw.c
+GUIDE: BR-8 DRUMS
+
+# core/bm_ui_draw.c
+GUIDE: GLOBAL
+
+# core/bm_ui_draw.c
+GUIDE: HOME MIXER
+
+# core/bm_ui_draw.c
+GUIDE: HOME MORPH
+
+# core/bm_ui_draw.c
+GUIDE: HOME PATTERNS
+
+# core/bm_ui_draw.c
+GUIDE: LFO MOTION
+
+# core/bm_ui_draw.c
+GUIDE: SYNTH ENGINE
+
+# core/bm_ui_draw.c
+GUIDE: SYSTEM & SAVE
+
+# core/bm_ui_draw.c
+HALF
 
 # core/bm_panel.c core/bm_params.c
-GLIDE
-
-# core/bm_b303.c core/bm_bx7.c core/bm_ui_draw.c
-GLO
-
-# core/bm_snap.c
-GPL-3.0
+HAMMER
 
 # core/bm_ui_draw.c
 HARD
@@ -665,59 +596,65 @@ HARD
 # core/bm_pattern.c
 HARM MIN
 
-# core/bm_params.c
-HAT
+# core/bm_ui_draw.c
+HERE
 
-# core/bm_params.c
-HAT 808
-
-# core/bm_input.c
-HH
-
-# core/bm_drums.cpp
-HH808
-
-# core/bm_params.c
+# core/bm_params.c core/bm_slicer.c
 HIT
 
-# core/gen/bm_fm_rom.c
-HOUSE BS
-
-# core/bm_bx7.c core/bm_input.c core/bm_panel.c core/bm_params.c core/bm_ui_draw.c
-HP
+# core/bm_input.c core/bm_slicer.c
+HITS
 
 # core/bm_panel.c core/bm_params.c
-HPF
+HOLD
 
-# core/bm_params.c
-HPF VCF
+# core/bm_ui_draw.c
+HOLD A PAD
+
+# core/bm_slicer.c
+HOLD A WHITE KEY TO SAMPLE
+
+# core/bm_ui_draw.c
+HOLD GLO: SHOW THIS GUIDE
+
+# core/bm_slicer.c
+HOLD PAD
+
+# core/bm_ui_draw.c
+HOME 2S: SYSTEM SETTINGS
 
 # core/bm_input.c
-HT
+HOME MIXER
 
-# core/bm_params.c
-I+II
+# core/bm_input.c
+HOME MORPH A-B
+
+# core/bm_input.c
+HOME PATTERNS
+
+# core/bm_ui_draw.c
+HOME: BACK TO MIXER
+
+# core/bm_ui_draw.c
+HOME: MIXER > PATTERNS > MORPH
 
 # core/bm_ui_draw.c
 IDLE LEDS
 
-# core/bm_params.c core/bm_pattern.c
-II
-
-# core/bm_pattern.c
-III
-
 # core/bm_mach.c
 INCL
 
-# core/bm_snap.c
-INIT
-
-# core/bm_params.c
-INIT 1982
-
 # core/bm_app.c
 INIT SOUND
+
+# core/bm_params.c
+INSPIRED BY A GRAND PIANO
+
+# core/bm_params.c
+INSPIRED BY PLAITS MODAL
+
+# core/bm_params.c
+INSPIRED BY PLAITS STRING
 
 # core/bm_params.c
 INSPIRED BY THE DX7
@@ -737,56 +674,41 @@ INSPIRED BY VITAL
 # core/bm_input.c
 INSTR
 
-# core/bm_input.c core/bm_params.c
+# core/bm_params.c
 INSTRUMENT
 
 # core/bm_ui_draw.c
 INTERNAL
 
-# core/bm_pattern.c
-IV
+# core/bm_faces.c
+INTERNAL VOICE
 
-# core/bm_panel.c core/bm_params.c
-KBD CTRL
-
-# core/bm_slicer.c
-KEY
-
-# core/bm_bx7.c core/bm_params.c
-KEY VEL
-
-# core/bm_panel.c core/bm_params.c
-KEYTRK
-
-# core/bm_params.c
-KICK
-
-# core/bm_params.c
-KICK2
-
-# core/bm_params.c
-KICK3
+# core/bm_mach.c
+INVERT
 
 # core/bm_input.c
-KIT
+K1 = MORPH  K2 = A>B  K3 = SWAP
 
-# core/bm_panel.c core/bm_params.c
-KYBD
+# core/bm_input.c
+K1 HITS  K2 ROT  K3 ACC  K4 FILL
 
-# core/bm_params.c
-L CONTOUR
+# core/bm_ui_draw.c
+K1-K4: EDIT MACRO 1-4 (0=OFF)
 
-# core/bm_bx7.c
-L CURVE
+# core/bm_ui_draw.c
+KEEP
 
-# core/bm_bx7.c
-L DEPTH
+# core/bm_slicer.c core/bm_ui_draw.c
+KEY
+
+# core/bm_mach.c
+KEYS
+
+# core/bm_mach.c core/bm_ui_draw.c
+KP
 
 # core/bm_panel.c core/bm_params.c
 LADDER
-
-# core/gen/bm_fm_rom.c
-LAGOONEP
 
 # core/bm_ui_draw.c
 LANGUAGE
@@ -794,28 +716,16 @@ LANGUAGE
 # core/bm_app.c
 LANGUAGE PACK IS DAMAGED
 
-# core/bm_mach.c
-LATCH
-
-# core/bm_ui_draw.c
-LATCHED
-
-# core/gen/bm_fm_rom.c
-LEAD
-
-# core/bm_panel.c core/bm_params.c
-LEGATO
-
 # core/bm_input.c core/bm_mach.c core/bm_params.c core/bm_slicer.c
 LENGTH
 
 # core/bm_input.c
-LENGTH/SPEED
+LENGTH AND SPEED
 
 # core/bm_input.c
 LENGTHS %d-%d
 
-# core/bm_b303.c core/bm_bx7.c core/bm_panel.c core/bm_params.c core/bm_slicer.c
+# core/bm_b303.c core/bm_bx7.c core/bm_input.c core/bm_panel.c core/bm_params.c core/bm_slicer.c core/bm_ui_draw.c
 LEVEL
 
 # core/bm_bx7.c
@@ -830,97 +740,82 @@ LEVEL 3
 # core/bm_bx7.c
 LEVEL 4
 
-# core/bm_bx7.c
+# core/bm_bx7.c core/bm_panel.c
 LEVELS
 
-# core/bm_b303.c core/bm_bx7.c core/bm_mach.c core/bm_panel.c core/bm_params.c
-LFO
+# core/bm_ui_draw.c
+LFO: ACC/GHOST  ENV: A/B/MORPH
 
-# core/bm_params.c
-LFO 1
-
-# core/bm_bx7.c
-LFO SYNC
-
-# core/bm_panel.c
-LO
+# core/bm_ui_draw.c
+LFO: NEXT PAGE  HOME: MIXER
 
 # core/bm_ui_draw.c
 LOAD IN %u.%u S
 
-# core/bm_slicer.c
+# core/bm_ui_draw.c
+LOADING
+
+# core/bm_input.c core/bm_mach.c core/bm_slicer.c core/bm_ui_draw.c
 LOOP
+
+# core/bm_loop.c core/bm_ui_draw.c
+LOOP %d BAR
+
+# core/bm_loop.c core/bm_ui_draw.c
+LOOP %d BARS
+
+# core/bm_ui_draw.c
+LOOP %d STEPS
+
+# core/bm_mach.c
+LOOP CLEARED
 
 # core/bm_slicer.c
 LOOP IN
+
+# core/bm_mach.c
+LOOP IS TOO LONG
 
 # core/bm_slicer.c
 LOOP OUT
 
 # core/bm_panel.c
+LOUD
+
+# core/bm_panel.c
 LOUDNESS
-
-# core/bm_bx7.c core/bm_input.c core/bm_ui_draw.c
-LP
-
-# core/bm_panel.c core/bm_params.c
-LP 12
-
-# core/bm_panel.c core/bm_params.c
-LP 24
-
-# core/bm_input.c
-LT
 
 # core/bm_pattern.c
 LYDIAN
 
-# core/bm_params.c
-M1 AMT
-
-# core/bm_params.c
-M1 TO
-
-# core/bm_params.c
-M2 AMT
-
-# core/bm_params.c
-M2 TO
-
-# core/bm_params.c
-M3 AMT
-
-# core/bm_params.c
-M3 TO
-
-# core/bm_params.c
-M4 AMT
-
-# core/bm_params.c
-M4 TO
-
 # core/bm_input.c core/bm_mach.c
 MACHINE
 
-# core/bm_params.c
+# core/bm_ui_draw.c
+MACRO
+
+# core/bm_mach.c core/bm_panel.c core/bm_params.c
 MACRO 1
 
 # core/bm_panel.c core/bm_params.c
 MACRO 1-2
 
-# core/bm_params.c
+# core/bm_mach.c core/bm_panel.c core/bm_params.c
 MACRO 2
 
-# core/bm_params.c
+# core/bm_mach.c core/bm_panel.c core/bm_params.c
 MACRO 3
 
 # core/bm_panel.c core/bm_params.c
 MACRO 3-4
 
-# core/bm_params.c
+# core/bm_mach.c core/bm_panel.c core/bm_params.c
 MACRO 4
 
-# core/bm_bx7.c core/bm_params.c
+# core/bm_panel.c
+MACROS
+
+# core/bm_params.c
 MAIN
 
 # core/bm_pattern.c
@@ -928,9 +823,6 @@ MAJOR
 
 # core/bm_panel.c core/bm_params.c
 MANUAL
-
-# core/gen/bm_fm_rom.c
-MARIMBA
 
 # core/bm_ui_draw.c
 MASTER FX
@@ -944,11 +836,11 @@ METAL
 # core/bm_drums.cpp
 METAL HAT
 
-# core/bm_mach.c core/bm_slicer.c
-MIDI CH
+# core/bm_input.c
+MIDI LEARN OFF
 
-# core/bm_mach.c core/bm_slicer.c
-MIDI OUT
+# core/bm_input.c
+MIDI LEARN: MOVE CC
 
 # core/bm_pattern.c
 MINOR
@@ -956,20 +848,11 @@ MINOR
 # core/bm_bx7.c core/bm_drums.cpp
 MIX
 
-# core/bm_params.c core/bm_ui_draw.c
+# core/bm_panel.c core/bm_params.c core/bm_ui_draw.c
 MIXER
 
 # core/bm_pattern.c
 MIXO
-
-# core/bm_params.c
-MOD AMT
-
-# core/bm_panel.c
-MOD MIX
-
-# core/bm_params.c
-MOD RATE
 
 # core/bm_bx7.c core/bm_mach.c core/bm_panel.c core/bm_params.c core/bm_slicer.c
 MODE
@@ -977,16 +860,16 @@ MODE
 # core/bm_input.c core/bm_panel.c core/bm_params.c
 MODEL
 
-# core/bm_bx7.c core/bm_panel.c core/bm_params.c
-MONO
+# core/bm_bx7.c core/bm_panel.c
+MOTION
 
-# core/bm_input.c
-MT
+# core/bm_mach.c
+MOTION CLEARED
 
-# core/bm_input.c
-MTL
+# core/bm_ui_draw.c
+MOVES %s
 
-# core/bm_input.c
+# core/bm_input.c core/bm_ui_draw.c
 MUTE
 
 # core/bm_input.c
@@ -998,8 +881,11 @@ MUTED
 # core/bm_panel.c core/bm_params.c
 NARROW
 
-# core/bm_pattern.c
-NEO SOUL
+# core/bm_ui_draw.c
+NEXT
+
+# core/bm_slicer.c
+NEXT BAR
 
 # core/bm_params.c
 NO
@@ -1037,17 +923,20 @@ NORMAL
 # core/bm_app.c
 NOT A USER SOUND
 
-# core/bm_app.c
-NOT SAVED: STOP FIRST
+# core/bm_mach.c
+NOTE
 
-# core/bm_input.c
-NZ
+# core/bm_mach.c
+NOTHING TO REDO
 
-# core/bm_ui_draw.c
-OCT 1-8
+# core/bm_mach.c core/bm_slicer.c
+NOTHING TO UNDO
 
-# core/bm_ui_draw.c
-OCT 9-16
+# core/bm_mach.c
+NS
+
+# core/bm_mach.c
+NUDGE
 
 # core/bm_ui_draw.c
 OCT- SOFT  OCT+ HARD
@@ -1067,28 +956,31 @@ OCTAVE +%d
 # core/bm_mach.c
 OCTAVE 0  TRANSPOSE 0
 
-# core/bm_input.c core/bm_mach.c core/bm_panel.c core/bm_params.c core/bm_ui_draw.c
-OFF
+# core/bm_ui_draw.c
+OFF: RAISE AMOUNT
 
-# core/bm_input.c
-OH
+# core/bm_ui_draw.c
+OFF: RAISE LEVEL
 
-# core/bm_params.c
-OHAT
+# core/bm_ui_draw.c
+OFF: RAISE PMD
 
-# core/bm_b303.c core/bm_bx7.c core/bm_input.c core/bm_mach.c core/bm_panel.c core/bm_slicer.c core/bm_ui_draw.c
-ON
+# core/bm_ui_draw.c
+OFF: RAISE TO VCF
 
 # core/bm_ui_draw.c
 ON (TEST)
 
-# core/bm_ui_draw.c
-ON T%d
+# core/bm_mach.c
+ON GRID
 
 # core/bm_input.c
 ONE BAR ONLY
 
-# core/bm_slicer.c
+# core/bm_ui_draw.c
+ONE WAVE
+
+# core/bm_slicer.c core/bm_ui_draw.c
 ONESHOT
 
 # core/bm_ui_draw.c
@@ -1097,59 +989,11 @@ ONLY WHEN STOPPED (CUTS AUDIO)
 # core/bm_ui_draw.c
 ONLY WHEN STOPPED - SAVE 2 S: QUICK SAVE
 
-# core/bm_params.c
-OP HH
-
-# core/bm_bx7.c
-OP1
-
-# core/bm_bx7.c
-OP2
-
-# core/bm_bx7.c
-OP3
-
-# core/bm_bx7.c
-OP4
-
-# core/bm_bx7.c
-OP5
-
-# core/bm_bx7.c
-OP6
-
 # core/bm_input.c
 OPEN
 
 # core/bm_mach.c
 ORDER
-
-# core/gen/bm_fm_rom.c
-ORGAN
-
-# core/bm_panel.c
-OSC
-
-# core/bm_panel.c core/bm_params.c core/bm_ui_draw.c
-OSC 1
-
-# core/bm_panel.c core/bm_params.c
-OSC 1 +
-
-# core/bm_panel.c core/bm_params.c core/bm_ui_draw.c
-OSC 2
-
-# core/bm_panel.c core/bm_params.c
-OSC 2 +
-
-# core/bm_mach.c core/bm_panel.c core/bm_params.c
-OSC 3
-
-# core/bm_bx7.c
-OSC SYNC
-
-# core/bm_bx7.c
-OUT LVL
 
 # core/bm_bx7.c core/bm_panel.c core/bm_params.c
 OUTPUT
@@ -1157,32 +1001,32 @@ OUTPUT
 # core/bm_input.c
 OUTSIDE THE LENGTH
 
-# core/bm_b303.c
-OVERDRIVE
+# core/bm_ui_draw.c
+P1: TRACK MACHINES (2S LOAD)
 
-# core/gen/bm_fm_rom.c
-OWLS EP
+# core/bm_ui_draw.c
+P2: SWING / SCALE / ROOT
 
-# core/bm_bx7.c
-P SENS
+# core/bm_ui_draw.c
+P3: DELAY / REVERB
 
-# core/bm_input.c
-P%d LENGTH %d
+# core/bm_ui_draw.c
+P4: TAPE WOW/TONE & COMP
 
-# core/bm_input.c core/bm_slicer.c
-PAD
+# core/bm_slicer.c
+PAD %d COPIED
 
-# core/bm_input.c core/bm_slicer.c
-PAD %d
-
-# core/bm_mach.c
-PAGE
+# core/bm_slicer.c
+PAD UNDO
 
 # core/bm_ui_draw.c
 PAGE %d/%d
 
 # core/bm_b303.c
 PANEL
+
+# core/bm_slicer.c
+PASTED ON PAD %d
 
 # core/bm_params.c
 PATCH
@@ -1196,77 +1040,50 @@ PATTERN CLEARED
 # core/bm_app.c
 PATTERN FULL: NO ROOM
 
+# core/bm_ui_draw.c
+PATTERNS
+
+# core/bm_panel.c core/bm_params.c
+PEDAL
+
 # core/bm_pattern.c
 PENTA MA
 
 # core/bm_pattern.c
 PENTA MI
 
-# core/bm_params.c
-PERC
-
-# core/bm_bx7.c
-PHASER
-
-# core/bm_params.c
-PHILLY 95
-
 # core/bm_pattern.c
 PHRYG
 
-# core/gen/bm_fm_rom.c
-PIPE ORG
-
-# core/bm_bx7.c
-PIT
-
-# core/bm_panel.c core/bm_params.c core/bm_slicer.c
+# core/bm_panel.c core/bm_params.c core/bm_slicer.c core/bm_ui_draw.c
 PITCH
 
-# core/bm_bx7.c
-PITCH LEVELS
+# core/bm_bx7.c core/bm_faces.c
+PITCH ENVELOPE
 
-# core/bm_bx7.c
-PITCH RATES
-
-# core/bm_bx7.c
-PLACED
-
-# core/bm_slicer.c core/bm_ui_draw.c
+# core/bm_ui_draw.c
 PLAY
+
+# core/bm_ui_draw.c
+PLAY A NOTE
+
+# core/bm_loop.c
+PLAY SOMETHING FIRST
 
 # core/bm_input.c
 PLAYS
 
-# core/gen/bm_fm_rom.c
-PLUCKED
-
-# core/bm_bx7.c
-PMD
-
-# core/bm_bx7.c core/bm_panel.c core/bm_params.c
-POLY
-
-# core/gen/bm_fm_rom.c
-POP BASS
-
-# core/bm_bx7.c core/bm_params.c
-PORTA
-
-# core/bm_params.c
-POS 1
-
-# core/bm_params.c
-POS 2
+# core/bm_slicer.c
+PLY
 
 # core/bm_panel.c core/bm_params.c
+POS
+
+# core/bm_panel.c core/bm_params.c core/bm_ui_draw.c
 POSITION
 
-# core/bm_input.c
-PRC
-
-# core/bm_ui_draw.c
-PRE
+# core/bm_mach.c
+PR
 
 # core/bm_b303.c core/bm_bx7.c core/bm_panel.c
 PRESET
@@ -1274,38 +1091,35 @@ PRESET
 # core/bm_ui_draw.c
 PRESETS
 
+# core/bm_ui_draw.c
+PRESETS: PICK A TAKE
+
+# core/bm_ui_draw.c
+PRESS PLAY
+
 # core/bm_pattern.c
-PROGRESSIONS
+PROGRESS
+
+# core/bm_slicer.c
+PST
 
 # core/bm_panel.c core/bm_params.c
 PULSE
 
-# core/bm_params.c
-PUMP
-
 # core/bm_drums.cpp
 PUNCH
 
-# core/bm_panel.c core/bm_params.c
-PWM
+# core/bm_mach.c
+QUANT
 
-# core/bm_panel.c core/bm_params.c
-PWM MODE
-
-# core/gen/bm_fm_rom.c
-QUERY BS
-
-# core/gen/bm_fm_rom.c
-QUERYBRS
+# core/bm_ui_draw.c
+QUICK GUIDE
 
 # core/bm_input.c core/bm_ui_draw.c
 QUICK SAVE
 
-# core/bm_bx7.c
-R CURVE
-
-# core/bm_bx7.c
-R DEPTH
+# core/bm_faces.c
+RAISE PMD OR AMD
 
 # core/bm_mach.c core/bm_panel.c core/bm_params.c
 RANDOM
@@ -1329,19 +1143,13 @@ RATE 3
 RATE 4
 
 # core/bm_bx7.c
-RATE SCL
-
-# core/bm_bx7.c
 RATES
 
 # core/bm_bx7.c core/bm_drums.cpp
 RATIO
 
-# core/bm_input.c
-RD
-
-# core/bm_ui_draw.c
-REC
+# core/bm_mach.c core/bm_ui_draw.c
+RE
 
 # core/bm_mach.c
 REC ARMED: PLAY A NOTE
@@ -1352,76 +1160,61 @@ REC OFF
 # core/bm_input.c
 REC ON
 
-# core/gen/bm_fm_rom.c
-REED HRP
+# core/bm_slicer.c
+REC PAD %d
+
+# core/bm_ui_draw.c
+REC+PAD: SAMPLE TO THAT PAD
+
+# core/bm_ui_draw.c
+REC+PLAY: LIVE KNOB MOTION
+
+# core/bm_ui_draw.c
+REC: RECORD  SEQ/EDIT: ENTER
+
+# core/bm_ui_draw.c
+RECORDING
+
+# core/bm_ui_draw.c
+REDO
+
+# core/bm_mach.c
+REDONE
 
 # core/bm_bx7.c core/bm_panel.c core/bm_params.c core/bm_slicer.c
 RELEASE
 
+# core/bm_ui_draw.c
+RELEASE GLO TO CLOSE
+
+# core/bm_ui_draw.c
+RELEASE TO STOP
+
 # core/bm_input.c core/bm_mach.c
 REPEAT
 
-# core/bm_input.c core/bm_panel.c core/bm_params.c
-RES
-
-# core/bm_bx7.c core/bm_mach.c core/bm_slicer.c
+# core/bm_mach.c core/bm_slicer.c
 RESET
-
-# core/bm_b303.c core/bm_bx7.c core/bm_panel.c core/bm_params.c core/bm_ui_draw.c
-RESO
-
-# core/bm_drums.cpp core/bm_params.c
-RESON
 
 # core/bm_drums.cpp
 RESONATOR
 
 # core/bm_slicer.c
-REV
-
-# core/bm_input.c
-REV MIX
-
-# core/bm_b303.c core/bm_slicer.c
-REV ON
-
-# core/bm_input.c
-REV SIZE
-
-# core/bm_b303.c core/bm_bx7.c core/bm_input.c core/bm_panel.c core/bm_slicer.c
-REVERB
-
-# core/bm_slicer.c
 REVERSE
 
-# core/bm_drums.cpp core/bm_params.c
-RIDE
-
-# core/bm_input.c core/bm_params.c
-RIM
-
-# core/bm_drums.cpp
-RIMSH
-
-# core/bm_drums.cpp core/bm_params.c
-RIMSHOT
-
-# core/bm_params.c
-ROBOT FUNK
-
-# core/bm_input.c
+# core/bm_input.c core/bm_mach.c
 ROOT
 
 # core/bm_input.c
+ROTATE
+
+# core/bm_input.c core/bm_mach.c core/bm_slicer.c
 ROW
 
-# core/bm_input.c
-RPT
+# core/bm_mach.c
+RP
 
-# core/bm_input.c
-RS
-
-# core/bm_slicer.c
+# core/bm_slicer.c core/bm_ui_draw.c
 SAMPLE
 
 # core/bm_slicer.c
@@ -1430,20 +1223,26 @@ SAMPLE ARMED
 # core/bm_slicer.c
 SAMPLE ARMED: PRESS PLAY
 
-# core/bm_ui_draw.c
-SAMPLE ONE: BLACK 11
-
 # core/bm_slicer.c
 SAMPLE STOPPED
 
+# core/bm_ui_draw.c
+SAMPLE: BLACK 11
+
 # core/bm_slicer.c
 SAMPLE: NEXT BAR
+
+# core/bm_ui_draw.c
+SAMPLING
 
 # core/bm_slicer.c
 SAMPLING %u.%u S
 
 # core/bm_ui_draw.c
 SAVE
+
+# core/bm_ui_draw.c
+SAVE 2S: QUICK SAVE ANYWHERE
 
 # core/bm_input.c
 SAVE AGAIN = CLEAR
@@ -1466,9 +1265,6 @@ SAVES WHEN STOPPED
 # core/bm_app.c
 SAVING THE TAKE
 
-# core/bm_b303.c core/bm_engines.c core/bm_panel.c core/bm_params.c core/bm_ui_draw.c
-SAW
-
 # core/bm_bx7.c
 SAW DN
 
@@ -1478,7 +1274,7 @@ SAW DOWN
 # core/bm_bx7.c core/bm_params.c
 SAW UP
 
-# core/bm_input.c
+# core/bm_input.c core/bm_mach.c
 SCALE
 
 # core/bm_bx7.c
@@ -1496,35 +1292,32 @@ SCENE %c DELETED
 # core/bm_input.c
 SCENE %c: NEXT BAR
 
-# core/bm_mach.c
-SCROLL
+# core/bm_input.c
+SCENE A STORED
 
 # core/bm_input.c
-SD
-
-# core/bm_params.c
-SD 808
-
-# core/bm_params.c
-SD 909
-
-# core/bm_drums.cpp
-SD808
-
-# core/bm_drums.cpp
-SD909
+SCENE B STORED
 
 # core/bm_ui_draw.c
-SEL
+SCENES
+
+# core/bm_ui_draw.c
+SCL: MUTE  OCT-/+: SOUNDS 1-16
+
+# core/bm_ui_draw.c
+SCL: SCALE, LATCH  LFO END: MOTION
 
 # core/bm_ui_draw.c
 SELECT
 
 # core/bm_ui_draw.c
+SELECT / W1-16: CHOOSE STEP
+
+# core/bm_ui_draw.c
 SELECT MACHINE
 
-# core/bm_bx7.c
-SELECT MOVES IT
+# core/bm_ui_draw.c
+SELECT: MOVE ROW
 
 # core/bm_bx7.c
 SEND
@@ -1532,17 +1325,23 @@ SEND
 # core/bm_bx7.c
 SEND: ALWAYS AFTER THE FX
 
-# core/bm_b303.c core/bm_bx7.c core/bm_panel.c core/bm_params.c
-SEQ
+# core/bm_slicer.c
+SENS
+
+# core/bm_ui_draw.c
+SEQ: B1-8 NOTE  B11 ACC/GLIDE
+
+# core/bm_ui_draw.c
+SEQ: LOOP / LENGTH  HOME: MIXER
+
+# core/bm_ui_draw.c
+SEQ: STEP GRID  HOME: MIXER
+
+# core/bm_ui_draw.c
+SEQ: STEPS / LOOP  REC: RECORD
 
 # core/bm_input.c
-SH
-
-# core/bm_params.c
-SHAK
-
-# core/bm_params.c
-SHAKE
+SET
 
 # core/bm_panel.c core/bm_params.c
 SHAPE
@@ -1556,35 +1355,41 @@ SINE
 # core/bm_drums.cpp
 SIZZLE
 
-# core/gen/bm_fm_rom.c
-SKETCHBS
-
-# core/bm_ui_draw.c
-SLD
-
-# core/bm_b303.c core/bm_params.c core/bm_ui_draw.c
-SLIDE
-
-# core/bm_bx7.c
+# core/bm_mach.c
 SLOT
 
-# core/bm_slicer.c
-SMP
+# core/bm_input.c
+SNAP A
+
+# core/bm_input.c
+SNAP B
 
 # core/bm_drums.cpp
 SNAPPY
 
-# core/bm_params.c
-SNARE
-
 # core/bm_ui_draw.c
 SOFT
+
+# core/bm_ui_draw.c
+SOLO
 
 # core/bm_input.c
 SOLO OFF
 
-# core/bm_input.c core/bm_slicer.c
+# core/bm_input.c
 SOUND
+
+# core/bm_faces.c
+SOUND %d OF %d
+
+# core/bm_input.c
+SOUND A
+
+# core/bm_input.c
+SOUND A  SOUND B  MORPH
+
+# core/bm_input.c
+SOUND B
 
 # core/bm_app.c
 SOUND DELETED
@@ -1610,20 +1415,32 @@ SPEED
 # core/bm_ui_draw.c
 SPLIT L/R
 
-# core/bm_ui_draw.c
-SQR
-
 # core/bm_b303.c core/bm_bx7.c core/bm_engines.c core/bm_panel.c core/bm_params.c
 SQUARE
+
+# core/bm_mach.c
+ST
 
 # core/bm_slicer.c
 START
 
-# core/bm_b303.c core/bm_bx7.c core/bm_panel.c
+# core/bm_ui_draw.c
+STARTS NEXT BAR
+
+# core/bm_mach.c
 STEP
 
-# core/bm_b303.c
+# core/bm_ui_draw.c
+STEP %d/%d
+
+# core/bm_b303.c core/bm_mach.c
 STEP %d: NO NOTE
+
+# core/bm_mach.c
+STEP BOXES
+
+# core/bm_mach.c
+STEP IS FULL
 
 # core/bm_input.c
 STEP REC
@@ -1631,32 +1448,41 @@ STEP REC
 # core/bm_ui_draw.c
 STEP REC %d/%d
 
-# core/bm_b303.c core/bm_panel.c core/bm_params.c
+# core/bm_mach.c core/bm_params.c
 STEPS
+
+# core/bm_mach.c
+STEPS: ACCENT
+
+# core/bm_mach.c
+STEPS: GLIDE
 
 # core/bm_ui_draw.c
 STEREO
 
+# core/bm_ui_draw.c
+STOP
+
+# core/bm_slicer.c
+STOP FIRST
+
+# core/bm_ui_draw.c
+STOP TO SAVE IT
+
 # core/bm_slicer.c
 STOP: THE LAST SAMPLE IS SAVED FIRST
 
-# core/gen/bm_fm_rom.c
-STRINGS
-
-# core/bm_drums.cpp core/bm_input.c core/bm_panel.c core/bm_params.c
-SUB
-
-# core/gen/bm_fm_rom.c
-SUB BASS
-
-# core/gen/bm_fm_rom.c
-SUPER FM
+# core/bm_faces.c core/bm_panel.c core/bm_params.c
+STRING
 
 # core/bm_bx7.c core/bm_panel.c core/bm_params.c
 SUSTAIN
 
 # core/bm_input.c
-SWING
+SWAP A/B
+
+# core/bm_input.c
+SWAPPED A / B
 
 # core/bm_ui_draw.c
 SYNC LATENCY
@@ -1666,12 +1492,6 @@ SYNC OUT
 
 # core/bm_ui_draw.c
 SYNC PPQN
-
-# core/bm_params.c
-SYNTH
-
-# core/bm_params.c
-SYNTH BASS
 
 # core/bm_drums.cpp
 SYNTH KICK
@@ -1688,14 +1508,17 @@ T%d CLEARED
 # core/bm_input.c
 T%d FILTER
 
-# core/bm_input.c
-T%d SPEED %s
-
 # core/bm_panel.c core/bm_params.c
 TABLE
 
 # core/bm_input.c core/bm_slicer.c
 TAKE
+
+# core/bm_slicer.c
+TAKE %02d DELETED
+
+# core/bm_app.c
+TAKE %02d ON PAD %d
 
 # core/bm_app.c
 TAKE %02d READY TO CUT
@@ -1703,13 +1526,22 @@ TAKE %02d READY TO CUT
 # core/bm_app.c
 TAKE %02d%s
 
+# core/bm_slicer.c core/bm_ui_draw.c
+TAKES
+
 # core/bm_ui_draw.c
 TAKES+SOUNDS
+
+# core/bm_slicer.c
+TAP WHITE KEYS TO CUT
+
+# core/bm_ui_draw.c
+TAPE AND COMP
 
 # core/bm_input.c
 TARGET
 
-# core/bm_input.c
+# core/bm_input.c core/bm_slicer.c
 TEMPO
 
 # core/bm_ui_draw.c
@@ -1718,62 +1550,53 @@ TEMPO AND SCALE
 # core/bm_app.c
 THAT IS NOT A BUBBA SOUND
 
+# core/bm_ui_draw.c
+THEME
+
 # core/bm_input.c
 THIS MACHINE IS FIXED
 
-# core/bm_slicer.c
-THRU
+# core/bm_panel.c
+TO DCO
 
-# core/gen/bm_fm_rom.c
-TINEKEYS
+# core/bm_panel.c
+TO VCF
 
-# core/bm_drums.cpp core/bm_input.c core/bm_params.c
-TOM
-
-# core/bm_params.c
-TOM H
-
-# core/bm_params.c
-TOM L
-
-# core/bm_params.c
-TOM M
-
-# core/gen/bm_fm_rom.c
-TOMCATBS
-
-# core/bm_b303.c core/bm_bx7.c core/bm_panel.c core/bm_params.c core/bm_slicer.c
+# core/bm_b303.c core/bm_bx7.c core/bm_params.c
 TONE
+
+# core/bm_panel.c core/bm_params.c
+TOUCH
 
 # core/bm_input.c
 TRACK
 
-# core/bm_bx7.c core/bm_input.c core/bm_params.c
+# core/bm_bx7.c core/bm_input.c core/bm_mach.c core/bm_params.c
 TRANSP
 
 # core/bm_bx7.c
 TRANSPOSE
 
-# core/bm_bx7.c core/bm_panel.c core/bm_params.c
-TRI
-
 # core/bm_params.c
 TRIANGLE
 
-# core/bm_slicer.c
-TRIM
-
-# core/gen/bm_fm_rom.c
-TUBECHIM
-
-# core/bm_panel.c core/bm_params.c
+# core/bm_params.c
 TUNE
 
-# core/bm_b303.c core/bm_params.c core/bm_ui_draw.c
+# core/bm_panel.c
+TUNE ALL
+
+# core/bm_b303.c core/bm_params.c
 TUNING
 
-# core/bm_mach.c core/bm_slicer.c
+# core/bm_input.c core/bm_mach.c core/bm_slicer.c core/bm_ui_draw.c
 TURN
+
+# core/bm_slicer.c
+TURN AGAIN TO RESET
+
+# core/bm_input.c
+TURN HITS FIRST
 
 # core/bm_ui_draw.c
 TWO CORES
@@ -1787,44 +1610,26 @@ TWO CORES ON (TEST)
 # core/bm_bx7.c
 TYPE
 
-# core/bm_panel.c core/bm_params.c
-UNISON
+# core/bm_mach.c core/bm_ui_draw.c
+UN
 
-# core/bm_snap.c
-UNLICENSE
+# core/bm_slicer.c
+UND
+
+# core/bm_ui_draw.c
+UNDO
+
+# core/bm_mach.c
+UNDONE
 
 # core/bm_ui_draw.c
 UNSAVED
 
-# core/bm_mach.c
+# core/bm_mach.c core/bm_panel.c core/bm_params.c
 UP
-
-# core/bm_params.c
-UPRIGHT
 
 # core/bm_input.c
 VALUE
-
-# core/bm_panel.c core/bm_params.c
-VCA
-
-# core/bm_panel.c
-VCF
-
-# core/bm_panel.c core/bm_params.c
-VCF MOD
-
-# core/bm_params.c
-VCO VCF
-
-# core/bm_params.c
-VEL FILT
-
-# core/bm_params.c
-VEL LVL
-
-# core/bm_bx7.c
-VEL SENS
 
 # core/bm_panel.c core/bm_params.c
 VELO
@@ -1832,29 +1637,29 @@ VELO
 # core/bm_ui_draw.c
 VERSION
 
-# core/bm_pattern.c
-VI
-
-# core/bm_pattern.c
-VII
-
-# core/bm_bx7.c core/bm_panel.c core/bm_params.c
+# core/bm_bx7.c core/bm_faces.c core/bm_panel.c core/bm_params.c
 VOICE
 
 # core/bm_mach.c
 VOICE RESET
 
-# core/bm_b303.c core/bm_input.c core/bm_params.c core/bm_ui_draw.c
+# core/bm_b303.c core/bm_input.c core/bm_mach.c core/bm_panel.c core/bm_params.c core/bm_ui_draw.c
 VOLUME
+
+# core/bm_ui_draw.c
+W1-16: STEPS (HOLD: ACC/RPT)
+
+# core/bm_ui_draw.c
+W1-9: PATTERNS  W11-16: MUTE
+
+# core/bm_ui_draw.c
+WAIT 2 S: %s
 
 # core/bm_b303.c core/bm_bx7.c core/bm_panel.c core/bm_params.c
 WAVE
 
-# core/bm_wave.cpp
-WAVE voice does not fit the shared pool (bm_vpool.h)
-
-# core/bm_ui_draw.c
-WAVEFORM
+# core/bm_input.c
+WHITE = ACC / GHOST / NORM  K1 = AMT
 
 # core/bm_input.c
 WHITE = CYCLE X1-X4 AND FLAM
@@ -1863,31 +1668,31 @@ WHITE = CYCLE X1-X4 AND FLAM
 WHITE = MUTE OR PLAY THAT SOUND
 
 # core/bm_input.c
-WHITE = PICK AND HEAR  K1-K4 = THE HIT
+WHITE = PICK  SELECT = A/B/MORPH
 
-# core/bm_input.c
-WHITE = TOGGLE ACCENT  K1 = AMOUNT
+# core/bm_mach.c
+WHITE KEYS: ACCENT
+
+# core/bm_mach.c
+WHITE KEYS: CHANCE
+
+# core/bm_mach.c
+WHITE KEYS: GLIDE
+
+# core/bm_ui_draw.c
+WHITE KEYS: LENGTH
+
+# core/bm_mach.c
+WHITE KEYS: REPEAT
+
+# core/bm_mach.c
+WHITE KEYS: STEPS
 
 # core/bm_panel.c core/bm_params.c
 WIDE
 
 # core/bm_params.c
-WINDSOR 93
-
-# core/bm_params.c
-X-STICK
-
-# core/bm_input.c
-XS
-
-# core/bm_drums.cpp
-XSTCK
-
-# core/bm_params.c
 YES
-
-# core/bm_input.c core/bm_params.c
-ZAP
 
 # core/bm_slicer.c
 ZOOM

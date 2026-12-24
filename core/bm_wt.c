@@ -5,6 +5,12 @@
 #include <string.h>
 #include "bm_wt.h"
 
+#ifdef __GCC_PI32V2__
+#define WT_BARRIER() __asm__ volatile("csync" ::: "memory")
+#else
+#define WT_BARRIER() __atomic_thread_fence(__ATOMIC_ACQ_REL)
+#endif
+
 const uint16_t bm_wt_off[BM_WT_LEVELS] = {0, 1024, 1536, 1792, 1920, 1984, 2016};
 
 /* 0.9: one pool of BM_WT_POOL frames for both slots (it was 8 per slot): slot 0 takes its frames
@@ -63,9 +69,12 @@ static void fft(float *re, float *im, int n, int inv)
 
 static inline float mag_of(uint8_t v) { return v ? powf(10.0f, (float)((int)v - 255) * 0.375f / 20.0f) : 0.0f; }
 
-/* un frame f del espectro, en el nivel l, en re[] (n = BM_WT_N >> l muestras) */
-static float re[BM_WT_N], im[BM_WT_N];
-static void synth_frame(const uint8_t *spec, int f, int l)
+/* un frame f del espectro, en el nivel l, en re[] (n = BM_WT_N >> l muestras).
+ * 0.11: sin 8 KiB fijos en BSS: usa el scratch compartido de la UI (bm_wt_set_scratch) o la pila en PC. */
+static float *wt_scratch_;
+void bm_wt_set_scratch(void *buf) { wt_scratch_ = (float *)buf; }
+
+static void synth_frame(const uint8_t *spec, int f, int l, float *re, float *im)
 {
     int nh = bm_wt_spec_nh(spec), n = BM_WT_N >> l, hmax = BM_WT_HARM >> l;
     const uint8_t *d = spec + 2 + f * nh * 2;
@@ -79,7 +88,7 @@ static void synth_frame(const uint8_t *spec, int f, int l)
 }
 
 /* builds frames [0, c) of slot from its spectrum (the frames picked over its whole sweep) */
-static void build_frames(int slot, int c)
+static void build_frames_buf(int slot, int c, float *re, float *im)
 {
     const uint8_t *spec = wt[slot].spec;
     int want = wt[slot].want;
@@ -87,19 +96,31 @@ static void build_frames(int slot, int c)
     if (!c) return;
     float peak = 0.0f;                              /* el pico del nivel 0 de todos los frames */
     for (int f = 0; f < want; f++) {
-        synth_frame(spec, f, 0);
+        synth_frame(spec, f, 0, re, im);
         for (int i = 0; i < BM_WT_N; i++) { float a = fabsf(re[i]); if (a > peak) peak = a; }
     }
     float g = peak > 0.0f ? 30000.0f / peak : 0.0f;
     for (int f = 0; f < c; f++)
         for (int l = 0; l < BM_WT_LEVELS; l++) {
-            synth_frame(spec, pick(f, want, c), l);
+            synth_frame(spec, pick(f, want, c), l, re, im);
             int16_t *o = frame_at(slot, f) + bm_wt_off[l];
             for (int i = 0, n = BM_WT_N >> l; i < n; i++) {
                 float v = re[i] * g;
                 o[i] = (int16_t)(v > 32767.0f ? 32767 : v < -32768.0f ? -32768 : v);
             }
         }
+}
+
+static void build_frames(int slot, int c)
+{
+    if (wt_scratch_) {
+        build_frames_buf(slot, c, wt_scratch_, wt_scratch_ + BM_WT_N);
+        return;
+    }
+#ifndef __GCC_PI32V2__
+    float tmp[BM_WT_N * 2];
+    build_frames_buf(slot, c, tmp, tmp + BM_WT_N);
+#endif
 }
 
 /* the spectrum a slot was built from still looks like one (a user sound erased from flash does not) */
@@ -115,6 +136,7 @@ static void refit(int slot, int c)
 {
     if (wt[slot].nf == c || !wt[slot].want) return;
     wt[slot].ready = 0;
+    WT_BARRIER();
     if (c < wt[slot].nf && wt[slot].nf == wt[slot].want) {
         int nf = wt[slot].nf, old = slot ? BM_WT_POOL - nf : 0, nw = slot ? BM_WT_POOL - c : 0;
         if (slot) for (int i = c - 1; i >= 0; i--) memmove(pool[nw + i], pool[old + pick(i, nf, c)], sizeof pool[0]);
@@ -122,6 +144,7 @@ static void refit(int slot, int c)
         wt[slot].nf = (uint8_t)c;
     } else if (spec_ok(slot)) build_frames(slot, c);
     else { wt[slot].nf = 0; wt[slot].want = 0; return; }
+    WT_BARRIER();
     wt[slot].ready = 1;
 }
 
@@ -129,6 +152,7 @@ void bm_wt_build(int slot, const uint8_t *spec)
 {
     if (slot < 0 || slot >= BM_WT_SLOTS) return;
     wt[slot].ready = 0;
+    WT_BARRIER();
     wt[slot].nf = 0;
     if (!spec || !spec[0]) { wt[slot].spec = NULL; wt[slot].want = 0; return; }
     wt[slot].spec = spec;
@@ -138,11 +162,18 @@ void bm_wt_build(int slot, const uint8_t *spec)
     int o = !slot;
     if (wt[o].nf > c[o]) refit(o, c[o]);            /* room first */
     build_frames(slot, c[slot]);
+    WT_BARRIER();
     wt[slot].ready = 1;
     if (wt[o].nf < c[o]) refit(o, c[o]);            /* and the other one grows back if it can */
 }
 
-int bm_wt_ready(int slot) { return slot >= 0 && slot < BM_WT_SLOTS && wt[slot].ready && wt[slot].nf; }
+int bm_wt_ready(int slot)
+{
+    if (slot < 0 || slot >= BM_WT_SLOTS) return 0;
+    uint8_t r = wt[slot].ready;
+    WT_BARRIER();
+    return r && wt[slot].nf;
+}
 int bm_wt_frames(int slot) { return slot >= 0 && slot < BM_WT_SLOTS ? wt[slot].nf : 0; }
 
 const int16_t *bm_wt_data(int slot, int f, int l, int *n)

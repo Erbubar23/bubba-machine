@@ -99,6 +99,27 @@ static u8 rx_pkt[MIDI_MAXP];
 static u8 rxq[RXQ][4];
 static volatile u16 rx_w, rx_r;
 
+#define MIDI_SYNC() __asm__ volatile("csync" ::: "memory")
+typedef struct { volatile uint8_t want[2]; volatile uint8_t turn; } midi_lock_t;
+static midi_lock_t midi_tx_lock;
+static inline void midi_lock(void)
+{
+    uint32_t me = (uint32_t)current_cpu_id() & 1u, other = me ^ 1u;
+    midi_tx_lock.want[me] = 1;
+    MIDI_SYNC();
+    midi_tx_lock.turn = (uint8_t)other;
+    MIDI_SYNC();
+    while (midi_tx_lock.want[other] && midi_tx_lock.turn == other)
+        MIDI_SYNC();
+}
+static inline void midi_unlock(void)
+{
+    uint32_t me = (uint32_t)current_cpu_id() & 1u;
+    MIDI_SYNC();
+    midi_tx_lock.want[me] = 0;
+    MIDI_SYNC();
+}
+
 static void midi_rx(struct usb_device_t *usb_device, u32 ep)
 {
     u32 n = usb_g_bulk_read(USB_ID, MIDI_EP, rx_pkt, MIDI_MAXP, 0), i;
@@ -107,6 +128,7 @@ static void midi_rx(struct usb_device_t *usb_device, u32 ep)
         if (nx == rx_r || !(rx_pkt[i] & 0x0F))
             continue;                          /* cola llena, o paquete vacío */
         memcpy(rxq[w], rx_pkt + i, 4);
+        MIDI_SYNC();
         rx_w = nx;
     }
 }
@@ -135,12 +157,18 @@ static void tx_patear(void)
 
 static void midi_tx(struct usb_device_t *usb_device, u32 ep)
 {
+    CPU_CRITICAL_ENTER();
+    midi_lock();
     tx_ocupado = 0;
     tx_patear();
+    midi_unlock();
+    CPU_CRITICAL_EXIT();
 }
 
 static void midi_endpoints(struct usb_device_t *usb_device, u32 itf)
 {
+    CPU_CRITICAL_ENTER();
+    midi_lock();
     usb_g_ep_config(USB_ID, MIDI_EP | USB_DIR_IN, USB_ENDPOINT_XFER_BULK, 0, ep_in_dma, MIDI_MAXP);
     usb_g_ep_config(USB_ID, MIDI_EP | USB_DIR_OUT, USB_ENDPOINT_XFER_BULK, 1, ep_out_dma, MIDI_MAXP);
     usb_g_set_intr_hander(USB_ID, MIDI_EP | USB_DIR_OUT, midi_rx);
@@ -150,6 +178,8 @@ static void midi_endpoints(struct usb_device_t *usb_device, u32 itf)
     tx_w = tx_r = 0;
     tx_ocupado = 0;
     configurada = 1;
+    midi_unlock();
+    CPU_CRITICAL_EXIT();
 }
 
 static u32 midi_itf(struct usb_device_t *usb_device, struct usb_ctrlrequest *req)
@@ -305,6 +335,7 @@ int fm1_midi_send(const uint8_t *m, uint32_t n)
     if (!configurada || !n)
         return -1;
     CPU_CRITICAL_ENTER();
+    midi_lock();
     if (m[0] == 0xF0) {                        /* SysEx: de a 3 bytes, el último paquete dice cuántos */
         while (n - i > 3) {
             tx_put(0x04, m[i], m[i + 1], m[i + 2]);
@@ -322,6 +353,7 @@ int fm1_midi_send(const uint8_t *m, uint32_t n)
         tx_put(0x0F, m[0], 0, 0);
     }
     tx_patear();
+    midi_unlock();
     CPU_CRITICAL_EXIT();
     return 0;
 }
@@ -351,8 +383,11 @@ static void bombear(void)
     while (rx_r != rx_w && !listo_n) {
         if ((u8)((c_w + 1u) % CORTOS) == c_r)
             break;                             /* llena: el resto espera en rxq (un note-off no se pierde; SLOOP) */
+        MIDI_SYNC();
         u8 *p = rxq[rx_r];
         u8 cin = p[0] & 0x0F, k = 0;
+        u8 b1 = p[1], b2 = p[2], b3 = p[3];
+        MIDI_SYNC();
         rx_r = (u16)((rx_r + 1u) % RXQ);
         switch (cin) {
         case 0x4: k = 3; break;
@@ -360,19 +395,20 @@ static void bombear(void)
         case 0x6: k = 2; break;
         case 0x7: k = 3; break;
         default:
-            if ((cin >= 0x8 || cin == 0x2 || cin == 0x3) && (p[1] & 0x80u))   /* sin byte de estado: mal formado */
-                corto(p[1], p[2], p[3]);
+            if ((cin >= 0x8 || cin == 0x2 || cin == 0x3) && (b1 & 0x80u))   /* sin byte de estado: mal formado */
+                corto(b1, b2, b3);
             continue;
         }
-        if (cin == 0x5 && p[1] >= 0xF8) {      /* tiempo real de un byte */
-            corto(p[1], 0, 0);
+        if (cin == 0x5 && b1 >= 0xF8) {        /* tiempo real de un byte */
+            corto(b1, 0, 0);
             continue;
         }
-        if (p[1] == 0xF0)
+        if (b1 == 0xF0)
             syx_n = 0;
+        u8 bb[3] = {b1, b2, b3};
         for (u8 j = 0; j < k; j++)
             if (syx_n < SYX_MAX)
-                syx[syx_n++] = p[1 + j];
+                syx[syx_n++] = bb[j];
         if (cin != 0x4 && syx_n && syx[0] == 0xF0 && syx[syx_n - 1] == 0xF7 && syx_n < SYX_MAX) {
             memcpy(listo, syx, syx_n);
             listo_n = syx_n;

@@ -24,6 +24,7 @@
 #include "system/includes.h"
 #include "os/os_api.h"
 #include "asm/adc_api.h"
+#include "asm/clock.h"
 #include "asm/includes.h"
 #include "fm1_hw.h"
 #include "bm_app.h"
@@ -199,7 +200,8 @@ static void render(int32_t *lr, uint32_t frames)
  * que suena igual (test_dual_core). En 0.6.1 era una tarea con semáforos y el planificador del SDK
  * la turnaba con la del audio: más lento que un núcleo (docs/ARQUITECTURA_FM1.md §3). */
 #define PAR_ESPERA_US 4000u                  /* un medio buffer dura 5.8 ms */
-static int par_ok;
+static volatile int par_ok;
+static volatile uint8_t par_ran_local;
 
 static void par_job(uint32_t arg)            /* en el núcleo 1: el tramo [done, done + n) */
 {
@@ -209,8 +211,12 @@ static void par_job(uint32_t arg)            /* en el núcleo 1: el tramo [done,
 static void par_go(void *u, uint32_t done, uint32_t n)
 {
     (void)u;
-    if (!fm1_cpu1_run(par_job, done << 16 | n))   /* not delivered: done here, and par_wait finds it done */
+    if (!fm1_cpu1_run(par_job, done << 16 | n)) {  /* not delivered: done here, par_wait skips waiting */
+        par_ran_local = 1;
         par_job(done << 16 | n);
+    } else {
+        par_ran_local = 0;
+    }
 }
 
 static volatile uint8_t par_fallo;          /* core 1 failed during this boot (the main loop writes it down) */
@@ -218,6 +224,10 @@ static volatile uint8_t par_fallo;          /* core 1 failed during this boot (t
 static int par_wait(void *u)
 {
     (void)u;
+    if (par_ran_local) {
+        par_ran_local = 0;
+        return 0;
+    }
     int r = fm1_cpu1_wait(PAR_ESPERA_US);
     if (r != 0) {
         /* el núcleo 1 no contestó: un núcleo desde ahora y hasta apagar. Its tracks stay silent
@@ -263,6 +273,7 @@ static void midi_out(void *u, uint8_t b)
     (void)u;
     if (n != mo_r) {
         mo[mo_w] = b;
+        __asm__ volatile("csync" ::: "memory");
         mo_w = n;
     }
 }
@@ -282,7 +293,9 @@ static void midi_bombear(void)
     static uint8_t m[3], n, need, run;
     uint8_t s[3];
     while (mo_r != mo_w) {
+        __asm__ volatile("csync" ::: "memory");
         uint8_t b = mo[mo_r];
+        __asm__ volatile("csync" ::: "memory");
         mo_r = (uint16_t)((mo_r + 1u) % MO_LEN);
         if (b >= 0xF8u) {                    /* tiempo real: en cualquier momento */
             fm1_midi_send(&b, 1);
@@ -360,6 +373,7 @@ void fm1_quiet(int on)                       /* fm1_flash.c: antes y después de
     static int n;
     if (on) {
         if (n++ == 0) {
+            fm1_lcd_flush();
             fm1_audio_pause(1);
             fm1_scan_pause(1);
         }
@@ -596,6 +610,37 @@ int fm1_kit(int sub, uint32_t off, const uint8_t *nib, uint32_t nn)
     int r = bm_app_kit_load(&app, sub, off, d, n);
     if (sub != 1) log_num(r ? "consola: batería rechazada, paso " : "consola: batería, paso ", (uint32_t)sub, "");
     return r;
+}
+
+/* consola 25: restauración completa .bmbak (solo en STOP; jamás toca el sector de arranque 0xBF000) */
+static int backup_addr_ok(uint32_t a, uint32_t n)
+{
+    if (a >= 0x097000u && a <= 0x0BF000u && n <= 0x0BF000u - a) return 1;
+    if (a >= 0x0C0000u && a <= 0x0E0000u && n <= 0x0E0000u - a) return 1;
+    return 0;
+}
+
+int fm1_backup(int sub, uint32_t addr, const uint8_t *nib, uint32_t nn)
+{
+    if (modo != FM1_BOOT_NORMAL || app.ctx.st.playing || app.njob)
+        return -1;
+    if (sub == 0) {
+        if ((addr & 0xFFFu) || !backup_addr_ok(addr, 0x1000u)) return -1;
+        return fm1_flash_erase(addr);
+    }
+    if (sub == 1) {
+        uint32_t n = nn / 2;
+        if (!n || n > sizeof consola_d || !backup_addr_ok(addr, n)) return -1;
+        for (uint32_t i = 0; i < n; i++)
+            consola_d[i] = (uint8_t)((nib[2 * i] & 15u) << 4 | (nib[2 * i + 1] & 15u));
+        return fm1_flash_prog(addr, consola_d, n);
+    }
+    if (sub == 2) {
+        bm_app_takes_reload(&app);
+        fm1_log("consola: respaldo restaurado");
+        return 0;
+    }
+    return -1;
 }
 
 /* consola 23: sub 0 = resumen (montón libre y mínimo + bm_app_report), 1 = toma idx, 2 = sonido del
@@ -837,8 +882,18 @@ static void modo_seguro(void)
  * the VBAT channel is VBAT / 4. PB1 (the battery divider of the board, no curve yet) goes raw. */
 static uint16_t baja(uint16_t m, uint16_t v) { return v && (!m || v < m) ? v : m; }
 
+static int batt_pct_mv(uint16_t mv)          /* curva LiPo aproximada 3.30 V (0%) .. 4.15 V (100%) */
+{
+    if (mv <= 3300u) return 0;
+    if (mv >= 4150u) return 100;
+    if (mv < 3650u) return (int)((mv - 3300u) * 20u / 350u);
+    if (mv < 3950u) return 20 + (int)((mv - 3650u) * 60u / 300u);
+    return 80 + (int)((mv - 3950u) * 20u / 200u);
+}
+
 static void rieles(uint32_t ms)
 {
+    static uint32_t vbat_flt;
     now_sysvdd = (uint16_t)adc_get_voltage(AD_CH_SYSVDD);
     now_vdc14 = (uint16_t)adc_get_voltage(AD_CH_VDC14);
     now_vbat = (uint16_t)(adc_get_voltage(AD_CH_VBAT) * 4u);
@@ -847,7 +902,11 @@ static void rieles(uint32_t ms)
         return;
     if (now_sysvdd > 500u) min_sysvdd = baja(min_sysvdd, now_sysvdd);
     if (now_vdc14 > 500u) min_vdc14 = baja(min_vdc14, now_vdc14);
-    if (now_vbat > 1000u) min_vbat = baja(min_vbat, now_vbat);
+    if (now_vbat > 1000u) {
+        min_vbat = baja(min_vbat, now_vbat);
+        vbat_flt = vbat_flt ? (vbat_flt * 15u + (uint32_t)now_vbat * 16u) / 16u : (uint32_t)now_vbat * 16u;
+        bm_app_battery(&app, batt_pct_mv((uint16_t)(vbat_flt / 16u)));
+    }
     if (now_batt > 1u) min_batt = baja(min_batt, now_batt);
     fm1_stat[FM1_STAT_RAIL_MIN] = min_sysvdd | (uint32_t)min_vdc14 << 16;
     fm1_stat[FM1_STAT_RAIL_NOW] = now_sysvdd | (uint32_t)now_vdc14 << 16;
@@ -971,6 +1030,10 @@ static void bubba_task(void *p)
     fm1_stat[FM1_STAT_VERSION] = 0x000300u | (uint32_t)sin_audio << 24;
     fm1_miga("A1");
     bm_app_init(&app, &pf, t0);
+    if (app.set.clk_320) {
+        clk_set("sys", 320 * 1000000);
+        fm1_log("cpu: 320 MHz");
+    }
     app.scr.brk = brk_teclas;                /* a key cuts the frame short: it is handled first */
     os_sem_create(&ui_sem, 0);
     ui_sem_ok = 1;

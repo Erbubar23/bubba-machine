@@ -184,6 +184,11 @@ int fm1_boot_begin(int keys_safe)
     uint8_t mot = motivo(), sig = mot;
     uint32_t seguidos = 0;
     fails = 0;
+    /* si el arranque anterior corrió >= 10 s (rastro_prev[7] >= 10) y el usuario apagó mientras
+     * sonaba (sin escribir fm1_boot_ok en flash), no contarlo como arranque fallido hacia UBOOT */
+    if (slot > 0 && rd((slot - 1u) * REC + 1u) == 0xFFu &&
+        (mot == FM1_RST_POWER || mot == FM1_RST_LONG) && rastro_ok && rastro_prev[7] >= 10u)
+        wr((slot - 1u) * REC + 1u, 0);
     for (i = slot; i > 0 && seguidos < 8u && rd((i - 1u) * REC + 1u) == 0xFFu; i--) {
         if (fails == seguidos && sig != FM1_RST_POWER && sig != FM1_RST_LONG)
             fails++;

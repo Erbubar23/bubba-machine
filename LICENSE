@@ -672,3 +672,25 @@ may consider it more useful to permit linking proprietary applications with
 the library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.  But first, please read
 <https://www.gnu.org/licenses/why-not-lgpl.html>.
+
+-----------------------------------------------------------------------
+ADDITIONAL PERMISSION UNDER GNU GPL VERSION 3 SECTION 7
+(JieLi AC79 SDK Static Library Linking Exception)
+
+As a special exception to the terms and conditions of version 3 of the
+GNU General Public License (or any later version), the copyright holders
+of Bubba Machine grant you additional permission to link the Bubba Machine
+firmware for the M-VAVE FM-1 target (hal/fm1/) with the unmodified binary
+static libraries distributed as part of the JieLi AC79 AIoT SDK
+(specifically: cpu.a, system.a, os.a, usb.a, server.a, media.a, and
+driver.a), and to distribute the resulting combined executable firmware
+images (.bin and .fwsc), provided that:
+
+  1. You comply with all other terms of the GNU General Public License
+     for all Bubba Machine source code and any modifications to it; and
+  2. You do not restrict others from exercising their rights under the
+     GNU General Public License with respect to the Bubba Machine code.
+
+If you modify Bubba Machine, you may extend this exception to your
+version of the program, but you are not obligated to do so. If you do not
+wish to do so, delete this exception statement from your version.

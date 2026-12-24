@@ -141,7 +141,6 @@ struct Bus { Ladder lad; float hp, cut_prev, lph, ldel; uint8_t para; };
 Bus bus_[BM_TRACKS];
 /* el LFO del canal en este bloque, por carril (el audio puede ir en los dos núcleos: un canal por carril) */
 float lfo_now_[2];
-int lane_now_;
 
 inline float rnd(uint32_t &s) { s = s * 1664525u + 1013904223u; return (float)(int32_t)s * (1.0f / 2147483648.0f); }
 
@@ -241,7 +240,7 @@ static float mini_mod_osc(const Osc &o, int w)
     }
 }
 
-int render_mini(Voice &z, const uint8_t *prm, const uint8_t mac[4], float *out, int n, float *b1)
+int render_mini(Voice &z, const uint8_t *prm, const uint8_t mac[4], float *out, int n, float *b1, int lane)
 {
     drift_step(z, n);
     int gl = prm[MN_GLIDE];
@@ -252,7 +251,7 @@ int render_mini(Voice &z, const uint8_t *prm, const uint8_t mac[4], float *out, 
     float lamt = pc(prm[MN_LAMT]), mod = 0.0f;
     if (lamt > 0.0f) {
         float s3 = pc(prm[MN_MIX]);
-        mod = (1.0f - s3) * lfo_now_[lane_now_] + (s3 > 0.0f ? s3 * mini_mod_osc(z.o[2], prm[MN_W3] % MN_WAVES) : 0.0f);
+        mod = (1.0f - s3) * lfo_now_[lane & 1] + (s3 > 0.0f ? s3 * mini_mod_osc(z.o[2], prm[MN_W3] % MN_WAVES) : 0.0f);
     }
     int ld = prm[MN_LDEST] % MN_LDESTS;
     bool to_osc = ld != MN_D_CUT, to_cut = ld != MN_D_PITCH;
@@ -276,7 +275,14 @@ int render_mini(Voice &z, const uint8_t *prm, const uint8_t mac[4], float *out, 
     const float Lv[3] = {pc(prm[MN_L1]), pc(prm[MN_L2]), pc(prm[MN_L3])};
     for (int i = 0; i < n; i++) b1[i] = 0.0f;
     for (int k = 0; k < 3; k++) {
-        if (Lv[k] <= 0.0f) continue;
+        if (Lv[k] <= 0.0f) {
+            if (k == 2) {
+                /* OSC 3 avanza su fase aunque no suene en la mezcla para modular filtro/osciladores (LO) */
+                z.o[2].ph += (float)n * fr[2];
+                z.o[2].ph -= (float)(int)z.o[2].ph;
+            }
+            continue;
+        }
         for (int i = 0; i < n; i++) b1[i] += Lv[k] * mini_osc(z.o[k], W[k], fr[k]);
     }
     float noise = pc(prm[MN_NOISE]);
@@ -304,7 +310,12 @@ int render_mini(Voice &z, const uint8_t *prm, const uint8_t mac[4], float *out, 
     float ka = z.k[4], kd = z.k[5], kr = z.k[7];
     for (int i = 0; i < n; i++) out[i] = b1[i] * z.ea.Next(ka, kd, as, kr) * velg * 1.2f;
     ka = z.k[0]; kd = z.k[1]; kr = z.k[3];
-    for (int i = 0; i < n; i++) z.ef.Next(ka, kd, fsus, kr);
+    {
+        float ra16 = pow16(1.0f - ka), kd16 = pow16(kd), kr16 = pow16(kr);
+        int i0 = 0;
+        for (; i0 + 16 <= n; i0 += 16) z.ef.Next16(ra16, kd16, fsus, kr16);
+        for (int i = i0; i < n; i++) z.ef.Next(ka, kd, fsus, kr);
+    }
     return z.ea.st != ST_OFF;
 }
 
@@ -316,10 +327,10 @@ int render_mini(Voice &z, const uint8_t *prm, const uint8_t mac[4], float *out, 
  * channel filters the sum once. */
 #define BN_COEF_N 16
 
-int render_buno(Voice &z, const uint8_t *prm, const uint8_t mac[4], float *out, int n, float *b1, bool para)
+int render_buno(Voice &z, const uint8_t *prm, const uint8_t mac[4], float *out, int n, float *b1, bool para, int lane)
 {
     /* el LFO del Juno: uno para todas las voces, con su retardo (bm_wv_lfo) */
-    float lfo = lfo_now_[lane_now_];
+    float lfo = lfo_now_[lane & 1];
 
     static const uint8_t KI[8] = {BN_A, BN_D, 0xFF, BN_R, 0xFF, 0xFF, 0xFF, 0xFF};
     const float et = 1.0f + 0.06f * z.card[4];                        /* cada tarjeta, sus tiempos */
@@ -549,7 +560,12 @@ int render_bittal(Voice &z, const uint8_t *prm, const uint8_t mac[4], float *out
     float ka = z.k[4], kd = z.k[5], kr = z.k[7];
     for (int i = 0; i < n; i++) out[i] = b1[i] * z.ea.Next(ka, kd, as, kr) * g;
     ka = z.k[0]; kd = z.k[1]; kr = z.k[3];
-    for (int i = 0; i < n; i++) z.ef.Next(ka, kd, ms, kr);
+    {
+        float ra16 = pow16(1.0f - ka), kd16 = pow16(kd), kr16 = pow16(kr);
+        int i0 = 0;
+        for (; i0 + 16 <= n; i0 += 16) z.ef.Next16(ra16, kd16, ms, kr16);
+        for (int i = i0; i < n; i++) z.ef.Next(ka, kd, ms, kr);
+    }
     return z.ea.st != ST_OFF;
 }
 
@@ -558,8 +574,8 @@ int render(Voice &z, int eng, const uint8_t *prm, const uint8_t mac[4], float *o
     if (z.ea.st == ST_OFF && z.ef.st == ST_OFF) { memset(out, 0, sizeof(float) * (size_t)n); return 0; }
     float *b1 = SB[lane & 1];
     switch (eng) {
-    case ENG_MINI: return render_mini(z, prm, mac, out, n, b1);
-    case ENG_BUNO: return render_buno(z, prm, mac, out, n, b1, (flags & WV_PARA) != 0);
+    case ENG_MINI: return render_mini(z, prm, mac, out, n, b1, lane);
+    case ENG_BUNO: return render_buno(z, prm, mac, out, n, b1, (flags & WV_PARA) != 0, lane);
     default: return render_bittal(z, prm, mac, out, n, b1, flags & WV_READERS_MASK);
     }
 }
@@ -659,7 +675,6 @@ int bm_wv_render(int v, int eng, const uint8_t *prm, const uint8_t mac[4], float
     if (n <= 0) return 0;
     if (!mine(v)) { memset(out, 0, sizeof(float) * (size_t)n); return 0; }
     Voice &z = V(v);
-    lane_now_ = lane & 1;
     int alive = render(z, eng, prm, mac, out, n, lane, flags);
     /* Un NaN en un filtro o una envolvente se queda: la última muestra y los estados, una vez por
      * bloque. Si algo se rompió, la voz vuelve a cero, el bloque sale en silencio y se avisa (-1). */

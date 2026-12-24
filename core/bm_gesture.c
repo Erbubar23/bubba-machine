@@ -22,6 +22,7 @@ void bm_gesture_init(bm_gesture *g, bm_gesture_cb cb, void *user)
     cfg(g, BTN_EDIT, 1, 1, 0, 1, 0);                  /* capa INSTRUMENTO (modelo) */
     cfg(g, BTN_ENV, 1, 1, 0, 1, 0);                   /* capa SONIDO (golpe) */
     cfg(g, BTN_LFO, 1, 1, 0, 1, 0);                   /* capa ACENTOS */
+    cfg(g, BTN_GLO, 1, 0, 0, 1, 0);                   /* mantener GLO: guía rápida contextual */
     cfg(g, BTN_PLAY, 0, 0, 1, 0, 0);
     cfg(g, BTN_OCT_DN, 0, 0, 1, 0, 0);
     cfg(g, BTN_OCT_UP, 0, 0, 1, 0, 0);

@@ -6,17 +6,19 @@
 #include <stddef.h>
 #include "bm_pattern.h"
 #include "bm_params.h"
+#include "bm_drums.h"
 
 typedef char bm_assert_event[(sizeof(bm_event) == 10) ? 1 : -1];
 typedef char bm_assert_track[(sizeof(bm_track) == 48) ? 1 : -1];
 typedef char bm_assert_meta[(sizeof(bm_meta) == 64) ? 1 : -1];
 typedef char bm_assert_notes[(sizeof(bm_tr) <= sizeof(bm_notes)) ? 1 : -1];
 typedef char bm_assert_lane[(sizeof(bm_lane) == 8) ? 1 : -1];
-typedef char bm_assert_prm[((int)BT_NPRM <= (int)PX_FX && (int)MN_NPRM <= (int)PX_FX && (int)BN_NPRM <= (int)PX_FX && PX_END <= BM_PRM) ? 1 : -1];
+typedef char bm_assert_prm[((int)BT_NPRM <= (int)PX_FX && (int)MN_NPRM <= (int)PX_FX && (int)BN_NPRM <= (int)PX_FX &&
+                            (int)ST_NPRM <= (int)PX_FX && (int)MD_NPRM <= (int)PX_FX && PX_END <= BM_PRM) ? 1 : -1];
 
 const uint8_t bm_speed_tps[SPD_COUNT] = {12, 16, 24, 32, 48, 96};
 const char *const bm_speed_names[SPD_COUNT] = {"X2", "X3/2", "X1", "X3/4", "X1/2", "X1/4"};
-const char *const bm_engine_names[ENG_COUNT] = {"BR-8", "BP-1", "BB-303", "B-MINI", "BX-7", "BITTAL", "BUNO-6"};
+const char *const bm_engine_names[ENG_COUNT] = {"BR-8", "BP-1", "BB-303", "B-MINI", "BX-7", "BITTAL", "BUNO-6", "CUERDA", "MODAL", "PIANO"};
 
 void bm_event_clear(bm_event *e)
 {
@@ -66,15 +68,20 @@ void bm_tr_defaults(bm_tr *tr)
     for (int l = 0; l < BM_LANES; l++) {
         bm_lane *ln = &tr->lane[l];
         ln->len = 16; ln->level = 100; ln->tune = 64; ln->decay = 64; ln->tone = 64; ln->color = 64;
+        tr->ab[l].tune = 64; tr->ab[l].decay = 64; tr->ab[l].tone = 64; tr->ab[l].color = 64;
+        tr->morph[l] = 0;
     }
     for (int i = 0; i < BM_LANE_LOCKS; i++) tr->lk[i].lane = 0xFF;
 }
 
 void bm_track_clear_events(bm_pattern *p, int track)
 {
+    if (track >= 0 && track < BM_TRACKS)
+        memset(p->motion[track], BM_LOCK_NONE, sizeof p->motion[track]);
     if (bm_is_grid(p, track)) {
         bm_tr *tr = bm_trk_tr(p, track);
         memset(tr->st, 0, sizeof tr->st);
+        memset(tr->ghost, 0, sizeof tr->ghost);
         for (int i = 0; i < BM_LANE_LOCKS; i++) tr->lk[i].lane = 0xFF;
         return;
     }
@@ -102,7 +109,8 @@ int bm_track_engine(int track)
 bool bm_engine_ok(int track, int engine)
 {
     if (track >= BM_TR_TRACKS && track < BM_TRACKS)            /* 2026-10-21: solo la batería y el Slicer son fijos */
-        return engine == ENG_ACID || engine == ENG_MINI || engine == ENG_BUNO || engine == ENG_BITTAL || engine == ENG_FM;
+        return engine == ENG_ACID || engine == ENG_MINI || engine == ENG_BUNO || engine == ENG_BITTAL ||
+               engine == ENG_FM || engine == ENG_STRING || engine == ENG_MODAL || engine == ENG_PIANO;
     return engine == bm_track_engine(track);
 }
 
@@ -181,6 +189,8 @@ void bm_pattern_init(bm_pattern *p)
     for (int i = 0; i < BM_SYN_TRACKS; i++) p->loop[i].bars = 2;
     bm_kit_apply(&p->tr[0], 0);
     p->meta.rv_size = 80; p->meta.rv_damp = 60; p->meta.rv_mix = 90; p->meta.mfilt = 64;
+    p->meta.dly_wow = 0; p->meta.dly_tone = 127; p->meta.comp_amt = 0; p->meta.comp_lvl = 64;
+    memset(p->motion, BM_LOCK_NONE, sizeof p->motion);
     for (int t = BM_TR_TRACKS; t < BM_TRACKS; t++) bm_preset_apply(p, t, p->trk[t].source);
     bm_px_fx_defaults(p->prm[1]);                                  /* el Slicer: sus efectos (como las de panel) */
 }
@@ -317,9 +327,10 @@ int bm_pattern_pack(const bm_pattern *p, uint8_t *out, int cap)
     }
     for (int t = 0; t < BM_SYN_TRACKS; t++) {
         const bm_loop *lp = &p->loop[t];
-        NEED(3 + 4 * lp->n);
-        out[o++] = lp->on; out[o++] = lp->bars; out[o++] = lp->n;
-        for (int i = 0; i < lp->n; i++) {
+        int ln = lp->n > BM_LOOP_EVENTS ? BM_LOOP_EVENTS : lp->n;
+        NEED(3 + 4 * ln);
+        out[o++] = lp->on; out[o++] = lp->bars; out[o++] = (uint8_t)ln;
+        for (int i = 0; i < ln; i++) {
             out[o++] = (uint8_t)lp->ev[i].tick; out[o++] = (uint8_t)(lp->ev[i].tick >> 8);
             out[o++] = lp->ev[i].note; out[o++] = lp->ev[i].vel;
         }
@@ -328,6 +339,54 @@ int bm_pattern_pack(const bm_pattern *p, uint8_t *out, int cap)
     memcpy(out + o, p->pad, sizeof p->pad); o += (int)sizeof p->pad;
     NEED((int)sizeof p->fmv);
     memcpy(out + o, p->fmv, sizeof p->fmv); o += (int)sizeof p->fmv;
+    /* Extensión dispersa opcional "BMX1" (0 B si no hay ghost/morph/motion; 100% retrocompatible) */
+    {
+        const bm_tr *tr0 = &p->tr[0];
+        int has_tr_extra = 0, n_mot = 0;
+        for (int l = 0; l < BM_LANES; l++) {
+            for (int k = 0; k < 8; k++) if (tr0->ghost[l][k]) has_tr_extra = 1;
+            if (tr0->morph[l]) has_tr_extra = 1;
+            if (tr0->ab[l].tune != tr0->lane[l].tune || tr0->ab[l].decay != tr0->lane[l].decay ||
+                tr0->ab[l].tone != tr0->lane[l].tone || tr0->ab[l].color != tr0->lane[l].color) has_tr_extra = 1;
+        }
+        for (int t = 0; t < BM_TRACKS; t++)
+            for (int m = 0; m < 4; m++)
+                for (int s = 0; s < BM_STEPS; s++)
+                    if (p->motion[t][m][s] != BM_LOCK_NONE) n_mot++;
+        if (has_tr_extra || p->morph_has || n_mot) {
+            NEED(4);
+            out[o++] = 'B'; out[o++] = 'M'; out[o++] = 'X'; out[o++] = '1';
+            if (has_tr_extra) {
+                uint16_t slen = (uint16_t)(sizeof tr0->ghost + sizeof tr0->ab + sizeof tr0->morph);
+                NEED(3 + (int)slen);
+                out[o++] = 1; out[o++] = (uint8_t)slen; out[o++] = (uint8_t)(slen >> 8);
+                memcpy(out + o, tr0->ghost, sizeof tr0->ghost); o += (int)sizeof tr0->ghost;
+                memcpy(out + o, tr0->ab, sizeof tr0->ab); o += (int)sizeof tr0->ab;
+                memcpy(out + o, tr0->morph, sizeof tr0->morph); o += (int)sizeof tr0->morph;
+            }
+            if (p->morph_has) {
+                uint16_t slen = (uint16_t)(1 + sizeof p->morph_a + sizeof p->morph_b);
+                NEED(3 + (int)slen);
+                out[o++] = 2; out[o++] = (uint8_t)slen; out[o++] = (uint8_t)(slen >> 8);
+                out[o++] = p->morph_has;
+                memcpy(out + o, p->morph_a, sizeof p->morph_a); o += (int)sizeof p->morph_a;
+                memcpy(out + o, p->morph_b, sizeof p->morph_b); o += (int)sizeof p->morph_b;
+            }
+            if (n_mot) {
+                uint16_t slen = (uint16_t)(n_mot * 3);
+                NEED(3 + (int)slen);
+                out[o++] = 3; out[o++] = (uint8_t)slen; out[o++] = (uint8_t)(slen >> 8);
+                for (int t = 0; t < BM_TRACKS; t++)
+                    for (int m = 0; m < 4; m++)
+                        for (int s = 0; s < BM_STEPS; s++)
+                            if (p->motion[t][m][s] != BM_LOCK_NONE) {
+                                out[o++] = (uint8_t)((t << 2) | m);
+                                out[o++] = (uint8_t)s;
+                                out[o++] = p->motion[t][m][s];
+                            }
+            }
+        }
+    }
     return o;
 }
 
@@ -356,10 +415,52 @@ static int unpack_tr(bm_tr *tr, const uint8_t *in, int o, int len)
     for (int l = 0; l < BM_LANES; l++) {
         bm_lane *ln = &tr->lane[l];
         if (ln->len < 1 || ln->len > BM_STEPS) ln->len = 16;
-        if (ln->model >= 16) ln->model = 0;
+        if (ln->model >= DRM_COUNT) ln->model = 0;
         ln->choke &= 3;
+        tr->ab[l].tune = ln->tune; tr->ab[l].decay = ln->decay;
+        tr->ab[l].tone = ln->tone; tr->ab[l].color = ln->color;
     }
     return o;
+}
+
+uint8_t bm_pattern_busy(const bm_pattern *p)
+{
+    uint8_t m = 0;
+    for (int t = 0; t < BM_TRACKS; t++) {
+        bool any = false;
+        if (bm_is_grid(p, t)) { for (int l = 0; l < BM_LANES && !any; l++) for (int s = 0; s < BM_STEPS; s++) any |= (bm_trk_trc(p, t)->st[l][s] & ST_ON) != 0; }
+        else for (int s = 0; s < BM_STEPS && !any; s++) for (int e = 0; e < BM_EVENTS; e++) any |= !bm_event_empty(bm_evc(p, t, s, e));
+        if (any) m |= (uint8_t)(1u << t);
+    }
+    return m;
+}
+
+/* Recorre el empacado (bm_pattern_pack) sin desempacarlo: sirve directo sobre la flash */
+uint8_t bm_packed_busy(const uint8_t *in, int len)
+{
+    int fmt = len > 64 ? in[offsetof(bm_meta, fmt)] : 0, o = 64 + (int)sizeof(bm_track) * BM_TRACKS + BM_TRACKS * (fmt == 9 ? 48 : BM_PRM);
+    uint8_t m = 0;
+    if (fmt != BM_PAT_FMT && fmt != 9) return 0x80;
+    for (int t = 0; t < BM_TRACKS; t++) {
+        bool grid = t < BM_TR_TRACKS;                            /* T1 y T2 son siempre rejillas */
+        if (grid) o += (int)sizeof(((bm_tr *)0)->lane) + 2;
+        if (o + 2 > len) return 0x80;
+        int n = in[o] | in[o + 1] << 8;
+        o += 2;
+        if (grid) {
+            if (o + 3 * n >= len) return 0x80;
+            for (int i = 0; i < n; i++) if (in[o + 3 * i + 2] & ST_ON) m |= (uint8_t)(1u << t);
+            o += 3 * n;
+            o += 1 + 4 * in[o];
+            continue;
+        }
+        if (n) m |= (uint8_t)(1u << t);
+        for (int i = 0; i < n; i++) {
+            if (o + 9 > len) return 0x80;
+            o += in[o + 4] & 0x80 ? 11 : 9;   /* paso + 8 del evento (+2: gate y micro) */
+        }
+    }
+    return m;
 }
 
 int bm_pattern_unpack(bm_pattern *p, const uint8_t *in, int len)
@@ -372,6 +473,10 @@ int bm_pattern_unpack(bm_pattern *p, const uint8_t *in, int len)
     memcpy(&p->meta, in, 64);
     p->meta.bpm_x10 = (uint16_t)(in[0] | (in[1] << 8));
     p->meta.fmt = BM_PAT_FMT;
+    if (!p->meta.dly_wow && !p->meta.dly_tone && !p->meta.comp_amt && !p->meta.comp_lvl) {
+        p->meta.dly_tone = 127;
+        p->meta.comp_lvl = 64;
+    }
     o = 64;
     memcpy(p->trk, in + o, sizeof p->trk); o += (int)sizeof p->trk;
     if (fmt == 9) {
@@ -444,6 +549,34 @@ int bm_pattern_unpack(bm_pattern *p, const uint8_t *in, int len)
     GET((int)sizeof p->fmv);
     memcpy(p->fmv, in + o, sizeof p->fmv); o += (int)sizeof p->fmv;
     for (int i = 0; i < BM_FMV_BYTES; i++) if (p->fmv[i] > bm_fmv_max(i)) p->fmv[i] = (uint8_t)bm_fmv_max(i);
+    if (o + 4 <= len && in[o] == 'B' && in[o + 1] == 'M' && in[o + 2] == 'X' && in[o + 3] == '1') {
+        o += 4;
+        while (o + 3 <= len) {
+            uint8_t tag = in[o];
+            uint16_t slen = (uint16_t)(in[o + 1] | (in[o + 2] << 8));
+            o += 3;
+            if (o + (int)slen > len) break;
+            if (tag == 1 && slen == sizeof p->tr[0].ghost + sizeof p->tr[0].ab + sizeof p->tr[0].morph) {
+                int p0 = o;
+                memcpy(p->tr[0].ghost, in + p0, sizeof p->tr[0].ghost); p0 += (int)sizeof p->tr[0].ghost;
+                memcpy(p->tr[0].ab, in + p0, sizeof p->tr[0].ab); p0 += (int)sizeof p->tr[0].ab;
+                memcpy(p->tr[0].morph, in + p0, sizeof p->tr[0].morph);
+                for (int l = 0; l < BM_LANES; l++) if (p->tr[0].morph[l] > 127) p->tr[0].morph[l] = 127;
+            } else if (tag == 2 && slen == 1 + sizeof p->morph_a + sizeof p->morph_b) {
+                int p0 = o;
+                p->morph_has = in[p0++] & 3u;
+                memcpy(p->morph_a, in + p0, sizeof p->morph_a); p0 += (int)sizeof p->morph_a;
+                memcpy(p->morph_b, in + p0, sizeof p->morph_b);
+            } else if (tag == 3) {
+                for (int k = 0; k + 3 <= (int)slen; k += 3) {
+                    int tm = in[o + k], st = in[o + k + 1];
+                    int t = tm >> 2, m = tm & 3;
+                    if (t < BM_TRACKS && st < BM_STEPS) p->motion[t][m][st] = in[o + k + 2];
+                }
+            }
+            o += (int)slen;
+        }
+    }
     if (p->meta.bpm_x10 < 400 || p->meta.bpm_x10 > 2400) p->meta.bpm_x10 = 1200;
     if (p->meta.swing < 50 || p->meta.swing > 75) p->meta.swing = 50;
     if (p->meta.master > 8) p->meta.master = 4;
@@ -473,6 +606,7 @@ static const int8_t SCALES[BM_SCALES][8] = {
 
 int bm_scale_len(int scale)
 {
+    scale = (scale % BM_SCALES + BM_SCALES) % BM_SCALES;
     int n = 0;
     while (n < 8 && SCALES[scale][n] >= 0) n++;
     return n;
@@ -480,6 +614,7 @@ int bm_scale_len(int scale)
 
 int bm_scale_note(int root, int scale, int degree, int base_oct)
 {
+    scale = (scale % BM_SCALES + BM_SCALES) % BM_SCALES;
     int n = bm_scale_len(scale);
     int oct = degree / n, d = degree % n;
     if (d < 0) { d += n; oct--; }
@@ -500,41 +635,38 @@ int bm_chord_notes(int root, int scale, int degree, int ext, int base_oct, uint8
     return k;
 }
 
-static int quality(int root, int scale, int degree)   /* 0 mayor, 1 menor, 2 dism, 3 aum */
-{
-    uint8_t n[4];
-    bm_chord_notes(root, scale, degree, 0, 3, n);
-    int third = (n[1] - n[0] + 24) % 12, fifth = (n[2] - n[0] + 24) % 12;
-    if (third == 3 && fifth == 6) return 2;
-    if (third == 3) return 1;
-    if (third == 4 && fifth == 8) return 3;
-    return 0;
-}
+/* Los acordes por sus semitonos desde la raíz (bit 0 = la raíz). */
+static const uint16_t CHORD_M[] = {0x091, 0x089, 0x049, 0x111, 0x491, 0x891, 0x489, 0x449, 0x889, 0x911, 0x249, 0x095, 0x08D, 0x08B, 0x04B,
+                                   0x093, 0x115, 0x099, 0x085, 0x0A1, 0x083, 0x0C1, 0x043, 0x061, 0x081, 0x001};
+const char *const bm_chord_q[] = {"", "m", "DIM", "AUG", "7", "M7", "m7", "m7-5", "mM7", "+M7", "DIM7", "9", "m9", "mb9", "db9",
+                                  "b9", "+9", "#9", "S2", "S4", "Sb2", "S+4", "S2", "S4", "5", "", "?"};
+#define CHORD_QN ((int)(sizeof CHORD_M / sizeof *CHORD_M))
+typedef char bm_assert_chords[sizeof bm_chord_q / sizeof *bm_chord_q == sizeof CHORD_M / sizeof *CHORD_M + 1 ? 1 : -1];
 
-void bm_chord_name(int root, int scale, int degree, int ext, char *buf, int cap)
+int bm_chord_id(const uint8_t *n, int cnt)
 {
-    uint8_t n[4];
-    bm_chord_notes(root, scale, degree, 0, 3, n);
-    int qq = quality(root, scale, degree);
-    const char *q = qq == 2 ? "~" : qq == 1 ? "m" : qq == 3 ? "+" : "";
-    const char *x = "";
-    if (ext == 1) {
-        uint8_t m[4]; bm_chord_notes(root, scale, degree, 1, 3, m);
-        int sev = (m[3] - m[0] + 24) % 12;
-        x = (sev == 11) ? "M7" : "7";
-    } else if (ext == 2) x = "9";
-    else if (ext == 3) { q = ""; x = "S2"; }
-    else if (ext == 4) { q = ""; x = "S4"; }
-    snprintf(buf, (size_t)cap, "%s%s%s", bm_note_names[n[0] % 12], q, x);
+    int last = -1, low = 128;
+    for (int i = 0; i < cnt; i++) {                               /* cada nota como raíz, de la más grave a la más aguda */
+        int r = 128;
+        for (int k = 0; k < cnt; k++) if (n[k] > last && n[k] < r) r = n[k];
+        if (r == 128) break;
+        if (low == 128) low = r;
+        uint16_t m = 0;
+        for (int k = 0; k < cnt; k++) m |= (uint16_t)(1u << ((n[k] - r + 132) % 12));
+        for (int q = 0; q < CHORD_QN; q++) if (CHORD_M[q] == m) return q * 12 + r % 12;
+        last = r;
+    }
+    return CHORD_QN * 12 + low % 12;
 }
 
 void bm_note_str(int note, char *buf, int cap)
 {
+    note = bm_clampi(note, 0, 127);
     snprintf(buf, (size_t)cap, "%s%d", bm_note_names[note % 12], note / 12 - 1);
 }
 
 /* ------------------------------------------------------------ cuadrícula de acordes */
-const char *const bm_chord_set_names[BM_CHORD_SETS] = {"DIATONIC", "PROGRESSIONS", "NEO SOUL"};
+const char *const bm_chord_set_names[BM_CHORD_SETS] = {"DIATONIC", "PROGRESS", "NEO SOUL"};
 
 static const bm_pad_chord SETS[BM_CHORD_SETS][16] = {
     {{0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, 0}, {5, 0}, {6, 0}, {7, 0},
@@ -548,21 +680,4 @@ static const bm_pad_chord SETS[BM_CHORD_SETS][16] = {
 bm_pad_chord bm_chord_pad(int set, int pad)
 {
     return SETS[(set % BM_CHORD_SETS + BM_CHORD_SETS) % BM_CHORD_SETS][pad & 15];
-}
-
-int bm_chord_function(int degree)
-{
-    int d = degree % 7;
-    if (d == 0 || d == 2 || d == 5) return 0;
-    if (d == 1 || d == 3) return 1;
-    return 2;
-}
-
-void bm_roman(int root, int scale, int degree, int ext, char *buf, int cap)
-{
-    static const char *const UP[7] = {"I", "II", "III", "IV", "V", "VI", "VII"};
-    static const char *const LO[7] = {"i", "ii", "iii", "iv", "v", "vi", "vii"};
-    int d = degree % 7, q = quality(root, scale, degree);
-    const char *x = ext == 1 ? "7" : ext == 2 ? "9" : ext == 3 ? "S2" : ext == 4 ? "S4" : "";
-    snprintf(buf, (size_t)cap, "%s%s%s", q == 0 || q == 3 ? UP[d] : LO[d], q == 2 ? "~" : "", x);
 }

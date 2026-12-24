@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bubba Machine 0.6 — Manual · Bubba Machine</title>
+<title>Bubba Machine 0.12 — Manual · Bubba Machine</title>
 <link rel="alternate" hreflang="es" href="https://erbubar23.github.io/bubba-machine/docs/manual.html">
 <link rel="alternate" hreflang="en" href="https://erbubar23.github.io/bubba-machine/en/docs/manual.html">
 <link rel="icon" href="../icon.png">
@@ -45,247 +45,203 @@
     <a href="memoria.html">Memoria</a>
     <a href="diseno-0-2.html">Diseño 0.2</a></aside>
   <main class="doc">
-<h1 id="bubba-machine-06-manual">Bubba Machine 0.6 — Manual</h1>
-<blockquote><p><strong>En pausa:</strong> hasta una versión estable, el manual se escribe solo en inglés (<a href="../en/docs/manual.html">docs/en/MANUAL.md</a>). Este archivo queda como estaba en la 0.6.2.</p></blockquote>
-<p>Bubba Machine convierte el FM-1 en una groovebox de directo con <strong>seis máquinas fijas</strong>, cada una con un nombre que recuerda a la máquina que la inspiró: <strong>BR-8</strong> (batería), <strong>BP-1</strong> (sampler de pads), <strong>BB-303</strong> o <strong>B-MINI</strong> (bajo), <strong>BX-7</strong> (FM de 6 operadores), <strong>BITTAL</strong> (wavetable que carga presets de Vital) y <strong>BUNO-6</strong> (polifónico con chorus). En HOME está el mezclador <strong>BX-1</strong>. Cada canal tiene su propio largo y su propia velocidad.</p>
-<blockquote><p>Los nombres recuerdan a máquinas famosas (TR-8, OP-1, TB-303, Minimoog, DX7, Vital, Juno-6), pero Bubba Machine no tiene relación con sus marcas ni con sus fabricantes.</p></blockquote>
-<p>La interfaz se resume en dos frases: <strong>cuatro gestos por botón, y significan lo mismo en todos. HOME en todas partes.</strong></p>
-<blockquote><p><strong>La pantalla viene en inglés.</strong> Este manual usa los nombres del <strong>paquete en español</strong>, que se carga desde la <a href="../control.html">plataforma de control</a> (ver <a href="#idioma-de-la-pantalla">Idioma de la pantalla</a>, con la tabla de los nombres en inglés).</p></blockquote>
-<blockquote><p>La 0.6 cambió el formato de los patrones. <strong>No lee lo que guardó una versión anterior</strong>: al arrancar por primera vez borra los patrones y empieza con la demo (las tomas se quedan).</p></blockquote>
-<h2 id="cuatro-gestos-por-botón">Cuatro gestos por botón</h2>
-<div class="tbl"><table><thead><tr><th>Gesto</th><th>Cuándo</th><th>Qué hace</th></tr></thead><tbody><tr><td><strong>Toque</strong></td><td>menos de 300 ms</td><td>Abre su página en el canal donde estás. Otra vez: la siguiente página del mismo botón</td></tr><tr><td><strong>Mantener</strong></td><td>300 ms o más</td><td>Su <strong>capa en vivo</strong>: mientras sostienes, las teclas hacen esa función y la pantalla dibuja el teclado con lo que hace cada tecla. Al soltar, vuelves</td></tr><tr><td><strong>Mantener 2 s</strong></td><td>2 s sin tocar otra cosa</td><td>Su configuración o su acción peligrosa. Un anillo se llena arriba; si tocas otra cosa, se cancela. Solo en HOME, SEQ, EDIT, SAVE y REC</td></tr><tr><td><strong>HOME + botón</strong></td><td>con HOME sostenido</td><td>La <strong>versión global</strong> del botón: para todo el proyecto, no solo el canal</td></tr></tbody></table></div>
-<p>Nunca hay dos capas a la vez: con una capa abierta, otro botón sostenido no abre la suya.</p>
-<p><strong>Preguntas.</strong> Lo que borra algo pregunta antes: <strong>OCT+ = sí</strong>, <strong>HOME = no</strong> (cualquier otro botón también cancela).</p>
-<h2 id="las-perillas">Las perillas</h2>
-<div class="tbl"><table><thead><tr><th>Perilla</th><th>En HOME</th><th>Dentro de un canal</th></tr></thead><tbody><tr><td><strong>SELECT</strong></td><td>El <strong>cursor</strong>: elige el canal del mezclador</td><td>La página (las pestañas de arriba) o la fila de una lista. Con un paso sostenido, su acento</td></tr><tr><td><strong>ALGORITHM</strong></td><td>El <strong>BPM</strong> (HOME + ALGORITHM: de a décimas)</td><td>El <strong>modo</strong> de la máquina (tabla abajo). En una lista, cambia el valor marcado</td></tr><tr><td><strong>PRESETS</strong></td><td>El patrón</td><td>El sonido: kit, patch o un sonido del banco</td></tr><tr><td><strong>K1-K4</strong></td><td><strong>VOL</strong> del canal del cursor · <strong>ENVÍO FX</strong> (reverb) · <strong>FILTRO</strong> del master · <strong>BEAT FX</strong></td><td>Lo que dicen los cuatro diales de abajo. Con HOME sostenido: BPM, swing, largo maestro y drive</td></tr></tbody></table></div>
-<p><strong>Entrar a un canal:</strong> en HOME, SELECT lleva el cursor al canal y <strong>SEQ</strong> o <strong>EDIT</strong> entran. Desde cualquier pantalla, <strong>HOME + SELECT</strong> muestra un recuadro con el canal destino y entras al soltar HOME.</p>
-<p><strong>ALGORITHM dentro de un canal (el modo):</strong></p>
-<div class="tbl"><table><thead><tr><th>Máquina</th><th>ALGORITHM</th></tr></thead><tbody><tr><td>BR-8</td><td>Elige el instrumento (con el recuadro: el número grande, su nombre y modelo)</td></tr><tr><td>BP-1</td><td>Elige el pad</td></tr><tr><td>BB-303 / B-MINI</td><td>Cambia de una a la otra (las notas se quedan)</td></tr><tr><td>BX-7</td><td>El algoritmo, de 1 a 32</td></tr><tr><td>BITTAL</td><td>La tabla del oscilador 1: la propia o la de otro sonido del banco</td></tr><tr><td>BUNO-6</td><td>El chorus: OFF, I, II o I+II</td></tr></tbody></table></div>
-<p><strong>Prioridad:</strong> REC en un canal de notas &gt; paso sostenido &gt; lista &gt; canal &gt; HOME.</p>
-<h2 id="la-pantalla">La pantalla</h2>
-<p>Cuatro franjas, siempre en el mismo lugar:</p>
+<h1 id="bubba-machine-012-manual">Bubba Machine 0.12 — Manual</h1>
+<p>Bubba Machine convierte el FM-1 en una groovebox al estilo de una MPC o una Maschine: cortas, tocas, secuencias y armas el tema en <strong>seis canales</strong>, cada uno con su máquina. T1 siempre es la batería <strong>BR-8</strong> y T6 el sampler <strong>BP-1</strong>; T2 a T5 eligen entre ocho más.</p>
+<blockquote><p>Los nombres en MAYÚSCULAS salen así en la pantalla. La pantalla está en inglés; el español es un <a href="#idioma-de-la-pantalla">paquete de idioma</a>.</p></blockquote>
+<blockquote><p><strong>Si vienes de la 0.10 o de una anterior:</strong> el primer arranque borra <strong>una vez</strong> los patrones y escenas guardados y escribe nueve de fábrica. Las tomas, tus sonidos y los ajustes se quedan. Hasta la v1, cualquier actualización puede borrar lo guardado.</p></blockquote>
+<h2 id="en-cinco-minutos">En cinco minutos</h2>
 <ol><li>
-<strong>Cabecera:</strong> la máquina en la que estás (BX-1 en HOME), PLAY/REC, el patrón y el compás, el BPM y la <strong>carga del audio</strong> (CPU). Mientras grabas notas dice el largo con que se graban (TIE o G75%). También el anillo de los 2 s y la batería.
+Prende el FM-1 y pulsa <strong>PLAY</strong>: suena el patrón 1.
 </li><li>
-<strong>Visor:</strong> lo propio de cada pantalla. Dentro de un canal, sus pestañas arriba.
+En HOME, toca las <strong>blancas 1 a 9</strong> para cambiar de patrón. Si está sonando, el cambio entra al terminar el compás.
 </li><li>
-<strong>Teclado:</strong> las 11 negras y las 16 blancas con lo que hace cada una y el mismo estado que su luz. En SEQ, <strong>las blancas son los 16 pasos</strong>; en un canal de notas, una barra verde menta marca las notas largas.
+Toca las <strong>blancas 11 a 16</strong> para callar o prender los canales T1 a T6.
 </li><li>
-<strong>Perillas:</strong> K1-K4 como cuatro diales con su valor y su nombre, en su orden físico. Debajo, qué hacen SELECT, ALGORITHM y PRESETS en esa pantalla.
+Toca una <strong>negra de la 1 a la 6</strong> para entrar a una máquina. Todo el FM-1 pasa a ser ese instrumento. <strong>HOME</strong> te regresa.
+</li><li>
+Dentro de un sinte, pulsa <strong>SCL</strong> dos veces: cada blanca es ahora un acorde de la escala.
+</li><li>
+Pulsa <strong>REC</strong> y toca. Pulsa <strong>SEQ</strong> para ver y editar lo que grabaste.
 </li></ol>
-<p>La paleta: fondo negro azulado, <strong>cian</strong> lo activo, <strong>ámbar</strong> los valores y el paso que suena, <strong>rojo láser</strong> REC y mute, <strong>verde menta</strong> las notas largas. Un <strong>borde rojo</strong> = la mezcla saturó.</p>
-<h2 id="los-14-botones">Los 14 botones</h2>
-<div class="tbl"><table><thead><tr><th>Botón</th><th>Toque</th><th>Otra vez</th><th>Mantener (capa)</th><th>2 s</th><th>HOME +</th></tr></thead><tbody><tr><td><strong>HOME</strong></td><td>HOME: el mezclador BX-1</td><td>FADERS › ESCENAS › CANCIÓN</td><td><strong>Controlador</strong> (ver abajo)</td><td>SISTEMA</td><td>(es el modificador)</td></tr><tr><td><strong>SEQ</strong></td><td>Pasos del canal</td><td>Notas: LOOP · sampler: ROMPER</td><td><strong>Largo y velocidad</strong></td><td>TIEMPO de los 6 canales</td><td>CANCIÓN</td></tr><tr><td><strong>EDIT</strong></td><td>SONIDO (BP-1: PADS)</td><td>La página siguiente del editor</td><td><strong>Borrar</strong></td><td>Sampler: TOMAS · otros: sonido inicial</td><td>Copiar el canal a otro</td></tr><tr><td><strong>ENV</strong></td><td>La envolvente de la máquina · INSTR (batería)</td><td>La otra envolvente</td><td><strong>Acento</strong></td><td>—</td><td>—</td></tr><tr><td><strong>LFO</strong></td><td>El LFO de la máquina (B-MINI, BITTAL, BUNO-6)</td><td>—</td><td><strong>Repetir</strong> (rejillas) · <strong>ligar</strong> (notas)</td><td>—</td><td>—</td></tr><tr><td><strong>FX</strong></td><td>MEZCLA del canal</td><td>DUCK (sidechain)</td><td><strong>Punch-in</strong></td><td>—</td><td>FX del master: delay; otra vez: reverb</td></tr><tr><td><strong>SCL</strong></td><td>ESCALA del canal</td><td>ACORDES</td><td><strong>Acordes</strong> en vivo</td><td>—</td><td>Escala del proyecto</td></tr><tr><td><strong>ARP</strong></td><td>ARP del canal</td><td>—</td><td><strong>Arpegio</strong> (notas) · <strong>roll</strong> (rejillas)</td><td>—</td><td>—</td></tr><tr><td><strong>SAVE</strong></td><td>Menú de guardar</td><td>Ejecuta</td><td><strong>Copiar patrón</strong></td><td>Guardado rápido</td><td>Guardar como</td></tr><tr><td><strong>GLO</strong></td><td>Lista global</td><td>Cierra</td><td><strong>Tono</strong> y TAP tempo</td><td>—</td><td>—</td></tr><tr><td><strong>REC</strong></td><td>Grabar (en el sampler: GRABADORA)</td><td>Loopera: sobregrabar › play</td><td>Grabar solo mientras lo sostienes</td><td>Borrar el canal (pregunta)</td><td>SONG REC</td></tr><tr><td><strong>PLAY</strong></td><td>Play / stop</td><td>—</td><td>—</td><td>—</td><td>Volver al paso 1 sin parar</td></tr><tr><td><strong>OCT − / +</strong></td><td>Octava · página de pasos · en preguntas OCT+ = sí</td><td>—</td><td>—</td><td>—</td><td>Deshacer / rehacer</td></tr></tbody></table></div>
-<h2 id="home-en-todas-partes">HOME en todas partes</h2>
-<p>El FM-1 no tiene SHIFT, así que HOME hace tres trabajos:</p>
+<h2 id="las-reglas">Las reglas</h2>
+<ul><li>
+<strong>Un botón de menú</strong> abre su página. El mismo botón otra vez abre la siguiente, en círculo.
+</li><li>
+<strong>HOME</strong> siempre regresa al mezclador.
+</li><li>
+<strong>SELECT</strong> elige en qué trabajas: el canal en HOME, el paso en SEQ, o la fila que mueven K1 a K4.
+</li><li>
+<strong>ALGORITHM</strong> es el control principal: el tempo en HOME, el instrumento en la batería, el pad en el sampler, y el filtro o su equivalente en los sintes.
+</li><li>
+<strong>PRESETS</strong> cambia el sonido: el kit, el preset o la toma.
+</li><li>
+<strong>Sostener 2 s:</strong> HOME = SYSTEM, SAVE = guardado rápido, REC = borrar el canal.
+</li><li>
+<strong>Sostener GLO:</strong> una guía rápida de la página donde estás.
+</li><li>
+La parte de abajo de la pantalla nombra las 27 teclas y dice qué hacen las tres perillas grandes.
+</li></ul>
+<p><strong>Las luces</strong> son solo blancas. Apagada = aquí no hay nada. Tenue = disponible. Media = tiene algo. Prendida = elegida o sonando. Parpadeo = por dónde va, o algo que espera para entrar.</p>
+<h2 id="home-el-mezclador">HOME: el mezclador</h2>
+<p></p>
+<div class="tbl"><table><thead><tr><th>Teclas</th><th>Qué hacen</th></tr></thead><tbody><tr><td><strong>Blancas 1-9</strong></td><td>Patrones 01-09</td></tr><tr><td><strong>Blancas 11-16</strong></td><td>Callan T1-T6. Sostener = solo</td></tr><tr><td><strong>Negras 1-6</strong></td><td>Entran a T1-T6. Sostener = solo elegirlo, para mezclarlo</td></tr><tr><td><strong>Negras 8-11</strong></td><td>Escenas A-D</td></tr></tbody></table></div>
+<p><strong>K1 a K4</strong> son del canal elegido: VOLUME, FILTER (izquierda quita agudos, derecha quita graves), DELAY y REVERB.</p>
+<p><strong>HOME otra vez</strong> recorre tres vistas:</p>
+<ul><li>
+<strong>MIXER.</strong>
+</li><li>
+<strong>PATTERNS:</strong> los nueve patrones con las máquinas que usa cada uno, y las escenas.
+</li><li>
+<strong>MORPH A-B:</strong> K1 y K2 guardan dos ajustes del sonido, K4 pasa de uno al otro y K3 es un filtro para toda la mezcla.
+</li></ul>
+<p></p>
+<p><strong>REC en HOME</strong> entra a la máquina y graba ahí. La batería graba sin salir de HOME.</p>
+<h3 id="escenas">Escenas</h3>
+<p>Una escena guarda qué canales y qué sonidos de la batería y de los pads están callados. Cada patrón tiene cuatro.</p>
+<ul><li>
+<strong>Toca una escena vacía</strong> para guardar los silencios de ahora.
+</li><li>
+<strong>Toca una guardada</strong> para lanzarla en el siguiente compás.
+</li><li>
+<strong>Sostén una escena 3 s</strong> para borrarla.
+</li><li>
+La escena <strong>B</strong> viene con todo callado: toca B para cortar la mezcla y A para regresarla.
+</li></ul>
+<h3 id="glo-toda-la-máquina">GLO: toda la máquina</h3>
+<p>GLO en HOME abre cuatro páginas:</p>
+<div class="tbl"><table><thead><tr><th>Página</th><th>Perillas</th></tr></thead><tbody><tr><td><strong>SELECT MACHINE</strong></td><td>SELECT = canal, ALGORITHM = máquina. Quédate 2 s en una para cargarla</td></tr><tr><td><strong>TEMPO AND SCALE</strong></td><td>SWING, SCALE, ROOT, TRANSP</td></tr><tr><td><strong>MASTER FX</strong></td><td>DLY TIME, DLY FDBK, REV SIZE, REV MIX</td></tr><tr><td><strong>TAPE AND COMP</strong></td><td>TAPE WOW, TAPE TONE, COMP, LEVELER</td></tr></tbody></table></div>
+<p><strong>BUNO-6, BITTAL y BX-7 son pesadas:</strong> cada una cabe en un solo canal, y suenan dos a la vez como máximo. Las demás se pueden repetir.</p>
+<h2 id="el-secuenciador">El secuenciador</h2>
+<p>La batería, el sampler y los sintes usan las mismas teclas: <strong>las blancas son los 16 pasos y las negras eligen qué va en ellos.</strong></p>
+<h3 id="pasos-en-los-sintes-seq">Pasos en los sintes (SEQ)</h3>
+<p></p>
+<div class="tbl"><table><thead><tr><th>Teclas</th><th>Qué hacen</th></tr></thead><tbody><tr><td><strong>Blancas 1-16</strong></td><td>Ponen o quitan el paso</td></tr><tr><td><strong>Negras 1-8</strong></td><td>La nota de la escala, o el acorde si CHORDS está puesto. OCT cambia la octava (o muestra los acordes 9 a 16)</td></tr><tr><td><strong>Negras 9-10</strong></td><td>Compás anterior / siguiente</td></tr><tr><td><strong>Negra 11</strong></td><td>Qué hacen las blancas: STEP, ACCENT o GLIDE</td></tr></tbody></table></div>
+<ul><li>
+<strong>Sostén un paso y toca una negra</strong> para sumar o quitar una nota, hasta cuatro, o para cambiar su acorde.
+</li><li>
+<strong>K1 a K4:</strong> NOTE (o CHORD), ACCENT, LENGTH y GLIDE del paso donde está el cursor.
+</li></ul>
+<h3 id="los-16-cuadros-seq-otra-vez">Los 16 cuadros (SEQ otra vez)</h3>
+<p></p>
+<div class="tbl"><table><thead><tr><th>Perilla</th><th>Qué hace</th></tr></thead><tbody><tr><td><strong>CHANCE</strong></td><td>Qué tan seguido suena el paso. Un acorde suena completo o no suena</td></tr><tr><td><strong>REPEAT</strong></td><td>De X1 a X4 dentro del paso</td></tr><tr><td><strong>NUDGE</strong></td><td>Lo adelanta o lo atrasa. En medio, ON GRID</td></tr><tr><td><strong>LENGTH</strong></td><td>Cuánto dura</td></tr></tbody></table></div>
+<p>Con la negra 11, las blancas ponen REPEAT o CHANCE.</p>
+<h3 id="loop-seq-una-tercera-vez">Loop (SEQ una tercera vez)</h3>
+<p>Blancas = el largo exacto. Negras: 1 UNDO, 2 REDO, 3 KEEP, 4 X2, 5 /2, 6 CLEAR, 7 a 10 = de 1 a 4 compases. Perillas: LENGTH, SPEED, QUANT y COUNT IN.</p>
+<ul><li>
+<strong>KEEP</strong> escribe lo que acabas de tocar, aunque no estuvieras grabando.
+</li><li>
+Cada canal tiene su propio largo (de 1 a 64 pasos) y su propia velocidad.
+</li></ul>
+<h3 id="grabar">Grabar</h3>
+<ul><li>
+<strong>En un canal vacío</strong> el loop crece compás por compás, hasta cuatro, y REC lo cierra. Menos de medio compás se descarta.
+</li><li>
+<strong>En un canal con notas</strong> el largo no cambia y grabas encima. UNDO quita solo la última vuelta.
+</li><li>
+<strong>Parado,</strong> REC espera tu primera nota, que será el paso 1.
+</li><li>
+<strong>QUANT</strong> dice cuánto se corrige tu tiempo. <strong>COUNT IN</strong> da un compás de clicks cuando grabas desde PLAY.
+</li><li>
+<strong>REC sostenido 2 s</strong> borra el canal.
+</li></ul>
+<h2 id="acordes-scl-otra-vez">Acordes (SCL otra vez)</h2>
+<p></p>
+<p>En BX-7, BITTAL, BUNO-6, CUERDA, MODAL y PIANO, <strong>SCL</strong> abre KEYS y <strong>SCL otra vez</strong> abre CHORDS. La última que abriste decide qué tocan las teclas.</p>
+<ul><li>
+<strong>Blancas 1-16:</strong> dieciséis acordes de tu escala.
+</li><li>
+<strong>Sostén una negra de la 1 a la 5:</strong> tríada, séptima, novena, SUS2 o SUS4. <strong>Sostén la 6 o la 7:</strong> primera o segunda inversión.
+</li><li>
+<strong>Negras 9-11:</strong> el juego de acordes: DIATONIC, PROGRESS o NEO SOUL.
+</li><li>
+<strong>K1 a K4:</strong> BANK, INVERT, ROOT y SCALE.
+</li></ul>
+<p>KEYS tiene SCALE, ROOT, TRANSP y LATCH.</p>
+<h2 id="br-8-la-batería">BR-8: la batería</h2>
+<p></p>
+<p>Dieciséis instrumentos modelados. Las <strong>negras 1 a 8</strong> eligen el instrumento y OCT cambia entre 1-8 y 9-16.</p>
+<div class="tbl"><table><thead><tr><th>Botón</th><th>Página</th></tr></thead><tbody><tr><td><strong>SEQ</strong></td><td>Los pasos. Sostén uno: K1 = acento o nota fantasma, K2 = repeticiones. Negra 11 = REPEAT</td></tr><tr><td><strong>SEQ otra vez</strong></td><td>LOOP, y después LENGTH AND SPEED, donde cada sonido conserva su propio largo</td></tr><tr><td><strong>EDIT</strong></td><td>El golpe y el instrumento: TUNE, DECAY, TONE, y MODEL, LEVEL, CHOKE</td></tr><tr><td><strong>ENV</strong></td><td>SOUND A, SOUND B y el MORPH entre los dos</td></tr><tr><td><strong>LFO</strong></td><td>Acentos y notas fantasma</td></tr><tr><td><strong>ARP</strong></td><td>EUCLID: reparte los golpes en el compás, y rellenos</td></tr><tr><td><strong>SCL</strong></td><td>MUTE SOUNDS, con las blancas</td></tr><tr><td><strong>FX</strong></td><td>VOLUME, FILTER, DELAY, REVERB</td></tr><tr><td><strong>GLO</strong></td><td>KIT, SPEED, MIDI CH, MIDI OUT</td></tr></tbody></table></div>
+<h2 id="bp-1-el-sampler">BP-1: el sampler</h2>
+<p></p>
+<p>Dieciséis pads. Cada uno es un pedazo de una toma, con su inicio, su largo y su sonido.</p>
 <ol><li>
-<strong>El mezclador BX-1:</strong> una fila por canal con su máquina, su secuencia (pulsos para los golpes, bloques verdes para las notas largas), el efecto que más usa (DLY, REV, DCK) y su volumen con el pico. Abajo, el BEAT FX y el filtro del master. SELECT mueve el cursor, K1-K4 mezclan (tabla de las perillas) y SEQ o EDIT entran al canal. Otra vez HOME: FADERS (los seis volúmenes), ESCENAS y CANCIÓN.
+<strong>Consigue una toma.</strong> Carga audio desde <a href="#control">Control</a>, o graba lo que está sonando en Bubba: EDIT dos veces abre SAMPLE y la <strong>negra 11</strong> empieza en el siguiente compás. <strong>REC + un pad</strong> graba directo en ese pad.
 </li><li>
-<strong>Controlador que te sigue:</strong> mantener HOME trae el controlador a cualquier pantalla. Editas el bajo y, sin salir, muteas o pones el siguiente patrón en cola.
+<strong>Córtala.</strong> La negra 1 corta en los golpes, la 2 en 8 partes y la 3 en 16. También <strong>escribe la secuencia</strong> que toca la toma completa. O pulsa la negra 6 y toca las blancas mientras suena.
 </li><li>
-<strong>Modificador:</strong> HOME + botón = su versión global (tabla de arriba).
+<strong>Tócala</strong> y programa la rejilla con SEQ, igual que la batería.
 </li></ol>
-<p>Si usaste HOME como modificador, soltarlo <strong>no</strong> te lleva a la pantalla de inicio: HOME solo navega con un toque limpio.</p>
-<p><strong>Teclas con HOME (en la pantalla HOME, en FADERS o sosteniendo HOME):</strong></p>
-<div class="tbl"><table><thead><tr><th>Tecla</th><th>Qué hace</th></tr></thead><tbody><tr><td><strong>Blancas 1-16</strong></td><td>Ponen en cola ese patrón (parado: cambia al instante). Mantén una y toca otra: <strong>cadena</strong> del primero al segundo</td></tr><tr><td><strong>Negras 1-6</strong></td><td>Toque: mute de T1-T6. Mantener: <strong>solo</strong> mientras la sostienes</td></tr><tr><td><strong>Negras 7-10</strong></td><td>Lanzan las escenas A-D</td></tr><tr><td><strong>Negra 11</strong></td><td>FILL mientras la sostienes</td></tr></tbody></table></div>
-<p><strong>BEAT FX</strong> (K4 en HOME): uno de los 16 efectos de punch-in queda puesto (stutter, reversa, tape, gate, barridos, bitcrush…) hasta que lo vuelvas a OFF. <strong>FILTRO</strong> (K3): en el centro está abierto; a la izquierda, pasa-bajos; a la derecha, pasa-altos.</p>
-<h2 id="las-seis-máquinas">Las seis máquinas</h2>
-<div class="tbl"><table><thead><tr><th>Canal</th><th>Máquina</th><th>Qué es</th><th>Pestañas</th></tr></thead><tbody><tr><td><strong>T1</strong></td><td><strong>BR-8</strong></td><td>Batería: rejilla TR de 16 instrumentos <strong>modelados</strong> (calculados en vivo); kits 808, 909 y SINTE</td><td>SEQ · SONIDO · INSTR · MEZCLA · MAS</td></tr><tr><td><strong>T2</strong></td><td><strong>BP-1</strong></td><td>16 pads hechos con tus tomas, en una rejilla</td><td>SEQ · PADS · ROMPER · TOMAS · MEZCLA · MAS</td></tr><tr><td><strong>T3</strong></td><td><strong>BB-303</strong> o <strong>B-MINI</strong></td><td>El bajo: ácido estilo 303, o tres osciladores con filtro escalera</td><td>SEQ · SONIDO · MEZCLA · ARP · LOOP · MAS</td></tr><tr><td><strong>T4</strong></td><td><strong>BX-7</strong></td><td>FM de 6 operadores, compatible con la DX7 y sus bancos .syx</td><td>SEQ · SONIDO · ENV · MEZCLA · ARP · LOOP · MAS</td></tr><tr><td><strong>T5</strong></td><td><strong>BITTAL</strong></td><td>Dos wavetables de un sonido del banco (presets de Vital), con unísono y 4 macros</td><td>SEQ · SONIDO · MEZCLA · ARP · LOOP · MAS</td></tr><tr><td><strong>T6</strong></td><td><strong>BUNO-6</strong></td><td>Polifónico de 6 voces: un oscilador por voz, filtro y el chorus de un Juno</td><td>SEQ · SONIDO · MEZCLA · ARP · LOOP · MAS</td></tr></tbody></table></div>
-<p>Las máquinas no se cambian: cada canal es la suya. T3 elige entre BB-303 y B-MINI con ALGORITHM (o en MAS › MÁQUINA) y las notas se quedan.</p>
-<p><strong>MAS</strong> es la lista con todo el canal: máquina (solo T3), acento, largo, velocidad, transponer, <strong>MIDI OUT</strong> (el canal además manda sus notas por MIDI) y su canal MIDI, y sonido inicial (en el sampler, además: interpolación). SELECT elige la fila y ALGORITHM la cambia.</p>
-<p><strong>Las negras siguen una sola gramática en SEQ:</strong> 1-8 son los elementos del canal, 9 y 10 lo modifican y <strong>11 rompe el patrón</strong> (FILL).</p>
-<h2 id="el-sonido-de-cada-máquina">El sonido de cada máquina</h2>
-<p>Todo se calcula en vivo; el sampler usa tus tomas. Hasta la v1 cada versión puede cambiar el formato: los patrones de una versión anterior se borran al primer arranque.</p>
-<div class="tbl"><table><thead><tr><th>Máquina</th><th>Qué es</th><th>K1-K4 en SEQ</th><th>PRESETS</th></tr></thead><tbody><tr><td><strong>BR-8</strong></td><td>16 instrumentos modelados. Cada uno elige su <strong>modelo</strong>: BD 808, BD 909, SD 808, SD 909, HAT 808, METAL, PALMAS, TOM (y congas), CENCERRO, RESON (rim, clave, bloque), RUIDO o FM</td><td>TONO · AFINA · DECAY · COLOR</td><td>Kits 808, 909 y SINTE</td></tr><tr><td><strong>BB-303</strong></td><td>Monofónico estilo 303: filtro escalera de 4 polos, acento que abre el filtro y slide con LIGA</td><td>CUTOFF · RESO · DECAY · ENV MOD</td><td>SIERRA o CUADRADA</td></tr><tr><td><strong>B-MINI</strong></td><td>Tres osciladores (TRI, SHARK, SIERRA, CUADRADA, ANCHO, ANGOSTO) en registros de 32' a 2', ruido, filtro escalera con drive, dos envolvencias (CONTORNO y VOLUMEN), LFO y glide</td><td>CUTOFF · ÉNFASIS · AFINA OSC · CONTORNO</td><td>6 bajos del banco</td></tr><tr><td><strong>BX-7</strong></td><td>6 operadores (msfa, el núcleo de Dexed); los 32 algoritmos de la DX7</td><td>BRILLO · REALIM · DECAY · ALGORITMO</td><td>16 patches propios y las voces de tus bancos .syx</td></tr><tr><td><strong>BITTAL</strong></td><td>Dos osciladores de tabla (hasta 8 frames, sin aliasing en ninguna nota) con unísono de hasta 4, filtro (LP 24/12, BP, HP o escalera) con drive, dos ADSR, LFO y 4 macros</td><td>Las 4 macros del sonido (su nombre dice a dónde van: CUTOFF, POSICIÓN, LFO, SPACE…)</td><td>19 sonidos del banco y los tuyos</td></tr><tr><td><strong>BUNO-6</strong></td><td>Un oscilador por voz (sierra, pulso con PWM, sub una octava abajo y ruido), pasa-altos de 4 posiciones, filtro de 24 dB con resonancia, una ADSR, LFO con retardo y chorus estéreo</td><td>FREQ · RES · ENV · PWM</td><td>12 sonidos propios</td></tr></tbody></table></div>
-<p>Bombos, cajas y hats de BR-8 son los modelos de <strong>Plaits</strong> (Mutable Instruments), que imitan los circuitos de la 808 y versiones sintéticas al estilo de la 909. Con el <strong>acento</strong> pegan distinto, no solo más fuerte.</p>
-<p><strong>El banco de sonidos.</strong> B-MINI, BITTAL y BUNO-6 cargan <strong>sonidos</strong> (.bsnap): sus ajustes, sus macros y, en BITTAL, sus tablas. Los de fábrica vienen de presets de Vital con licencia libre (CC0, Unlicense y GPL-3.0; los créditos están en <a href="creditos.html">CREDITOS.md</a>) y de presets propios de BUNO-6 hechos en Vital. Los tuyos se agregan desde el editor web (<a href="../control.html#sounds">sonidos</a>): PRESETS recorre primero los de fábrica y después los tuyos. La huella del sonido (#A4F9) se ve arriba a la derecha en SONIDO.</p>
-<h3 id="editar-el-sonido-b-mini-bittal-buno-6">Editar el sonido (B-MINI, BITTAL, BUNO-6)</h3>
-<p><strong>SONIDO</strong> es el editor de la máquina, en páginas de 4 ajustes:</p>
+<div class="tbl"><table><thead><tr><th>Botón</th><th>Página</th></tr></thead><tbody><tr><td><strong>EDIT</strong></td><td>PAD: START, LENGTH, PITCH, MODE; segunda fila ZOOM, LEVEL, REVERSE, TEMPO</td></tr><tr><td><strong>EDIT otra vez</strong></td><td>SAMPLE: BARS, START (NEXT BAR u HOLD PAD), CUT, SENS</td></tr><tr><td><strong>ENV</strong></td><td>ATTACK, RELEASE, LOOP IN, LOOP OUT</td></tr><tr><td><strong>GLO</strong></td><td>TAKES: las ocho tomas y la memoria libre. La negra 11 borra una</td></tr></tbody></table></div>
+<p>La <strong>negra 4</strong> copia un pad, la <strong>5</strong> lo pega y la <strong>9</strong> deshace el último cambio del pad. <strong>MODE:</strong> ONESHOT suena completo, KEY mientras sostienes, THRU sigue por la toma y LOOP repite.</p>
 <ul><li>
-<strong>B-MINI:</strong> OSC 1, OSC 2, OSC 3, FILTRO, FILTRO +, CONTORNO, VOLUMEN, MOD y VOZ.
+<strong>BP-1 graba la mezcla de Bubba.</strong> El audio de fuera entra por Control.
 </li><li>
-<strong>BITTAL:</strong> OSC 1, OSC 1 +, OSC 2, OSC 2 +, FILTRO, FILTRO +, ENV NIVEL, ENV MOD, LFO, MACRO 1 2, MACRO 3 4 y VOZ. Las páginas de los osciladores dibujan la tabla en 2.5D, con el frame que suena en cian.
+Una toma nueva se puede tocar cuando paras.
 </li><li>
-<strong>BUNO-6:</strong> DCO, DCO +, VCF, VCF +, ENV y LFO VCA (con el chorus).
+Hasta 8 tomas. Grabadas en el FM-1: unos 4 s cada una. Cargadas desde Control: 3 s cada una y 6 s en total.
 </li></ul>
-<p><strong>K1-K4</strong> cambian los 4 ajustes de la página; arriba, un dibujo de lo que hace (la onda, la tabla, la curva del filtro, la envolvente o el LFO). <strong>SELECT</strong> pasa de página (en la primera o la última sigue a la pestaña de al lado). <strong>EDIT</strong> otra vez = la página siguiente. <strong>ENV</strong> abre la envolvente de volumen (otra vez: la de filtro). <strong>LFO</strong> abre el LFO. Las macros (K1-K4 de SEQ) admiten P-Lock por nota.</p>
-<h3 id="bx-7-el-algoritmo">BX-7: el algoritmo</h3>
-<p>SONIDO dibuja el <strong>algoritmo como en una DX7</strong>: las portadoras abajo, los moduladores encima, la realimentación en ámbar y el nivel de cada operador; abajo, la relación de frecuencia de cada uno. ALGORITHM recorre los 32 (con BRILLO, REALIM y DECAY encima del patch). Los bancos <strong>.syx</strong> de la DX7 (32 voces) se cargan desde el editor web o con <code>py -3 tools/fm1/sonido.py banco.syx</code>.</p>
-<h3 id="editar-un-instrumento-batería">Editar un instrumento (batería)</h3>
-<p><strong>INSTR</strong> (EDIT otra vez, o ENV) edita el instrumento elegido en dos páginas: <strong>GOLPE</strong> (AFINA, DECAY, TONO y COLOR, que dice qué hace en ese modelo: GOLPE, BORDONA, RUIDO, ESPACIO…) e <strong>INSTRUMENTO</strong> (MODELO, NIVEL, CORTA A —grupo de choke— y LARGO de la línea). EDIT otra vez pasa de página. Las negras 1-8 y 9 eligen el instrumento.</p>
-<h2 id="batería-br-8">Batería (BR-8)</h2>
-<p>La pantalla SEQ es una matriz: 16 instrumentos × los 16 pasos de la página. Cada línea muestra su cabezal, porque cada instrumento puede tener su largo.</p>
-<div class="tbl"><table><thead><tr><th>Control</th><th>Hace</th></tr></thead><tbody><tr><td><strong>Blancas</strong></td><td>Pasos del instrumento elegido: toque = poner o quitar</td></tr><tr><td><strong>Negras 1-8</strong></td><td>Eligen (y tocan) un instrumento de la sección</td></tr><tr><td><strong>Negra 9</strong></td><td>Cambia de sección (1-8 / 9-16)</td></tr><tr><td><strong>Negra 10</strong></td><td>Pantalla de <strong>MUTES</strong>: un toque la deja abierta (las blancas mutean o hacen sonar cada instrumento; se sale con la negra 10 o HOME); mantenerla = solo mientras la sostienes. El instrumento muteado queda en rojo</td></tr><tr><td><strong>Negra 11</strong></td><td>Pantalla de <strong>FILL</strong>: mientras está abierta suena el fill y las blancas dejan un golpe <strong>solo para el fill</strong> (otra vez: se borra). K1 = fill automático (cada 2, 4 u 8 compases). Toque = queda abierta; mantener = solo mientras la sostienes</td></tr><tr><td><strong>OCT − / +</strong></td><td>Página</td></tr></tbody></table></div>
-<p><strong>Mantener un paso + girar:</strong> K1-K4 = P-Lock de TONE, TUNE, DECAY o START solo en ese paso · SELECT = acento · ALGORITHM = repetición ×1 a ×4 o FLAM · PRESETS = condición (SIEMPRE, SOLO FILL, SIN FILL).</p>
-<p><strong>INSTR</strong> (EDIT otra vez, o ENV): el modelo y el golpe de cada instrumento, su nivel y el <strong>largo de la línea</strong>. Por ejemplo, un hat de 12 pasos contra un bombo de 16.</p>
-<p><strong>SONIDO:</strong> los 16 pads del kit con su modelo; K1-K4 = TONO, AFINA, DECAY y COLOR de todo el kit (en el centro, el kit tal cual). PRESETS = otro kit.</p>
-<h2 id="sampler-de-pads-bp-1">Sampler de pads (BP-1)</h2>
-<p>T2 es un <strong>sampler de 16 pads</strong>, como un KO II o el drum sampler de un OP-1 field: cada pad es un trozo de una de tus tomas, y una rejilla igual a la de la batería los toca.</p>
-<p><strong>Cómo se trabaja:</strong></p>
-<ol><li>
-<strong>Grabas</strong> una toma (REC en T2, ver <a href="#grabadora-rec-en-el-sampler">Grabadora</a>) o la subes desde la computadora.
-</li><li>
-<strong>La toma arma el kit:</strong> si el kit está vacío, al guardarse la toma se corta en los golpes y cada corte queda en un pad. La rejilla queda escrita para que suene como la toma; desde ahí la cambias.
-</li><li>
-En <strong>TOMAS</strong> eliges qué toma va a qué pad: <strong>N1</strong> arma un kit nuevo en los golpes, <strong>N2</strong> en 16 partes iguales, <strong>N3</strong> en 8, y <strong>N4</strong> pone la toma entera en el pad elegido. Un kit puede mezclar varias tomas.
-</li><li>
-En <strong>PADS</strong> ajustas cada pad: dónde empieza y termina, su tono, su nivel, cómo responde a la tecla y su envolvente.
-</li><li>
-En <strong>SEQ</strong> programas los pads como la batería, y <strong>ROMPER</strong> (BREAK) los varía compás a compás.
-</li></ol>
-<p>Las pestañas: <strong>SEQ · PADS · ROMPER · TOMAS · MEZCLA · MAS</strong>. El kit vive en el patrón, como el kit de la batería; las tomas, en la biblioteca.</p>
-<h3 id="seq-la-rejilla-de-pads">SEQ: la rejilla de pads</h3>
-<p>Igual que la batería: una línea por pad, 8 a la vista. Cada pad tiene su largo.</p>
-<div class="tbl"><table><thead><tr><th>Control</th><th>Hace</th></tr></thead><tbody><tr><td><strong>Blancas</strong></td><td>Pasos del pad elegido: toque = poner o quitar</td></tr><tr><td><strong>Negras 1-8</strong></td><td>Eligen y tocan un pad de la sección</td></tr><tr><td><strong>Negra 9 · 10 · 11</strong></td><td>Otra sección (pads 1-8 / 9-16) · MUTES · FILL</td></tr><tr><td><strong>K1-K4</strong></td><td><strong>FILTRO</strong> (pasa-bajos) · <strong>PITCH</strong> (±12 semitonos) · <strong>DECAY</strong> · <strong>INICIO</strong> (corre el comienzo de todos los pads)</td></tr><tr><td><strong>Paso sostenido + K1-K4</strong></td><td>P-Lock en ese paso: un pad más agudo, más corto o desde más adelante solo ahí</td></tr></tbody></table></div>
-<p>Las capas funcionan igual que en la batería: acento, repetir, borrar, roll (ARP sostenido) y los largos por línea en TIEMPO.</p>
-<h3 id="pads-edit-el-editor-de-cada-pad">PADS (EDIT): el editor de cada pad</h3>
-<p>Arriba, el <strong>mapa</strong> de la toma del pad, con todos los pads de esa toma marcados y el recuadro del zoom. En el medio, la <strong>onda</strong> grande, con el pad entre <strong>corchetes cian</strong> y los demás pads de la toma con su número. Abajo, <strong>una casilla por blanca</strong>, en el mismo lugar que la tecla: llena = tiene sonido, recuadro = el pad elegido. La raya naranja es lo que va sonando.</p>
-<p><strong>EDIT otra vez</strong> pasa de página: <strong>RECORTE › SONIDO › ENV › LOOP</strong> (la de arriba a la derecha está en ámbar). ENV también abre la página ENV.</p>
-<div class="tbl"><table><thead><tr><th>Página</th><th>K1</th><th>K2</th><th>K3</th><th>K4</th></tr></thead><tbody><tr><td><strong>RECORTE</strong></td><td>INICIO (el final queda)</td><td>FINAL (el largo)</td><td>ZOOM X1-X8</td><td>PEGAR: OFF, 1/16, 1/8</td></tr><tr><td><strong>SONIDO</strong></td><td>PITCH (±24 st)</td><td>NIVEL</td><td>PLAY: ONESHOT, KEY, THRU, LOOP</td><td>SENTIDO: NORMAL o REV</td></tr><tr><td><strong>ENV</strong></td><td>ATAQUE</td><td>SALIDA</td><td>CORTA A: grupo de corte</td><td>TEMPO: sigue el BPM o no</td></tr><tr><td><strong>LOOP</strong></td><td>LOOP DESDE</td><td>LOOP HASTA (ENTERO = el pad entero)</td><td>PLAY</td><td>—</td></tr></tbody></table></div>
-<p><strong>Cómo responde la tecla (PLAY):</strong></p>
+<h2 id="los-sintes">Los sintes</h2>
+<p>Comparten SEQ, SCL, ARP, FX y GLO. EDIT, ENV y LFO cambian en cada máquina.</p>
+<div class="tbl"><table><thead><tr><th>Máquina</th><th>Qué es</th><th>EDIT</th></tr></thead><tbody><tr><td><strong>BB-303</strong></td><td>Bajo ácido, por la TB-303. Una nota a la vez</td><td>CUTOFF, RESO, ENV MOD, DECAY; TUNING, WAVE, SLIDE, VOLUME</td></tr><tr><td><strong>B-MINI</strong></td><td>Bajos y solos, por el Minimoog</td><td>OSC, MIXER, FILTER, LOUD</td></tr><tr><td><strong>BX-7</strong></td><td>FM de seis operadores, por la DX7</td><td>VOICE, el operador, SCALING y CURVES, PITCH ENVELOPE. Las negras 1 a 6 eligen el operador</td></tr><tr><td><strong>BITTAL</strong></td><td>Tablas de onda</td><td>OSC 1, OSC 2, FILTER, VOICE</td></tr><tr><td><strong>BUNO-6</strong></td><td>Polifónico con chorus, por el Juno-6</td><td>DCO, VCF, VCA</td></tr><tr><td><strong>CUERDA</strong></td><td>Cuerdas por modelado físico</td><td>BRIGHT, DAMP, STRUCT, BOW; EXCITER, POS, BODY, GLIDE</td></tr><tr><td><strong>MODAL</strong></td><td>Barras y campanas por modelado físico</td><td>BRIGHT, DAMP, STRUCT, POS; EXCITER, DENS, STIFF, MODES</td></tr><tr><td><strong>PIANO</strong></td><td>Ondas calculadas de un Steinway, 8 voces</td><td>BRIGHT, DECAY, HAMMER, DETUNE; BODY, TOUCH, DAMPER, PEDAL</td></tr></tbody></table></div>
+<p>   </p>
+<p>   </p>
 <ul><li>
-<strong>ONESHOT:</strong> suena entero aunque sueltes.
+<strong>ARP:</strong> MODE, OCTAVE, RATE y GATE. LATCH está en SCL.
 </li><li>
-<strong>KEY:</strong> suena mientras sostienes.
+<strong>FX:</strong> la primera fila son los efectos de la máquina (DRIVE en 0 = apagado); la segunda, VOLUME, FILTER, DELAY y REVERB. En la BX-7 es una cadena de seis efectos: SELECT elige uno, y si sostienes OCT mientras giras SELECT lo mueves de lugar.
 </li><li>
-<strong>THRU:</strong> suena el pad y, sostenido, <strong>sigue por el resto de la toma</strong>.
+<strong>LFO:</strong> primero AMOUNT. Su última página es <strong>MOTION</strong>: cuatro movimientos escritos paso por paso, o grabados en vivo con REC y PLAY.
 </li><li>
-<strong>LOOP:</strong> repite el pad mientras sostienes. Con la página <strong>LOOP</strong> repite solo un tramo (el <strong>sustain loop</strong> del OP-1): sostenido, ese tramo se repite; al soltar, sigue hasta el final del pad. El tramo se ve en verde menta sobre la onda.
-</li></ul>
-<p>Desde la rejilla, KEY y LOOP suenan un paso.</p>
-<div class="tbl"><table><thead><tr><th>Tecla</th><th>Hace</th></tr></thead><tbody><tr><td><strong>Blanca</strong></td><td>Toca su pad y lo elige. Con REC + PLAY, el golpe queda en su línea</td></tr><tr><td><strong>N1 · N2 · N3</strong></td><td>COPIA el pad · lo PEGA en el elegido · lo LIMPIA (vacío)</td></tr><tr><td><strong>N4 GOLPE</strong></td><td>Lleva el inicio al golpe más cercano</td></tr><tr><td><strong>N9 · N10 · N11</strong></td><td>Reversa · media velocidad · STUTTER, mientras las sostienes</td></tr><tr><td><strong>PRESETS</strong></td><td>Otra toma entera en el pad elegido</td></tr></tbody></table></div>
-<p><strong>TEMPO:</strong> un pad que sigue el tempo suena a BPM del proyecto / BPM de la toma (como un loop cortado). Los kits que salen de una toma lo traen prendido y sus pads se cortan entre sí (grupo 1), como el loop original.</p>
-<h3 id="romper-break-seq-otra-vez">ROMPER (BREAK; SEQ otra vez)</h3>
-<p>La idea del BREAK de X0X, sobre tu rejilla: cada compás varía lo que suena con una semilla. <strong>Con las cuatro perillas en 0, suena la rejilla tal cual</strong> (así viene).</p>
-<ul><li>
-Fila <strong>TU</strong>: el pad que programaste en cada paso.
+<strong>GLO, CHANNEL SETUP:</strong> MACHINE (quédate 2 s para cargarla), MIDI CH, MIDI OUT y RESET.
 </li><li>
-Fila <strong>SUENA</strong>: lo que va a sonar este compás. En amarillo, los pasos que cambiaron. Raya naranja = repetición, <strong>&lt;</strong> = reversa, <strong>H</strong> = media velocidad, <strong>-</strong> = silencio.
-</li></ul>
-<div class="tbl"><table><thead><tr><th>Perilla</th><th>Hace</th></tr></thead><tbody><tr><td><strong>VARIAR</strong></td><td>Cuántos pasos tocan otro pad del kit</td></tr><tr><td><strong>ANCLAR</strong></td><td>Los tiempos fuertes (1, 5, 9, 13) quedan como están</td></tr><tr><td><strong>REPETIR</strong></td><td>Retrigs de 2X a 8X</td></tr><tr><td><strong>ROMPER</strong></td><td>Reversa, media velocidad, silencios y repetir el paso anterior</td></tr></tbody></table></div>
-<p><strong>EDIT sostenido + negra 4 (CAPT)</strong> escribe en la rejilla lo que ROMPER está haciendo en este compás. HOME + OCT− lo deshace.</p>
-<p><strong>El dibujo</strong> es la onda espejada, como en un sampler: el pico en el tono oscuro y la energía (RMS) encima, a todo color.</p>
-<h2 id="grabadora-rec-en-el-sampler">Grabadora (REC en el sampler)</h2>
-<p>Grabar, guardar y armar el kit son pasos separados.</p>
-<ol><li>
-<strong>GRABAR:</strong> REC en T2 abre la grabadora <strong>armada</strong> (en PADS, REC graba lo que tocas en la rejilla). Empieza en el siguiente compás (K1 = INICIO: COMPÁS o YA). Un número grande dice los segundos que <strong>quedan</strong>: el menor entre la RAM de grabación (3 s) y la memoria libre de tomas. Las rayas blancas marcan cuántos compases caben y la ámbar, el tope. REC otra vez = parar; también se para sola en el tope. Mantener REC en la grabadora graba solo mientras lo sostienes.
-<ul><li>
-Debajo del número: la memoria libre de tomas en segundos y KB, y el máximo por toma (3 s).
-</li><li>
-Mientras graba, <strong>las teclas no suenan</strong> y el delay y los punch-in con buffer se pausan (comparten la memoria).
-</li><li>
-La toma queda <strong>SIN GUARDAR</strong>: las blancas la escuchan en 16 partes. <strong>Se guarda al parar</strong> el transporte, porque escribir la flash detiene el audio, y si el kit estaba vacío, lo arma. HOME = descartar.
-</li></ul>
-</li><li>
-<strong>TOMAS</strong> (EDIT 2 s en T2, o la pestaña): la biblioteca, con la onda de la toma marcada. ALGORITHM elige; K1-K3 = BPM, compases y ganancia de la toma; las blancas la escuchan en 16 partes (sostenida: sigue). <strong>N1</strong> = kit en los golpes, <strong>N2</strong> = 16 partes iguales, <strong>N3</strong> = 8, <strong>N4</strong> = la toma entera en el pad elegido, <strong>N11</strong> = borrar (pregunta; sus pads quedan vacíos). Si el kit ya tiene pads, armar uno nuevo pregunta. Un punto amarillo = el kit usa esa toma.
-</li></ol>
-<p><strong>Cuánto cabe:</strong> hasta <strong>6 s de tomas en total</strong> (8 bits a 16 kHz = 16 KB por segundo, hasta 3 s por toma). Viven en la zona de 100 KiB de flash que comparten con tus sonidos del banco: las tomas desde abajo y los sonidos desde arriba. TOMAS muestra lo libre de los 6 s y cuántos sonidos tuyos hay arriba; la <a href="../control.html">plataforma de control</a> muestra toda la memoria y avisa antes de que se llene.</p>
-<h2 id="canales-de-notas-t3-t6">Canales de notas (T3-T6)</h2>
-<ul><li>
-<strong>SEQ:</strong> la página es solo del canal. Arriba, los 16 pasos de la página como <strong>piano roll</strong>: cada nota a su altura y con lo que dura (las largas en verde menta, las adelantadas o atrasadas corridas de su paso). Las blancas son esos pasos (hasta 4 notas por paso). Abajo, los compases del canal y el cabezal. <strong>Mantener un paso</strong> y tocar <strong>negras 1-8</strong> escribe esas notas de la escala del canal (otra vez la misma: la quita). Negras 9 y 10 bajan o suben su octava; 11 = FILL.
-</li><li>
-<strong>Nota larga con dos blancas:</strong> mantén el paso donde empieza y toca la blanca donde termina: la nota dura de una a la otra. Las luces de las teclas que cubre quedan a media luz, como una estela.
-</li><li>
-<strong>Grabación libre, como una loopera:</strong> en un canal de notas <strong>vacío</strong>, REC graba sin largo fijo (la pantalla dice REC LIBRE y cuenta los compases). REC otra vez lo cierra: el canal queda con los compases completos que tocaste (1 a 4) y cada nota con lo que la sostuviste (hasta 4 compases). Si el canal ya tiene notas, REC graba encima con su largo.
-</li><li>
-<strong>Largo en compases:</strong> SEQ sostenido + negras 7-10 = 1, 2, 3 o 4 compases.
-</li><li>
-<strong>Paso sostenido + perillas:</strong> K1-K4 = P-Lock · SELECT = golpe (NORMAL › ACENTO › FANTASMA) · ALGORITHM = probabilidad o fill · PRESETS = largo o LIGA (glide).
-</li><li>
-<strong>LOOP (SEQ otra vez):</strong> loopera sin cuantizar. K1 ON/OFF · K2 compases (1, 2 o 4). <strong>REC</strong> arma (empieza en el compás) › al cerrar pasa a PLAY › REC otra vez: OVERDUB › REC: PLAY. <strong>REC 2 s</strong> borra el loop.
-</li><li>
-<strong>MIDI OUT</strong> (en MAS): el canal suena y además manda sus notas por MIDI en su canal.
-</li></ul>
-<h3 id="rec-expresivo">REC expresivo</h3>
-<p>Con <strong>REC</strong> en un canal de notas, lo que tocas queda como lo tocaste:</p>
-<ul><li>
-<strong>La nota guarda su tiempo real:</strong> el comienzo con su <strong>micro-tiempo</strong> (lo que te adelantaste o atrasaste del paso, en ticks) y el final con su <strong>gate</strong> (cuánto del último paso sonó). Si la nota sigue apretada cuando termina el compás, se <strong>corta en el compás</strong>.
-</li><li>
-<strong>Las perillas quedan en la nota:</strong> mientras sostienes una nota grabando, lo que mueves en K1-K4 queda en esa nota (P-Lock).
-</li><li>
-<strong>Editar el paso con REC:</strong> <strong>SELECT</strong> elige un paso (recuadro rojo), <strong>ALGORITHM</strong> su largo (de 10 % staccato a 95 % = el paso entero, y 100 % = <strong>TIE</strong>, que la liga con la siguiente) y <strong>PRESETS</strong> su micro-tiempo (de −11 a +11 ticks). La cabecera muestra el largo con que vas grabando.
-</li></ul>
-<h2 id="las-capas-mantener">Las capas (mantener)</h2>
-<p>Mientras sostienes, la pantalla dibuja el teclado con lo que hace cada tecla y sus LEDs. La secuencia sigue sonando.</p>
-<div class="tbl"><table><thead><tr><th>Mantener</th><th>Capa</th><th>Las teclas</th></tr></thead><tbody><tr><td><strong>HOME</strong></td><td>Controlador</td><td>Blancas = patrón en cola · negras 1-6 = mute / solo · 7-10 = escenas · 11 = FILL. SELECT = ir a un canal al soltar · ALGORITHM = décimas de BPM</td></tr><tr><td><strong>SEQ</strong></td><td>Largo y velocidad</td><td>Blanca = largo del canal (1-16; OCT−/+ = 17-64) · negras 1-6 = velocidad ×2 a ×1/4 · negras 7-10 = 1-4 compases</td></tr><tr><td><strong>EDIT</strong></td><td>Borrar</td><td>Sonando: mantener una blanca borra lo que pasa bajo el cabezal; parado: borra la línea o el paso · negras 1-3 = copiar, pegar, limpiar el canal · sampler: negra 4 = CAPT (lo que hace ROMPER queda en la rejilla) · OCT−/+ = deshacer / rehacer</td></tr><tr><td><strong>ENV</strong></td><td>Acento</td><td>Blanca = acento sí / no (paso vacío = nuevo con acento; en notas: NORMAL › ACENTO › FANTASMA). K1 = cuánto acento</td></tr><tr><td><strong>LFO</strong></td><td>Repetir · ligar</td><td>Rejillas: blanca = ×1 › ×2 › ×3 › ×4 › FLAM. Notas: blanca = liga la nota con la siguiente (K1 = glide)</td></tr><tr><td><strong>FX</strong></td><td>Punch-in</td><td>Blancas = 16 efectos cuantizados a 1/16 · negras 1-6 siguen muteando</td></tr><tr><td><strong>SCL</strong></td><td>Acordes</td><td>Blancas = 16 acordes · negras 1-4 = +7, +9, SUS2, SUS4</td></tr><tr><td><strong>ARP</strong></td><td>Arpegio · roll</td><td>Notas: lo que tocas se arpegia · rejillas: blanca = roll de ese instrumento o pad (K1 = velocidad; con REC se graba como repeticiones)</td></tr><tr><td><strong>SAVE</strong></td><td>Copiar patrón</td><td>Blanca = pegar el patrón ahí · negra (1-6) + blanca = solo ese canal. Si el destino tiene notas, pregunta</td></tr><tr><td><strong>GLO</strong></td><td>Tono</td><td>Todo el teclado transpone el proyecto (C4 = 0) · <strong>PLAY = TAP tempo</strong> sin parar</td></tr></tbody></table></div>
-<h2 id="tiempo-seq-2-s">Tiempo (SEQ 2 s)</h2>
-<p>Muestra los 6 canales como barras de su duración real, cada una con su cabezal: el polímetro a la vista. SELECT o ALGORITHM eligen el canal; K1 = largo (1-64); K2 = velocidad (×2, ×3/2, ×1, ×3/4, ×1/2, ×1/4); K3 y K4 (rejillas): un instrumento y su largo.</p>
-<p>El <strong>largo maestro</strong> (HOME + K3: 16, 32, 48, 64, 128 o INF) reinicia todos los canales juntos. Ahí cambian los patrones y las escenas.</p>
-<h2 id="escalas-y-acordes">Escalas y acordes</h2>
-<ul><li>
-<strong>ESCALA</strong> (SCL): cada canal de notas puede tener su <strong>escala propia</strong> (K2: PROYECTO o una de 9 escalas, K1 = tónica). <strong>HOME + SCL</strong> cambia la escala del proyecto, que usan los canales sin escala propia.
-</li><li>
-<strong>ACORDES</strong> (SCL otra vez): 16 acordes en una cuadrícula 4×4 con su grado y su nombre. El color dice su función: <strong>azul</strong> reposo (I, iii, vi), <strong>verde</strong> preparación (ii, IV), <strong>naranja</strong> tensión (V, vii). K1 = juego (DIATÓNICO, PROGRESIONES, NEO SOUL), K2 = voicing (cerrado, abierto o conducido), K3 = octava, K4 = strum.
-</li></ul>
-<h2 id="escenas-y-canción">Escenas y canción</h2>
-<p><strong>ESCENAS</strong> (HOME, HOME, HOME): una escena = patrón + mutes. Blancas 1-4 lanzan A-D al siguiente ciclo maestro (parado: ya); 5-8 guardan lo que suena en A-D; mantén una de 1-4 y toca otras para una <strong>cadena</strong>. Desde cualquier pantalla, con HOME, las negras 7-10 también las lanzan. <strong>REC</strong> en ESCENAS (o HOME + REC) = SONG REC.</p>
-<p><strong>CANCIÓN</strong> (HOME + SEQ): blanca agrega un patrón, negra 9 borra; K1 = paso, K2 = repeticiones, K4 = canción ON/OFF.</p>
-<h2 id="efectos">Efectos</h2>
-<ul><li>
-<strong>MEZCLA de cada canal</strong> (FX): nivel, pan, envío al <strong>delay</strong> y envío a la <strong>reverb</strong>. FX otra vez: <strong>duck</strong> (el sidechain del bombo de T1).
-</li><li>
-<strong>BUNO-6</strong> tiene su propio <strong>chorus</strong> estéreo (I, II o I+II, con ALGORITHM). La macro <strong>SPACE</strong> de BITTAL suma envío a la reverb.
-</li><li>
-<strong>HOME + FX:</strong> el delay (tiempo, realimentación, mezcla; hasta 0.80 s, así que 1/4 se acorta por debajo de 75 BPM) y el release del sidechain. HOME + FX otra vez: la <strong>reverb</strong> (tamaño, amortiguación, mezcla).
-</li><li>
-<strong>En HOME:</strong> el <strong>filtro del master</strong> (K3) y el <strong>BEAT FX</strong> (K4).
-</li><li>
-<strong>FX sostenido:</strong> 16 punch-in (stutter, reversa, tape stop, gate, barridos, bitcrush, SR down, delay throw, echo freeze, kill low/high).
-</li><li>
-<strong>DRIVE</strong> (HOME + K4): saturación de la mezcla.
+<strong>OCT - y + juntos</strong> regresan la octava a 0.
 </li></ul>
 <h2 id="guardar">Guardar</h2>
+<p><strong>El autoguardado está apagado: lo que cambias se queda cuando guardas o cambias de patrón.</strong></p>
 <ul><li>
-La flash <strong>solo se escribe parado</strong> (escribir pausa el audio un momento).
+<strong>SAVE sostenido 2 s</strong> guarda de inmediato. <strong>SAVE</strong> abre una pantalla con SAVE, SAVE AS y CLEAR PATTERN: SELECT elige y SAVE lo hace.
 </li><li>
-<strong>Autoguardado:</strong> parado, a los 10 s sin tocar nada.
+<strong>Cambiar de patrón</strong> guarda lo que cambiaste en el que dejas, menos los silencios que tocaste en vivo. Para esos, usa SAVE.
 </li><li>
-<strong>SAVE:</strong> guardar · guardar como · guardar canción y escenas · borrar patrón (SAVE dos veces) · contar eventos. <strong>SAVE 2 s:</strong> guardado rápido. <strong>HOME + SAVE:</strong> guardar como.
-</li><li>
-<strong>Copiar:</strong> SAVE sostenido + blanca copia el patrón; HOME + EDIT copia un canal a otro del mismo patrón (notas a notas, golpes a golpes; ALGORITHM elige el destino, OCT+ pega). Las máquinas no cambian.
+<strong>Si está sonando, el guardado espera a que pares.</strong> Para antes de apagar el FM-1.
 </li></ul>
+<h2 id="patrones-de-fábrica">Patrones de fábrica</h2>
+<div class="tbl"><table><thead><tr><th>Patrón</th><th>Qué es</th></tr></thead><tbody><tr><td><strong>01-03</strong></td><td><em>Around the World</em>, transcrita para las máquinas: intro, verso y estribillo. No incluye la voz</td></tr><tr><td><strong>04</strong></td><td>Acid Techno</td></tr><tr><td><strong>05</strong></td><td>Synthwave</td></tr><tr><td><strong>06</strong></td><td>Electro FM</td></tr><tr><td><strong>07</strong></td><td>Wavetable Dub</td></tr><tr><td><strong>08</strong></td><td>Physical Acoustic</td></tr><tr><td><strong>09</strong></td><td>Deep House</td></tr></tbody></table></div>
+<p>Del 04 al 09 son originales.</p>
 <h2 id="sistema-home-2-s">Sistema (HOME 2 s)</h2>
-<p>Reloj interno o externo · Split Sync (L = pulso, R = mezcla mono) · PPQN y latencia del pulso · autoguardado · brillo de los LEDs en reposo · <strong>PANTALLA RÁPIDA</strong> (prueba, apagada de fábrica) y <strong>DOS NÚCLEOS</strong> (prueba, apagada de fábrica) · tomas, sonidos y memoria libre · <strong>idioma</strong> (LANGUAGE) · versión.</p>
-<p><strong>Las dos pruebas:</strong> <strong>PANTALLA RÁPIDA</strong> sube el SPI de la pantalla a 30 MHz (medido: el cuadro entero pasa de 85 a 39 ms). <strong>DOS NÚCLEOS</strong> calcula T4-T6 en el segundo núcleo del FM-1 (en la computadora da exactamente las mismas muestras). Desde la 0.6.2 el segundo núcleo trabaja por interrupción: la primera vez que lo prendes se prueba que conteste, y si no contesta o tarda, sigue con uno. Están a prueba: si el FM-1 se cuelga o arranca en modo seguro, las dos se apagan solas. La plataforma de control dice si DOS NÚCLEOS está encendido y en qué núcleo corrió el segundo cálculo.</p>
+<p></p>
+<p>SELECT elige la fila y ALGORITHM la cambia: CLOCK (interno o externo), SYNC OUT, IDLE LEDS, LANGUAGE, THEME (NEON, STUDIO, AMBER, DAYLIGHT), CPU CLOCK, MIDI PC, MIDI LEARN, TWO CORES y VERSION.</p>
 <h2 id="midi">MIDI</h2>
 <ul><li>
-<strong>Entrada</strong> (USB y TRS): canales 1-6 = canales de Bubba Machine. En las rejillas, la nota elige el instrumento (0-15); en el sampler, el pad.
+<strong>Entrada:</strong> cada canal escucha en su MIDI CH. De fábrica: 1 = BR-8 (T1), 2 = BP-1 (T6), 3 = T2, 4 = T3, 5 = T5, 6 = T4.
 </li><li>
-<strong>Reloj externo:</strong> sigue el MIDI Clock y Start/Stop.
+<strong>Salida:</strong> el reloj, y las notas de cada canal que tenga MIDI OUT prendido.
 </li><li>
-<strong>Salida:</strong> MIDI Clock cuando el reloj es interno, y las notas de los canales con <strong>MIDI OUT</strong>.
+<strong>Reloj externo:</strong> PLAY espera el reloj.
+</li><li>
+<strong>MIDI PC</strong> cambia de patrón con Program Change. <strong>MIDI LEARN</strong> asigna controladores.
 </li></ul>
-<h2 id="plataforma-de-control">Plataforma de control</h2>
-<p>La <a href="../control.html">plataforma de control</a> administra el FM-1 desde Chrome o Edge, por USB. <strong>Solo funciona con el FM-1 conectado</strong> y con Bubba Machine 0.6.1-beta o más nueva; no tiene modo emulador.</p>
+<h2 id="control">Control</h2>
+<p><a href="../control.html">Control</a> maneja el FM-1 desde Chrome o Edge, por USB:</p>
 <ul><li>
-<strong>Memoria:</strong> la RAM libre del sistema, la carga del audio, los 6 s de tomas, la zona de 100 KiB que comparten tomas y sonidos, y el paquete de idioma. Se actualiza cada 2 s.
+<strong>TOMAS:</strong> carga audio, recórtalo y escúchalo como lo va a tocar el FM-1.
 </li><li>
-<strong>Avisos según lo que estás haciendo:</strong> poca RAM (el FM-1 podría colgarse), carga del audio alta o bloques que llegaron tarde (cortes), tomas o zona casi llenas, el máximo de 12 sonidos, si DOS NÚCLEOS está encendido y, antes de mandar algo, si cabe o qué hay que borrar.
+<strong>SONIDOS:</strong> presets de Vital para B-MINI, BITTAL y BUNO-6.
 </li><li>
-<strong>Tomas:</strong> suelta un audio (WAV, MP3, FLAC…); la página lo pasa a 16 kHz y 8 bits como lo graba el FM-1, eliges desde dónde y cuánto, lo escuchas tal cual va a sonar y lo mandas con su BPM. También se borran.
+<strong>IDIOMA de la pantalla.</strong>
 </li><li>
-<strong>Sonidos:</strong> presets de Vital (.vital) para BITTAL, B-MINI o BUNO-6, bancos de la DX7 (.syx) para BX-7 y archivos .bsnap. También se borran los tuyos.
-</li><li>
-<strong>Idioma:</strong> cargar el español, otro paquete .bmlang, o volver al inglés.
+<strong>DEVICE:</strong> la memoria, el registro, y un <strong>respaldo</strong> completo (<code>.bmbak</code>) que puedes restaurar. Necesita la 0.12 en el FM-1; la 0.10 no puede hacerlo.
 </li></ul>
-<p>Para escribir (mandar o borrar) el transporte tiene que estar parado: escribir la flash corta el audio. La página lo dice y deja los botones apagados mientras suena.</p>
+<p>Los cambios esperan hasta que pulsas <strong>Mandar al FM-1</strong>, con el FM-1 parado.</p>
 <h2 id="idioma-de-la-pantalla">Idioma de la pantalla</h2>
-<p>La pantalla viene en <strong>inglés</strong>, para que se entienda en todo el mundo. Otros idiomas son <strong>paquetes</strong> que no vienen cargados. El paquete vive en su propia zona de 16 KiB de la flash: no toca patrones ni tomas, y una actualización del firmware no lo borra.</p>
-<ul><li>
-<strong>Cargar el español en el FM-1:</strong> el paquete de idioma es un agregado aparte, con su propia zona de 16 KiB: se carga o se quita en la <a href="../control.html">plataforma de control</a>, con el FM-1 conectado y el transporte parado. También desde la computadora: <code>py -3 tools/fm1/idioma.py lang/es.bmlang</code>. Después, <strong>SISTEMA › IDIOMA</strong> (LANGUAGE) cambia entre inglés y el paquete. <code>--quitar</code> lo borra.
-</li><li>
-<strong>En el emulador:</strong> el botón de <em>Sampler y memoria</em> carga o quita el español. En la página en español, la primera vez ya arranca en español.
-</li><li>
-<strong>Hacer una traducción:</strong> copia <code>lang/plantilla.txt</code> (todas las frases de la pantalla) a <code>lang/&lt;codigo&gt;.txt</code>, escribe la traducción debajo de cada frase y ármala con <code>py -3 tools/gen_lang.py</code>. La fuente del FM-1 es ASCII: sin tildes ni eñe. Lo que no traduzcas se ve en inglés.
-</li></ul>
-<p><strong>Los nombres en inglés</strong> (lo que se ve sin el paquete):</p>
-<div class="tbl"><table><thead><tr><th>Español</th><th>Inglés</th><th></th><th>Español</th><th>Inglés</th></tr></thead><tbody><tr><td>SONIDO</td><td>SOUND</td><td></td><td>MEZCLA</td><td>MIX</td></tr><tr><td>MAS</td><td>MORE</td><td></td><td>MAQUINA</td><td>MACHINE</td></tr><tr><td>TOMAS</td><td>TAKES</td><td></td><td>ROMPER (página)</td><td>BREAK</td></tr><tr><td>GRABAR (grabadora)</td><td>RECORD</td><td></td><td>RECORTE</td><td>TRIM</td></tr><tr><td>ESCENAS</td><td>SCENES</td><td></td><td>CANCION</td><td>SONG</td></tr><tr><td>SISTEMA</td><td>SYSTEM</td><td></td><td>TIEMPO</td><td>TIME</td></tr><tr><td>ESCALA</td><td>SCALE</td><td></td><td>ACORDES</td><td>CHORDS</td></tr><tr><td>BORRAR</td><td>ERASE</td><td></td><td>ACENTO</td><td>ACCENT</td></tr><tr><td>REPETIR</td><td>REPEAT</td><td></td><td>LIGAR / LIGA</td><td>TIE</td></tr><tr><td>FILT MST</td><td>MST FILT</td><td></td><td>ENVIO FX</td><td>FX SEND</td></tr><tr><td>CONTORNO</td><td>CONTOUR</td><td></td><td>ENFASIS</td><td>EMPHASIS</td></tr><tr><td>TU / SUENA (ROMPER)</td><td>YOU / PLAYS</td><td></td><td>VARIAR · ANCLAR · ROMPER</td><td>VARY · ANCHOR · BREAK</td></tr><tr><td>COPIA · PEGA · LIMPIA (pads)</td><td>CPY · PST · CLR</td><td></td><td>INICIO · LARGO · PEGAR</td><td>START · LENGTH · SNAP</td></tr><tr><td>LARGO · VELOCIDAD</td><td>LENGTH · SPEED</td><td></td><td>SIN GUARDAR</td><td>UNSAVED</td></tr></tbody></table></div>
+<p>Carga el español desde Control y préndelo en SYSTEM › LANGUAGE. Actualizar el firmware no lo borra.</p>
+<p>Para traducir Bubba, copia <code>lang/plantilla.txt</code> a <code>lang/&lt;código&gt;.txt</code>, escribe cada frase debajo de la original y corre <code>py -3 tools/gen_lang.py</code>. La letra del FM-1 no tiene acentos. Lo que no traduzcas sale en inglés.</p>
     <p class="src">Esta página se genera desde <a href="https://github.com/Erbubar23/bubba-machine/blob/main/docs/MANUAL.md">docs/MANUAL.md</a>. ¿Ves un error? Edita el archivo y manda un pull request.</p>
   </main>
 </div>
 <footer>
   <div class="in">
-    <p>Bubba Machine 0.6.1-beta · GPL-3.0-or-later · M-VAVE y FM-1 son marcas de sus respectivos dueños; este proyecto no está afiliado a M-VAVE.</p>
+    <p>Bubba Machine 0.12.0-beta · GPL-3.0-or-later · M-VAVE y FM-1 son marcas de sus respectivos dueños; este proyecto no está afiliado a M-VAVE.</p>
   </div>
 </footer>
 <script>document.querySelectorAll('[data-lang]').forEach(function (a) { a.addEventListener('click', function () { try { localStorage.setItem('bm-lang', a.getAttribute('data-lang')); } catch (e) {} }); });</script>

@@ -4,118 +4,50 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bubba Machine · instalar</title>
+<title>Instalar Bubba Machine en el M-VAVE FM-1</title>
+<meta name="description" content="Conecta el FM-1 por USB y pulsa Instalar.">
 <link rel="icon" href="icon.png">
+<link rel="stylesheet" href="site.css">
 <style>
-:root {
-  --bg: #0b0c0e; --body: #1a1c20; --body2: #22252a; --line: #2f3339;
-  --txt: #e9ecef; --mut: #9aa1a8; --dim: #5a626b;
-  --blue: #287cff; --green: #1ecc70; --yellow: #ffc618; --orange: #ff621a; --red: #ff4040;
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--txt); font: 15px/1.5 ui-sans-serif, system-ui, "Segoe UI", sans-serif; }
-a { color: var(--yellow); }
-header { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-header img { height: 46px; }
-header .sub { color: var(--mut); font-size: 13px; }
-.sitenav { margin-left: auto; display: flex; gap: 18px; flex-wrap: wrap; }
-.sitenav a { color: var(--mut); text-decoration: none; font-weight: 600; font-size: 13px; }
-.sitenav a:hover { color: var(--txt); }
-.sitenav a.lang { color: var(--yellow); }
-main { max-width: 640px; margin: 0 auto; padding: 20px 16px 60px; }
-section { background: var(--body); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 16px 0; }
-h1 { font-size: 22px; margin: 8px 0 4px; }
-h2 { font-size: 16px; margin: 0 0 10px; }
-p, li { color: #cfd4d9; }
-.small { font-size: 13px; color: var(--mut); }
-button { font: inherit; font-weight: 700; padding: 9px 16px; border-radius: 9px; border: 1px solid var(--line); background: var(--body2); color: var(--txt); cursor: pointer; }
-button:disabled { opacity: .4; cursor: not-allowed; }
-#go { display: block; width: 100%; font-size: 20px; padding: 18px; margin: 4px 0 8px; background: var(--yellow); color: #111; border-color: var(--yellow); border-radius: 12px; }
-#go.fabrica { background: var(--body2); color: var(--txt); border-color: var(--mut); }
-#permitir { margin-top: 6px; background: var(--yellow); color: #111; border-color: var(--yellow); }
-input[type=file] { font: inherit; font-size: 13px; color: var(--mut); max-width: 100%; }
-.line { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--body2); margin: 8px 0; }
-.line .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--dim); flex: none; }
-.line.ok .dot { background: var(--green); } .line.bad .dot { background: var(--red); }
-.line.info .dot { background: var(--yellow); animation: blink 1.2s infinite; }
-.line .txt { overflow-wrap: anywhere; }
-@keyframes blink { 50% { opacity: .3; } }
-#devinfo { font-size: 13px; color: var(--mut); margin: 4px 2px 0; white-space: pre-line; }
-.opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; cursor: pointer; background: var(--body2); }
-.opt:hover { border-color: var(--mut); }
-.opt.sel { border-color: var(--yellow); }
-.opt input { margin-top: 5px; accent-color: var(--yellow); }
-.opt b { display: block; }
-.opt span { font-size: 13px; color: var(--mut); }
-#falta { border: 2px dashed var(--orange); border-radius: 12px; padding: 14px; margin: 10px 0; }
-#falta.over { background: #22150f; }
-progress { width: 100%; height: 14px; accent-color: var(--yellow); }
-#estado { font-weight: 600; margin: 8px 0; min-height: 1.5em; }
-.ok { color: var(--green); } .bad { color: var(--red); } .info { color: var(--mut); }
-.risk { font-size: 13px; color: var(--mut); margin: 0; }
-details { margin: 16px 0; }
-summary { cursor: pointer; color: var(--mut); font-weight: 600; }
-details section { margin: 10px 0; }
-pre#log { background: #000; color: #9aa1a8; font-size: 12px; padding: 10px; border-radius: 8px; max-height: 220px; overflow: auto; white-space: pre-wrap; margin: 8px 0 0; }
+.inst { max-width: 620px; margin: 0 auto; padding: 56px 20px 72px; }
+.inst h1 { font: 700 clamp(34px, 6vw, 50px)/1.05 var(--display); margin: 0 0 12px; }
+.inst > p { color: var(--mut); margin: 0 0 24px; font-size: 18px; }
+.caja { padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); }
+#dev { display: flex; gap: 12px; align-items: baseline; margin: 0 0 18px; min-height: 1.6em; overflow-wrap: anywhere; }
+#dev::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--yellow); }
+#dev.ok::before { background: var(--green); }
+#dev.bad::before { background: var(--red); }
+#go { display: block; width: 100%; min-height: 68px; padding: 12px 18px; border: 0; border-radius: 12px; background: var(--yellow); color: #111; font: 700 23px/1.2 var(--display); cursor: pointer; }
+#go:hover { background: #ffd54f; }
+#go:disabled { background: var(--panel2); color: var(--mut); cursor: default; }
+#bar { width: 100%; height: 12px; margin-top: 16px; accent-color: var(--yellow); }
+#archivo { margin: 0 0 18px; color: var(--mut); }
+#archivo input { display: block; margin-top: 10px; font: inherit; font-size: 14px; max-width: 100%; }
+#listo { margin: 18px 0 0; }
+.inst .nota { font-size: 14px; margin: 18px 0 0; }
+[hidden] { display: none !important; }
 </style>
 </head>
 <body>
-<header>
-  <img src="logo.svg" alt="Bubba Machine">
-  <div><b data-t="title">Instalador para el FM-1</b><div class="sub" data-t="sub">Por USB-C, desde Chrome o Edge (Web MIDI).</div></div>
-  <nav class="sitenav" data-t="nav"><a href="index.html">Inicio</a><a href="emulador.html">Emulador</a><a href="docs/instalar.html">Guía</a><a href="https://github.com/Erbubar23/bubba-machine">Código</a><a href="?lang=en" class="lang">English</a></nav>
-</header>
-<main>
-<h1 data-t="h1">Instalar en el M-VAVE FM-1</h1>
-<p class="small" data-t="intro">Conecta el FM-1 por USB (cable de datos) y préndelo. La página lo encuentra sola y deja lista la versión más nueva de Bubba Machine: solo pulsa <b>Instalar</b>. No hace falta bajar nada.</p>
-
-<section>
-  <h2 data-t="h_dev">1. Tu FM-1</h2>
-  <div class="line info" id="dev"><span class="dot"></span><div class="txt" id="devt">…</div></div>
-  <button id="permitir" hidden data-t="permitir">Permitir MIDI</button>
-  <div id="devinfo"></div>
-</section>
-
-<section>
-  <h2 data-t="h_que">2. ¿Qué quieres instalar?</h2>
-  <div id="opciones"></div>
-  <div class="line info" id="pkg"><span class="dot"></span><div class="txt" id="pkgt">…</div></div>
-  <div id="falta" hidden>
-    <b data-t="faltah">Para esto hace falta el firmware de fábrica de M-VAVE (FM-1 V15)</b>
-    <p class="small" data-t="faltawhy">Volver al firmware de fábrica (o instalar una versión vieja) usa el archivo original de M-VAVE, que este sitio no publica. Descárgalo y arrástralo aquí, o elígelo. Se pide una sola vez: el navegador lo recuerda. Para instalar Bubba Machine no hace falta.</p>
-    <a href="https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/FM-1.fwsc" data-t="bajar">Descargar FM-1.fwsc</a> <input type="file" id="fstock" accept=".fwsc">
+<header class="top">
+  <div class="in">
+    <a class="brand" href="index.html" id="inicio"><img src="img/icon.svg" alt="">Bubba Machine</a>
+    <nav><a class="lang" href="?lang=en" id="idioma">English</a></nav>
   </div>
-</section>
-
-<section>
-  <h2 data-t="h_go">3. Instalar</h2>
-  <button id="go" disabled>…</button>
-  <p class="risk" data-t="risk">Firmware no oficial, <b>beta</b>, sin garantía (GPL-3.0, secciones 15 y 16). Lo que guardaste en el firmware actual (patrones de X0X, por ejemplo) se puede perder, y hasta la v1 una actualización de Bubba Machine puede borrar lo que guardaste en él. No desconectes el cable ni cierres la página mientras escribe. Siempre puedes volver al de fábrica eligiéndolo arriba.</p>
-  <div id="estado"></div>
-  <progress id="bar" max="100" value="0"></progress>
-  <p id="despues" hidden data-t="despues">Y ahora: la <a href="control.html">plataforma de control</a> (idioma de la pantalla, tomas, sonidos de Vital, bancos de la DX7 y memoria) o el <a href="docs/manual.html">manual</a>.</p>
-</section>
-
-<details id="mas">
-  <summary data-t="mas">Más opciones</summary>
-  <section>
-    <h2 data-t="h_otro">Instalar otro archivo</h2>
-    <p class="small" data-t="otrowhy">Un app.bin compilado por ti (se arma sobre el V15) o un .fwsc ya armado. Al elegirlo aparece como opción arriba.</p>
-    <input type="file" id="fown" accept=".bin,.fwsc">
-  </section>
-  <section>
-    <h2 data-t="h_help">Si algo sale mal</h2>
-    <ul data-t="help">
-      <li><b>El FM-1 no aparece:</b> abajo de «Tu FM-1» se ve qué puertos MIDI encontró la página. Si dice «ocupado», cierra el programa que lo usa (REAPER u otro DAW, M-UPGRADE, otra pestaña con un instalador) y desconecta y conecta el cable.</li>
-      <li><b>Se cortó la instalación:</b> el FM-1 se queda en modo actualización (aparece como «ota-FM-1»). Vuelve a conectarlo: el botón cambia a «Continuar la instalación».</li>
-      <li><b>Bubba Machine no arranca:</b> después de dos arranques fallidos entra en <b>modo seguro</b> (aviso en pantalla, sin sonido, USB activo): desde aquí puedes reinstalar o volver al de fábrica.</li>
-      <li><b>Ni siquiera el modo seguro arranca:</b> el FM-1 pasa al modo de actualización del chip y se rescata con la computadora (<a href="docs/instalar.html">guía de instalación</a>, «Si algo sale mal»).</li>
-    </ul>
-    <pre id="log"></pre>
-  </section>
-</details>
+</header>
+<main class="inst">
+  <h1 id="titulo"></h1>
+  <p id="intro"></p>
+  <div class="caja">
+    <div id="dev" role="status"></div>
+    <div id="archivo" hidden><span id="pide"></span><input type="file" id="v15" accept=".fwsc"></div>
+    <button id="go" type="button" disabled></button>
+    <progress id="bar" max="100" value="0" hidden></progress>
+    <p id="listo" hidden></p>
+  </div>
+  <p class="nota" id="nota"></p>
+  <p class="nota" id="pie"></p>
 </main>
-
-<script type="module" src="instalar.js?v=6"></script>
+<script type="module" src="instalar.js?v=7"></script>
 </body>
 </html>

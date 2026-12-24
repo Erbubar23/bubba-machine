@@ -27,21 +27,17 @@ El emulador corre el mismo código C que el aparato.
 
 ## Cómo se instala
 
-Es **plug and play**: hace falta una computadora con **Chrome o Edge** (Web MIDI) y un **cable USB de datos**. Nada más.
+Necesitas una computadora con **Chrome o Edge** y un **cable USB de datos**.
 
-1. Conecta el FM-1 por USB y préndelo. Puede tener el firmware de fábrica, X0X o Bubba Machine. Cierra cualquier otro programa que use su MIDI.
-2. Abre el **instalador** (`instalar.html` del sitio) y acepta el permiso de MIDI. La página **lee el FM-1 sola** y dice qué firmware tiene.
-3. La página ya eligió la versión más nueva de **Bubba Machine** (también puedes elegir el **Diagnóstico**, sin sonido, para comprobar botones, teclas y perillas, o el **Firmware de fábrica** de M-VAVE).
-4. Pulsa **Instalar** y confirma. No desconectes hasta que diga «Listo».
-5. Después, la [plataforma de control](../web/control.html) carga el idioma de la pantalla, las tomas y los sonidos, y muestra la memoria.
+1. Conecta el FM-1 por USB y préndelo.
+2. Abre el **[instalador](https://erbubar23.github.io/bubba-machine/instalar.html)** y permite el MIDI.
+3. Pulsa **Instalar**. No desconectes hasta que diga «Listo».
 
-Si la página no encuentra el FM-1, debajo de «Tu FM-1» muestra qué puertos MIDI ve y qué les pasa (por ejemplo, «ocupado» si REAPER u otro programa lo tiene abierto).
+El instalador solo instala. El español, las tomas, los sonidos y los respaldos están en [Control](../web/control.html).
 
-La página baja el **mismo paquete `.fwsc` de la release** (el que usa el FM-1 Firmware Hub) y comprueba su SHA-256 antes de escribir nada.
+Si dice que otro programa usa el FM-1, cierra el DAW, M-UPGRADE u otra pestaña con un instalador, y vuelve a conectar el cable.
 
-El **FM-1.fwsc de M-VAVE** (FM-1 V15) solo hace falta para **volver al firmware de fábrica** o para una versión vieja sin paquete publicado: ahí la página lo pide (lo publica M-VAVE en su sitio), comprueba que sea exactamente ese archivo y el navegador lo recuerda para la próxima vez.
-
-**Desde una copia del repositorio** (por ejemplo, para una versión armada por ti): `py -3 tools/fm1/servir.py` abre el instalador en `http://localhost:8765/instalar.html` y le entrega el V15 directamente (lo toma de `~/jieli/stock/FM-1.fwsc` o lo descarga de M-VAVE una vez), así no hay que elegir nada. En **Más opciones** se puede instalar un archivo propio.
+**Desde una copia del repositorio:** `py -3 tools/fm1/servir.py` abre el mismo instalador en `http://localhost:8765/instalar.html` con la versión que compilaste.
 
 Cómo funciona por dentro:
 
@@ -54,7 +50,7 @@ Cómo funciona por dentro:
 
 **Hazlo siempre antes de instalar otro firmware:** algunos instaladores ajenos no funcionan desde Bubba. Hay tres caminos, del más cómodo al de emergencia:
 
-- **Desde el mismo instalador**: elige **Firmware de fábrica** y pulsa **Recuperar el firmware de fábrica**.
+- **Desde la página [Volver al firmware de fábrica](https://erbubar23.github.io/bubba-machine/instalar.html?fabrica)**: descarga el archivo de M-VAVE, elígelo y pulsa el botón. La página comprueba que sea el correcto.
 - **Con M-UPGRADE**, el actualizador oficial de M-VAVE. Bubba Machine se presenta como la versión 3 del FM-1 y habla el mismo protocolo, así que M-UPGRADE ofrece la V15. Varios usuarios lo han confirmado en Windows.
 - **Desde X0X o su modo seguro**, con su propio instalador.
 

@@ -75,7 +75,7 @@ Al empezar una actualización el firmware calla el audio y deja la pantalla al s
 
 ## Primera prueba en el aparato
 
-1. Desde el FM-1 con X0X (o con el firmware de fábrica): `py -3 tools/fm1/servir.py` abre `web/instalar.html` en `localhost` con el V15 ya cargado. La página lee el FM-1 sola; se elige **Bubba Machine** o **Diagnóstico** y se pulsa el botón.
+1. Desde el FM-1 con X0X (o con el firmware de fábrica): `py -3 tools/fm1/servir.py` abre `web/instalar.html` en `localhost` con el V15 ya cargado. La página lee el FM-1 sola y se pulsa el botón. El **Diagnóstico** se instala con `tools/fm1/instalar.py`.
 2. Con Bubba Machine, qué mirar:
    - que arranque al logo y después a HOME;
    - que suene la demo con PLAY (por el altavoz y por el jack);

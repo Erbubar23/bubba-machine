@@ -195,8 +195,8 @@ def fm1(app):
         print('firmware privado, no lo publiques: build/fm1/%s.fwsc' % base)
         return
     # El .fwsc armado va a la release de GitHub (lo pide el FM-1 Firmware Hub) y desde 0.6 también al
-    # sitio: el instalador web lo instala tal cual, sin pedir el V15 (plug and play). El app.bin queda
-    # para versiones viejas y para armar el paquete en el navegador si alguien trae su propio V15.
+    # sitio: el instalador web lo instala tal cual, sin pedir el V15 (plug and play). De los app.bin sale
+    # la lista de versiones.json (manifiesto).
     pub = os.path.join(ROOT, 'web', 'fm1')
     os.makedirs(pub, exist_ok=True)
     nombre = base + '.bin'

@@ -663,10 +663,10 @@ static void bench(int seconds)
     app.pat.meta.rv_mix = 0; app.pat.meta.dly_mix = 0;
     double base = bench_render(400, NULL, 0, NULL);
     printf("  silence: %.1f us per 256 frames\n", base / 1000.0);
-    static const int ENG[6] = {ENG_DRUM, ENG_ACID, ENG_MINI, ENG_FM, ENG_BITTAL, ENG_BUNO};
-    static const int POLY[6] = {0, 0, 0, 6, 4, 6};
+    static const int ENG[9] = {ENG_DRUM, ENG_ACID, ENG_MINI, ENG_FM, ENG_BITTAL, ENG_BUNO, ENG_STRING, ENG_MODAL, ENG_PIANO};
+    static const int POLY[9] = {0, 0, 0, 6, 4, 6, 4, 4, 8};
     int renders = seconds * 44118 / 256;
-    for (int e = 0; e < 6; e++) {
+    for (int e = 0; e < 9; e++) {
         int t = ENG[e] == ENG_DRUM ? 0 : -1;
         for (int k = 2; k < BM_TRACKS && t < 0; k++) if (app.pat.trk[k].engine == ENG[e]) t = k;
         if (t < 0) { t = 2; cmd(CMD_ENGINE, 2, (uint8_t)ENG[e], 0, 0); bm_app_audio(&app, (int32_t[BM_BLOCK * 2]){0}, BM_BLOCK); }

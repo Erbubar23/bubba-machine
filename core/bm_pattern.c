@@ -18,7 +18,7 @@ typedef char bm_assert_prm[((int)BT_NPRM <= (int)PX_FX && (int)MN_NPRM <= (int)P
 
 const uint8_t bm_speed_tps[SPD_COUNT] = {12, 16, 24, 32, 48, 96};
 const char *const bm_speed_names[SPD_COUNT] = {"X2", "X3/2", "X1", "X3/4", "X1/2", "X1/4"};
-const char *const bm_engine_names[ENG_COUNT] = {"BR-8", "BP-1", "BB-303", "B-MINI", "BX-7", "BITTAL", "BUNO-6", "CUERDA", "MODAL"};
+const char *const bm_engine_names[ENG_COUNT] = {"BR-8", "BP-1", "BB-303", "B-MINI", "BX-7", "BITTAL", "BUNO-6", "CUERDA", "MODAL", "PIANO"};
 
 void bm_event_clear(bm_event *e)
 {
@@ -110,7 +110,7 @@ bool bm_engine_ok(int track, int engine)
 {
     if (track >= BM_TR_TRACKS && track < BM_TRACKS)            /* 2026-10-21: solo la batería y el Slicer son fijos */
         return engine == ENG_ACID || engine == ENG_MINI || engine == ENG_BUNO || engine == ENG_BITTAL ||
-               engine == ENG_FM || engine == ENG_STRING || engine == ENG_MODAL;
+               engine == ENG_FM || engine == ENG_STRING || engine == ENG_MODAL || engine == ENG_PIANO;
     return engine == bm_track_engine(track);
 }
 
@@ -421,6 +421,46 @@ static int unpack_tr(bm_tr *tr, const uint8_t *in, int o, int len)
         tr->ab[l].tone = ln->tone; tr->ab[l].color = ln->color;
     }
     return o;
+}
+
+uint8_t bm_pattern_busy(const bm_pattern *p)
+{
+    uint8_t m = 0;
+    for (int t = 0; t < BM_TRACKS; t++) {
+        bool any = false;
+        if (bm_is_grid(p, t)) { for (int l = 0; l < BM_LANES && !any; l++) for (int s = 0; s < BM_STEPS; s++) any |= (bm_trk_trc(p, t)->st[l][s] & ST_ON) != 0; }
+        else for (int s = 0; s < BM_STEPS && !any; s++) for (int e = 0; e < BM_EVENTS; e++) any |= !bm_event_empty(bm_evc(p, t, s, e));
+        if (any) m |= (uint8_t)(1u << t);
+    }
+    return m;
+}
+
+/* Recorre el empacado (bm_pattern_pack) sin desempacarlo: sirve directo sobre la flash */
+uint8_t bm_packed_busy(const uint8_t *in, int len)
+{
+    int fmt = len > 64 ? in[offsetof(bm_meta, fmt)] : 0, o = 64 + (int)sizeof(bm_track) * BM_TRACKS + BM_TRACKS * (fmt == 9 ? 48 : BM_PRM);
+    uint8_t m = 0;
+    if (fmt != BM_PAT_FMT && fmt != 9) return 0x80;
+    for (int t = 0; t < BM_TRACKS; t++) {
+        bool grid = t < BM_TR_TRACKS;                            /* T1 y T2 son siempre rejillas */
+        if (grid) o += (int)sizeof(((bm_tr *)0)->lane) + 2;
+        if (o + 2 > len) return 0x80;
+        int n = in[o] | in[o + 1] << 8;
+        o += 2;
+        if (grid) {
+            if (o + 3 * n >= len) return 0x80;
+            for (int i = 0; i < n; i++) if (in[o + 3 * i + 2] & ST_ON) m |= (uint8_t)(1u << t);
+            o += 3 * n;
+            o += 1 + 4 * in[o];
+            continue;
+        }
+        if (n) m |= (uint8_t)(1u << t);
+        for (int i = 0; i < n; i++) {
+            if (o + 9 > len) return 0x80;
+            o += in[o + 4] & 0x80 ? 11 : 9;   /* paso + 8 del evento (+2: gate y micro) */
+        }
+    }
+    return m;
 }
 
 int bm_pattern_unpack(bm_pattern *p, const uint8_t *in, int len)

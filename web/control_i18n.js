@@ -11,7 +11,7 @@ export const EN = {
   lead: "What you change here waits until you send it: prepare takes, sounds and the language (even without the FM-1), see how much memory will be left, then press <b>Send to FM-1</b>. Works in Chrome or Edge, with the FM-1 connected over USB and Bubba Machine installed.",
   "t.sub": "The sampler's takes (T2 · BP-1)", "t.pick": "Add audio…", "t.from": "Starts at (s)", "t.len": "Length (s)",
   "t.play": "▶ Hear it as the FM-1 plays it", "t.add": "Add the take", "b.cancel": "Cancel",
-  "t.how": "Drop an audio file (WAV, AIFF, MP3, FLAC or OGG) on a free place, or on a take to replace it. It is converted here to what the FM-1 records: mono, 24 kHz 4-bit IMA-ADPCM (up to 4.0 s per take and 7.8 s in total). On the FM-1: <b>T2 › TAKES</b>; if the kit is empty, the new take builds it.",
+  "t.how": "Drop an audio file (WAV, AIFF, MP3, FLAC or OGG) on a free place, or on a take to replace it. It is converted here to mono, 16 kHz, 8-bit (up to 3 s per take, while there is room). What you record on the FM-1 itself is 24 kHz. On the FM-1: <b>T2 › TAKES</b>; if the kit is empty, the new take builds it.",
   "s.drop": "Drop a Vital preset (.vital), a DX7 bank (.syx) or a .bsnap here.", "s.pick": "Choose a file…",
   "s.mach": "Machine", "s.name": "Name", "s.add": "Add the sound", "s.dl": "Download the .bsnap",
   "s.how": "On the FM-1: on HOME hold the channel's white key (T3-T6) and turn <b>ALGORITHM</b> to the machine (leave it 2 s). Still holding the key, <b>PRESETS</b> goes through the factory sounds first and then yours. Vital's factory presets cannot be shared: use your own or freely licensed ones.",

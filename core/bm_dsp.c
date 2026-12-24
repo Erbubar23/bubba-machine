@@ -182,6 +182,15 @@ void bm_dsp_tick(bm_ctx *c)
         c->midi_out(c->midi_user, 0xF8);
 }
 
+/* Lo que la saturación del master le quita a la parte lineal (1.5 u). Solo esto pasa por los filtros del
+ * 2x: la parte lineal queda intacta, así el DRIVE no apaga los agudos de lo que no satura. */
+static inline float clip_res(float u)
+{
+    if (u >= 1.0f) return 1.0f - 1.5f * u;
+    if (u <= -1.0f) return -1.0f - 1.5f * u;
+    return -0.5f * u * u * u;
+}
+
 static uint32_t fx_len(const bm_ctx *c, uint32_t ticks)
 {
     uint32_t n = bm_ticks_to_samples(c, ticks);
@@ -293,9 +302,9 @@ static void dsp_guard(bm_ctx *c)
     if (bad(c->d_acc + c->d_prev + c->d_cur + c->d_lp + c->d_wow_ph + c->d_flt_ph)) {
         c->d_acc = c->d_prev = c->d_cur = c->d_lp = c->d_wow_ph = c->d_flt_ph = 0.0f; fix++;
     }
-    if (bad(c->comp_env + c->comp_gain + c->clip_prev[0] + c->clip_prev[1] + c->clip_yprev[0] + c->clip_yprev[1])) {
+    if (bad(c->comp_env + c->comp_gain + c->clip_u[0][0] + c->clip_u[1][0] + c->clip_m[0][0] + c->clip_m[1][0])) {
         c->comp_env = 0.0f; c->comp_gain = 1.0f;
-        c->clip_prev[0] = c->clip_prev[1] = c->clip_yprev[0] = c->clip_yprev[1] = 0.0f; fix++;
+        memset(c->clip_u, 0, sizeof c->clip_u); memset(c->clip_m, 0, sizeof c->clip_m); fix++;
     }
     if (bad(rv_lp1 + rv_lp2 + rv_bw + rv_fb1 + rv_fb2 + rv_acc + rv_prevL + rv_prevR + rv_curL + rv_curR)) { rv_init(); fix++; }
     for (int i = 0; i <= BM_SYN_TRACKS; i++)
@@ -642,23 +651,28 @@ void bm_dsp_mix(bm_ctx *c, int32_t *out, uint32_t n)
         float y[2], in[2] = {L[i] * drv, R[i] * drv};
         for (int ch = 0; ch < 2; ch++) {
             float u = bad(in[ch]) ? 0.0f : in[ch];
-            if (os2) {
-                float u0 = 0.5f * (c->clip_prev[ch] + u);
-                c->clip_prev[ch] = u;
-                float y0 = u0 >= 1.0f ? (c->clip_hold = 1, 1.0f) : u0 <= -1.0f ? (c->clip_hold = 1, -1.0f) : u0 * (1.5f - 0.5f * u0 * u0);
-                float y1 = u  >= 1.0f ? (c->clip_hold = 1, 1.0f) : u  <= -1.0f ? (c->clip_hold = 1, -1.0f) : u  * (1.5f - 0.5f * u  * u);
-                y[ch] = 0.25f * c->clip_yprev[ch] + 0.5f * y0 + 0.25f * y1;   /* FIR half-band [0.25, 0.5, 0.25] */
-                c->clip_yprev[ch] = y1;
+            float *hu = c->clip_u[ch], *hm = c->clip_m[ch];
+            if (os2) {                                       /* 3 muestras de retraso, igual en los dos lados */
+                float m = clip_res((9.0f * (hu[0] + hu[1]) - u - hu[2]) * (1.0f / 16.0f));
+                if (u >= 1.0f || u <= -1.0f) c->clip_hold = 1;
+                float v = 1.5f * hu[2] + 0.5f * clip_res(hu[2]) + (9.0f * (hm[0] + hm[1]) - m - hm[2]) * (1.0f / 32.0f);
+                y[ch] = v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v;
+                hm[2] = hm[1]; hm[1] = hm[0]; hm[0] = m;
             } else {
-                c->clip_prev[ch] = 0.0f;
+                hm[0] = hm[1] = hm[2] = 0.0f;
                 if (u >= 1.0f) { y[ch] = 1.0f; c->clip_hold = 1; }
                 else if (u <= -1.0f) { y[ch] = -1.0f; c->clip_hold = 1; }
                 else y[ch] = u * (1.5f - 0.5f * u * u);
-                c->clip_yprev[ch] = 0.0f;
             }
+            hu[2] = hu[1]; hu[1] = hu[0]; hu[0] = u;
         }
         if (c->fade_req) { c->fade_gain -= FADE; if (c->fade_gain < 0.0f) c->fade_gain = 0.0f; }
         else { c->fade_gain += FADE; if (c->fade_gain > 1.0f) c->fade_gain = 1.0f; }
+        if (c->click) {                                      /* la cuenta de entrada: cuadrada corta, más aguda en el 1 */
+            float e = (float)c->click / (float)BM_CLICK, s = (c->click / (c->click_hi ? 14 : 22)) & 1 ? 0.25f : -0.25f;
+            for (int ch = 0; ch < 2; ch++) { y[ch] += s * e * e; y[ch] = y[ch] > 1.0f ? 1.0f : y[ch] < -1.0f ? -1.0f : y[ch]; }
+            c->click--;
+        }
         float g = mg * c->fade_gain * CEIL;
         mg += dmg;
         int32_t oL = (int32_t)(y[0] * g), oR = (int32_t)(y[1] * g);

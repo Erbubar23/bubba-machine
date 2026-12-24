@@ -14,7 +14,6 @@
 #include "bm_kit.h"
 #include "bm_mach.h"
 
-static const uint8_t TRACK_PAL[BM_TRACKS] = {6, 10, 14, 5, 11, 8};
 static const uint8_t KNOB_PAL[4] = {5, 6, 8, 10};
 static const int16_t ENTER_MS[5] = {0, 250, 400, 800, -1};
 
@@ -23,7 +22,7 @@ const char *bm_track_name(const bm_app *a, int t)
     t %= BM_TRACKS;
     return bm_engine_names[a->pat.trk[t].engine % ENG_COUNT];
 }
-uint16_t bm_track_color(int t) { return bm_pal[TRACK_PAL[t % BM_TRACKS]]; }
+uint16_t bm_track_color(int t) { return bm_pal[15 + t % BM_TRACKS]; }
 const char *bm_kit_name(int kit) { return bm_kits[(kit % BM_KITS_N + BM_KITS_N) % BM_KITS_N].name; }
 
 int bm_sound_count(const bm_app *a, int t)
@@ -33,6 +32,7 @@ int bm_sound_count(const bm_app *a, int t)
     if (a->pat.trk[t].engine == ENG_FM) return BM_FM_PATCHES;   /* bancos de usuario apagados hasta tener todas las máquinas */
     if (a->pat.trk[t].engine == ENG_STRING) return BM_ST_PRESETS;
     if (a->pat.trk[t].engine == ENG_MODAL) return BM_MD_PRESETS;
+    if (a->pat.trk[t].engine == ENG_PIANO) return BM_PN_PRESETS;
     int n = bm_snap_count(a->pat.trk[t].engine);
     return n ? n : 1;
 }
@@ -45,6 +45,7 @@ const char *bm_sound_name(const bm_app *a, int t)
     if (a->pat.trk[t].engine == ENG_FM) return bm_fm_patch_name(s);
     if (a->pat.trk[t].engine == ENG_STRING) return bm_st_presets[s].name;
     if (a->pat.trk[t].engine == ENG_MODAL) return bm_md_presets[s].name;
+    if (a->pat.trk[t].engine == ENG_PIANO) return bm_pn_presets[s].name;
     return bm_snap_name(a->pat.trk[t].engine, s);
 }
 uint16_t bm_knob_color(int i) { return bm_pal[KNOB_PAL[i & 3]]; }
@@ -191,6 +192,13 @@ const char *bm_lane_name(const bm_app *a, int t, int lane)
     return buf[k];
 }
 
+int bm_app_grid_len(const bm_app *a, int t)
+{
+    int m = 1;
+    for (int l = 0; l < BM_LANES; l++) { int n = bm_trk_len(&a->pat, t, l); if (n > m) m = n; }
+    return m;
+}
+
 int bm_app_track_step(const bm_app *a, int t, int lane)
 {
     if (!app_playing(a)) return -1;
@@ -212,28 +220,53 @@ static void empty_from(bm_pattern *p)
     for (int i = 0; i < BM_SYN_TRACKS; i++) { p->loop[i].n = 0; p->loop[i].on = 0; }
 }
 
-/* Cambio de patrón: corre en la ISR de audio. Sin escrituras en flash. Lo que no guardaste se pierde: en
- * vivo se cambia de una, sin pedir que pares (pedido del usuario, 2026-10-25), y el patrón que deja vuelve
- * con sus escenas como estaban guardadas. Lo que mandaste guardar sonando queda en RAM (pend y
- * saved_scene) y va a la flash al parar. */
+static void pend_drop(bm_app *a, int obj)
+{
+    int at = a->pend_at[obj], n = a->pend_len[obj];
+    memmove(a->pend + at, a->pend + at + n, (size_t)(a->pend_used - at - n));
+    a->pend_used = (uint16_t)(a->pend_used - n);
+    a->pend_len[obj] = 0;
+    for (int i = 0; i < BM_PATTERNS; i++) if (a->pend_len[i] && a->pend_at[i] > at) a->pend_at[i] = (uint16_t)(a->pend_at[i] - n);
+}
+
+/* Empaca p en pend como el patrón obj, en lugar de lo que esperaba de él. -1: no cabe (y nada cambió). */
+static int pend_put(bm_app *a, int obj, const bm_pattern *p)
+{
+    int cap = (int)BM_PENDING_LEN - a->pend_used;
+    int n = bm_pattern_pack(p, a->pend + a->pend_used, cap < (int)BM_SLOT_BODY ? cap : (int)BM_SLOT_BODY);
+    if (n < 0) return -1;
+    a->pend_used = (uint16_t)(a->pend_used + n);
+    if (a->pend_len[obj]) pend_drop(a, obj);
+    a->pend_at[obj] = (uint16_t)(a->pend_used - n); a->pend_len[obj] = (uint16_t)n;
+    return 0;
+}
+
+static void mutes_base(bm_app *a) { a->base_tm = bm_mutes_get(&a->pat, a->base_lm); }
+
+/* Cambio de patrón: corre en la ISR de audio. Sin escrituras en flash. Lo que cambiaste del que dejas se
+ * guarda solo (pedido del usuario, 2026-12-24): queda en pend y va a la flash al parar. Los silencios que
+ * tocaste en vivo no: vuelve con los suyos (2026-10-25), salvo que lo guardes con SAVE. Si no cabe, no
+ * cambia: antes que perderlo. */
 static int app_swap(void *u, int from, int to, bm_pattern *p)
 {
     bm_app *a = (bm_app *)u;
-    if (from >= 0 && from < BM_PATTERNS)                       /* sus escenas también: como se guardaron */
-        memcpy(a->song.scene[from], a->saved_scene[from], sizeof a->saved_scene[from]);
     if (a->keep) {
-        int dst = a->keep - 1;
-        int n = (a->pend_obj < 0 || a->pend_obj == dst) ? bm_pattern_pack(p, a->pend, BM_PENDING_LEN) : -1;
-        if (n >= 0) { a->pend_obj = (int16_t)dst; a->pend_len = (uint16_t)n; }
-        else a->save_lost = 1;                                  /* ya espera otro: un solo lugar */
+        if (pend_put(a, a->keep - 1, p)) return -1;
         a->keep = 0;
+    } else if ((a->dirty || a->ctx.st.edits != a->edits_seen) && from >= 0 && from < BM_PATTERNS) {
+        uint16_t lm[BM_TR_TRACKS];
+        uint8_t tm = bm_mutes_get(p, lm);
+        bm_mutes_set(p, a->base_tm, a->base_lm);
+        if (pend_put(a, from, p)) { bm_mutes_set(p, tm, lm); return -1; }
     }
-    if (a->pend_obj == to) bm_pattern_unpack(p, a->pend, a->pend_len);   /* guardado, todavía no en la flash */
+    if (a->pend_len[to]) bm_pattern_unpack(p, a->pend + a->pend_at[to], a->pend_len[to]);   /* guardado, todavía no en la flash */
     else {
         int len = 0;
         const uint8_t *src = store_ptr(a, to, &len);
         if (!(src && len > 0 && bm_pattern_unpack(p, src, len) > 0)) empty_from(p);
     }
+    mutes_base(a);
+    a->edits_seen = a->ctx.st.edits;
     a->dirty = 0;
     a->swaps++;
     a->set.last_pat = (uint8_t)to;
@@ -527,7 +560,10 @@ int bm_app_report(const bm_app *a, int what, int idx, uint8_t *o, int cap)
         o[8] = t->bars; o[9] = t->gain;
         for (int i = 0; i < BM_LANES; i++) o[10] += t->valid && a->pat.pad[i].src == idx && a->pat.pad[i].len;
         o[11] = t->nmarks;
-        return 12;
+        if (cap < 16) return 12;
+        put16(o + 12, t->valid ? (t->rate ? t->rate : BM_SMP_RATE) : 0);   /* 0.11: las grabadas aquí van a 24 kHz */
+        put16(o + 14, t->valid ? t->nsect : 0);
+        return 16;
     }
     if (what == 2) {                                /* sonido del usuario: máquina, tamaño, sectores, nombre, autor, licencia, huella */
         int ns = 0;
@@ -563,7 +599,7 @@ void app_job(bm_app *a, int type, int arg)
 
 void app_save_jobs(bm_app *a, int with_cur)
 {
-    if (a->pend_obj >= 0) app_job(a, JOB_FLUSH_PEND, 0);
+    if (a->pend_used) app_job(a, JOB_FLUSH_PEND, 0);
     if (with_cur) {
         app_job(a, JOB_SAVE_CUR, 0);
         a->save_swaps = a->swaps;
@@ -571,11 +607,7 @@ void app_save_jobs(bm_app *a, int with_cur)
     }
 }
 
-void app_save_song(bm_app *a)
-{
-    memcpy(a->saved_scene, a->song.scene, sizeof a->saved_scene);
-    app_job(a, JOB_SAVE_SONG, 0);
-}
+void app_save_song(bm_app *a) { app_job(a, JOB_SAVE_SONG, 0); }
 
 void app_save_as(bm_app *a, int obj)
 {
@@ -585,18 +617,27 @@ void app_save_as(bm_app *a, int obj)
     if (app_playing(a)) a->keep = (uint8_t)(obj + 1);
 }
 
+static int flush_one(bm_app *a)
+{
+    for (int i = 0; i < BM_PATTERNS; i++) {
+        if (!a->pend_len[i]) continue;
+        if (bm_store_write(&a->store, (uint8_t)i, a->pend + a->pend_at[i], a->pend_len[i])) return -1;
+        pend_drop(a, i);
+        return 0;
+    }
+    a->pend_used = 0;
+    return 0;
+}
+
 static int flush_pend(bm_app *a)
 {
-    if (a->pend_obj >= 0) {
-        if (bm_store_write(&a->store, (uint8_t)a->pend_obj, a->pend, a->pend_len)) return -1;
-        a->pend_obj = -1;
-    }
+    while (a->pend_used) if (flush_one(a)) return -1;
     return 0;
 }
 
 static int write_pattern(bm_app *a, int obj)
 {
-    int n = bm_pattern_pack(&a->pat, a->pend, BM_PENDING_LEN);
+    int n = bm_pattern_pack(&a->pat, a->pend, BM_SLOT_BODY);     /* pend ya está vacío (flush_pend) */
     if (n < 0) { app_toast(a, "PATTERN FULL: NO ROOM"); return 0; }
     return bm_store_write(&a->store, (uint8_t)obj, a->pend, (uint16_t)n);
 }
@@ -612,6 +653,7 @@ static int exec_job(bm_app *a, int type, int arg)
         if (flush_pend(a)) return -1;
         a->keep = 0;
         if (a->swaps != a->save_swaps) return 0;               /* cambiaste de patrón sonando: ya quedó en pend */
+        mutes_base(a);
         int obj = type == JOB_SAVE_AS ? arg : a->ctx.st.pattern;
         if (write_pattern(a, obj)) return -1;
         if (type == JOB_SAVE_AS) { a->ctx.cur_pat = (uint8_t)obj; a->ctx.st.pattern = (uint8_t)obj; a->set.last_pat = (uint8_t)obj; a->set_dirty = 1; }
@@ -623,7 +665,7 @@ static int exec_job(bm_app *a, int type, int arg)
         buf[0] = BM_SONG_VER; buf[1] = a->song.n;
         memcpy(buf + 2, a->song.pat, BM_SONG_MAX);
         memcpy(buf + 2 + BM_SONG_MAX, a->song.rep, BM_SONG_MAX);
-        memcpy(buf + 2 + 2 * BM_SONG_MAX, a->saved_scene, sizeof a->saved_scene);
+        memcpy(buf + 2 + 2 * BM_SONG_MAX, a->song.scene, sizeof a->song.scene);
         if (bm_store_write(&a->store, BM_OBJ_SONG, buf, sizeof buf)) return -1;
         a->song_dirty = 0;
         return 0;
@@ -658,24 +700,23 @@ static int exec_job(bm_app *a, int type, int arg)
         if (a->rec_pad >= 1 && a->rec_pad <= BM_LANES) {         /* REC + pad: asignar directo al pad elegido */
             int pi = a->rec_pad - 1;
             a->rec_pad = 0;
-            memcpy(a->pad_undo, a->pat.pad, sizeof a->pad_undo);
-            a->pad_undo_ok = 1;
+            app_pad_undo_save(a);
             app_pad_take(a, pi, id);
             a->sel_lane[1] = (uint8_t)pi;
             snprintf(b, sizeof b, TF("TAKE %02d ON PAD %d"), id + 1, pi + 1);
             app_toast(a, b);
             return 0;
         }
-        /* 2026-10-29 (pedido del usuario): nada se reparte solo; la toma queda en EDIT > CHOP para que
-         * la cortes y pongas cada corte en el pad que quieras */
-        slicer_chop_take(a, id);
+        /* 2026-10-29 (pedido del usuario): nada se reparte solo; la toma queda en la cinta (EDIT > SAMPLE)
+         * para cortarla cuando quieras, salvo que CUT diga cómo */
+        if (slicer_new_take(a, id)) return 0;
         snprintf(b, sizeof b, TF("TAKE %02d READY TO CUT"), id + 1);
         app_toast(a, b);
         return 0;
     }
     case JOB_TAKE_META:
         if (arg < BM_TAKES && a->take[arg].valid) {
-            if (a->pend_obj >= 0) return -1;
+            if (flush_pend(a)) return -1;
             if (bm_takes_update(a->pf.flash, &a->take[arg], a->pend)) return -1;
         }
         a->take_dirty &= (uint8_t)~(1u << arg);
@@ -705,6 +746,7 @@ static void jobs_run(bm_app *a)
                 a->job[n] = a->job[i]; a->job_arg[n] = a->job_arg[i]; n++;
             }
             a->njob = n;
+            if (a->job_fading) { app_push(a, CMD_FADE, 0, 0, 0); a->job_fading = 0; }   /* le diste PLAY mientras escribía */
             return;
         }
         if (!a->pf.flash) { a->njob = 0; return; }
@@ -713,6 +755,10 @@ static void jobs_run(bm_app *a)
         if (!a->ctx.st.faded) return;
     }
     int err = 0;
+    if (flash && a->pend_used) {                                /* de a uno por vuelta: varios seguidos pararían la pantalla y el watchdog es de 4 s */
+        err = flush_one(a);
+        if (!err && a->pend_used) return;
+    }
     for (int i = 0; i < a->njob; i++) err |= exec_job(a, a->job[i], a->job_arg[i]);
     a->njob = 0;
     if (a->job_fading) { app_push(a, CMD_FADE, 0, 0, 0); a->job_fading = 0; }
@@ -1154,10 +1200,10 @@ void bm_app_init(bm_app *a, const bm_platform *pf, uint32_t now)
     a->ctx.swap = app_swap; a->ctx.swap_user = a;
     a->ctx.midi_out = midi_out_cb; a->ctx.midi_user = a;
     bm_gesture_init(&a->ges, app_on_gesture, a);
-    a->pend_obj = -1; a->held_step = -1; a->held_white = -1;
+    a->held_step = -1; a->held_white = -1;
     a->slice_sens = 64; a->pad_key = -1;
     a->solo_key = -1; a->solo_track = -1;
-    a->mach_trk = BM_TR_TRACKS;
+    a->mach_trk = 0xFF;                                       /* ninguna máquina a medio elegir */
     static const uint8_t ln[BM_TRACKS] = {0, 0, 45, 57, 60, 64};
     memcpy(a->last_note, ln, sizeof ln);
     for (int k = 0; k < BM_KEYS; k++) a->key_rec_step[k] = -1;
@@ -1220,8 +1266,8 @@ void bm_app_init(bm_app *a, const bm_platform *pf, uint32_t now)
         a->set.last_pat = 0;
         a->dirty = 1; a->song_dirty = 1; a->set_dirty = 1; a->t_edit = now;
     }
-    memcpy(a->saved_scene, a->song.scene, sizeof a->saved_scene);
-    if (fresh && mounted) {                        /* el 1 y sus escenas, ya: cambiar de patrón no guarda */
+    mutes_base(a);
+    if (fresh && mounted) {                        /* el 1 y sus escenas, ya */
         if (!write_pattern(a, 0)) a->dirty = 0;
         if (!exec_job(a, JOB_SAVE_SONG, 0)) a->song_dirty = 0;
     }
@@ -1318,7 +1364,6 @@ void app_select_pattern(bm_app *a, int idx)
         snprintf(b, sizeof b, TF("A%02d QUEUED"), idx + 1);
     } else {
         if (idx == a->ctx.st.pattern) return;
-        if (a->pend_obj >= 0) app_job(a, JOB_FLUSH_PEND, 0);   /* solo lo que mandaste guardar */
         app_job(a, JOB_LOAD, idx);
         snprintf(b, sizeof b, TF("PATTERN A%02d"), idx + 1);
     }
@@ -1329,12 +1374,21 @@ void app_select_pattern(bm_app *a, int idx)
 void bm_app_tick(bm_app *a, uint32_t now)
 {
     a->now = now;
+    app_euc_sync(a);
     bm_status *st = &a->ctx.st;
     if (a->offq_n) offq_run(a, now, -1, -1);
     if (a->view == V_BOOT && now - a->boot_t >= UI_BOOT_MS) { a->view = V_HOME; a->scr.force = 1; }
     bm_gesture_poll(&a->ges, now);
     app_input_tick(a);
     app_tables(a);
+    if (a->view == V_HOME && a->home_ab == HOME_PATS) {          /* PATTERNS: un patrón por tick */
+        int i = a->pat_look = (uint8_t)((a->pat_look + 1) % BM_PATTERNS), len = 0;
+        const uint8_t *p = NULL;
+        if (i == st->pattern) a->pat_busy[i] = bm_pattern_busy(&a->pat);
+        else if (a->pend_len[i]) { p = a->pend + a->pend_at[i]; len = a->pend_len[i]; }
+        else p = store_ptr(a, i, &len);
+        if (i != st->pattern) a->pat_busy[i] = p ? bm_packed_busy(p, len) : 0;
+    }
     if (a->ov.on && (int32_t)(now - a->ov.until) > 0) a->ov.on = 0;
     if (a->toast_until && (int32_t)(now - a->toast_until) > 0) a->toast_until = 0;
     for (int t = 0; t < BM_TRACKS; t++)
@@ -1356,18 +1410,22 @@ void bm_app_tick(bm_app *a, uint32_t now)
     }
     if (st->clip) { st->clip = 0; a->clip_until = now + 200; }
     if (st->swap_fail) { st->swap_fail = 0; app_toast(a, "NO CHANGE: STOP AND SAVE"); }
-    if (a->save_lost) { a->save_lost = 0; app_toast(a, "NOT SAVED: STOP FIRST"); }
+    if (a->swaps != a->pend_sw) {                                /* lo que se guardó solo al cambiar de patrón: ya, o al parar */
+        a->pend_sw = a->swaps;
+        if (a->pend_used) app_job(a, JOB_FLUSH_PEND, 0);
+        if (a->song_dirty) app_save_song(a);
+    }
     if (st->smp_unsaved && !st->smp_rec && !app_playing(a) && !a->njob && a->pf.flash) {   /* toma nueva: al parar */
         app_job(a, JOB_SAVE_TAKE, 0);
         app_toast(a, "SAVING THE TAKE");
     }
     if (a->take_dirty && !app_playing(a) && !a->njob && a->pf.flash && now - a->t_edit > 1500)
         for (int i = 0; i < BM_TAKES; i++) if (a->take_dirty & (1u << i)) app_job(a, JOB_TAKE_META, i);
-    /* parado y quieto 10 s: los ajustes (no tienen SAVE) y lo que SAVE dejó en RAM van a la flash; los
-     * patrones y las escenas solo con AUTOSAVE, que viene apagado (pedido del usuario, 2026-10-25) */
+    /* parado y quieto 10 s: los ajustes (no tienen SAVE) y lo que quedó en RAM van a la flash; el patrón
+     * abierto y sus escenas, solo con AUTOSAVE, que viene apagado (pedido del usuario, 2026-10-25) */
     bool quiet = !app_playing(a) && !a->njob && a->pf.flash && now - a->t_edit > UI_AUTOSAVE_MS && now - a->t_key > UI_AUTOSAVE_MS;
     bool pats = a->set.autosave && (a->dirty || a->song_dirty);
-    if (quiet && (pats || a->pend_obj >= 0 || a->set_dirty)) {
+    if (quiet && (pats || a->pend_used || a->set_dirty)) {
         app_save_jobs(a, a->set.autosave && a->dirty);
         if (a->set.autosave && a->song_dirty) app_save_song(a);
         if (a->set_dirty) app_job(a, JOB_SAVE_GLOB, 0);

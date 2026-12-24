@@ -134,7 +134,7 @@ FAST := $(filter-out -Oz -flto -ffunction-sections -fdata-sections,$(CFLAGS)) -O
 CXXFLAGS := $(FAST) -std=gnu++14 -fno-exceptions -fno-rtti -fno-threadsafe-statics -DBM_NO_CXXLIB -DTEST -DPLAITS_SAMPLE_RATE=44118.0f -I$(REPO)/third_party 	-I$(REPO)/hal/fm1/compat -I$(REPO)/third_party/msfa -I$(REPO)/core -isystem $(SDK)/include_lib/newlib/include
 OWN_OBJS := $(addprefix $(OUT)/own/,$(OWN_C:.c=.o) $(OWN_CXX:.cpp=.o) $(OWN_CC:.cc=.o))
 # el cálculo de audio del núcleo, también para velocidad
-FAST_C := core/bm_audio.c core/bm_dsp.c core/bm_engines.c core/bm_seq.c core/bm_bx7fx.c core/bm_kit.c
+FAST_C := core/bm_audio.c core/bm_dsp.c core/bm_engines.c core/bm_seq.c core/bm_bx7fx.c core/bm_kit.c core/bm_piano.c
 CPP := $(CC) $(CFLAGS) $(DEFINES) $(INCLUDES) -D__LD__ -E -P
 
 .PHONY: all

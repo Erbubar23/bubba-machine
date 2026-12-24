@@ -89,26 +89,48 @@ int32_t bm_adpcm_at(const uint8_t *data, uint32_t len, uint8_t flags, uint32_t p
 {
     if (!data || pos >= len) return 0;
     if (!(flags & BM_TAKE_F_ADPCM)) return (int32_t)(int8_t)data[pos] << 8;
-    uint32_t blk = pos / BM_ADPCM_PER_BLK, k = pos - blk * BM_ADPCM_PER_BLK;
-    const uint8_t *b = data + blk * BM_ADPCM_BLK;
     bm_adpcm_dec loc;
     if (!st) { bm_adpcm_dec_init(&loc); st = &loc; }
-    if (st->src != data || st->blk != blk || k < st->k) {
-        st->src = data;
-        st->blk = blk;
-        st->pred = (int16_t)((uint16_t)b[0] | ((uint16_t)b[1] << 8));
-        st->idx = b[2] > 88 ? 88 : b[2];
-        st->k = 0;
-        uint8_t byte = b[4];
-        ima_step(&st->pred, &st->idx, byte & 15);
+    if (st->src == data) {
+        if (st->edge_pos[0] == pos) return st->edge[0];
+        if (st->edge_pos[1] == pos) return st->edge[1];
     }
-    while (st->k < k) {
-        st->k++;
-        uint8_t byte = b[4 + (st->k >> 1)];
-        int code = (st->k & 1u) ? (byte >> 4) : (byte & 15);
-        ima_step(&st->pred, &st->idx, code);
+    uint32_t blk = pos / BM_ADPCM_PER_BLK, k = pos - blk * BM_ADPCM_PER_BLK;
+    uint32_t w = k / BM_ADPCM_WIN;
+    bool same = st->src == data && st->blk == blk;
+    if (!same || st->w != w) {
+        const uint8_t *b = data + blk * BM_ADPCM_BLK;
+        if (st->src == data) {                                  /* las orillas de la ventana que se va */
+            uint32_t p0 = st->blk * BM_ADPCM_PER_BLK + (uint32_t)st->w * BM_ADPCM_WIN;
+            uint32_t n = st->w == BM_ADPCM_NWIN - 1 ? BM_ADPCM_PER_BLK - (BM_ADPCM_NWIN - 1) * BM_ADPCM_WIN : BM_ADPCM_WIN;
+            st->edge_pos[0] = p0; st->edge[0] = st->win[0];
+            st->edge_pos[1] = p0 + n - 1; st->edge[1] = st->win[n - 1];
+        } else st->edge_pos[0] = st->edge_pos[1] = 0xFFFFFFFFu;
+        if (!same) {
+            st->src = data; st->blk = blk;
+            st->cp_pred[0] = (int16_t)((uint16_t)b[0] | ((uint16_t)b[1] << 8));
+            st->cp_idx[0] = b[2] > 88 ? 88 : b[2];
+            st->ncp = 1;
+        }
+        uint32_t c = w < st->ncp ? w : st->ncp - 1u;
+        int32_t pred = st->cp_pred[c];
+        uint8_t idx = st->cp_idx[c];
+        for (; c <= w; c++) {
+            uint32_t at = c * BM_ADPCM_WIN, n = BM_ADPCM_PER_BLK - at;
+            if (n > BM_ADPCM_WIN) n = BM_ADPCM_WIN;
+            for (uint32_t i = 0; i < n; i++) {
+                uint8_t byte = b[4 + ((at + i) >> 1)];
+                ima_step(&pred, &idx, ((at + i) & 1u) ? (byte >> 4) : (byte & 15));
+                st->win[i] = (int16_t)pred;
+            }
+            if (c + 1 < BM_ADPCM_NWIN && c + 1 == st->ncp) {
+                st->cp_pred[c + 1] = (int16_t)pred; st->cp_idx[c + 1] = idx;
+                st->ncp++;
+            }
+        }
+        st->w = (uint8_t)w;
     }
-    return st->pred;
+    return st->win[k - w * BM_ADPCM_WIN];
 }
 
 static uint32_t sec_addr(int s) { return BM_TAKE_LO + (uint32_t)s * BM_SECTOR; }
@@ -325,16 +347,18 @@ void bm_takes_set_scratch(void *buf) { takes_scratch_ = buf; }
 
 static int slice_onsets_buf(const uint8_t *d, uint32_t len, uint8_t flags, uint16_t rate, uint32_t min_gap, int sens, uint32_t out[BM_SLICES], float *on, uint8_t *used)
 {
-    enum { HOP = 64, WIN = 256, MAXF = 1024 };
+    enum { WIN = 256, MAXF = 1024 };
     if (!rate) rate = BM_SMP_RATE;
-    int nf = (int)((len > WIN ? len - WIN : 0) / HOP);
+    uint32_t hop = 64;                          /* 4 ms a 16 kHz; más si la toma no entra en MAXF ventanas */
+    if (len > WIN && (len - WIN) / hop > MAXF) hop = ((len - WIN + MAXF - 1) / MAXF + 7u) & ~7u;
+    int nf = (int)((len > WIN ? len - WIN : 0) / hop);
     if (nf > MAXF) nf = MAXF;
     float prev[4] = {0, 0, 0, 0};
     double sum = 0, sum2 = 0;
     bm_adpcm_dec dec;
     bm_adpcm_dec_init(&dec);
     for (int f = 0; f < nf; f++) {
-        uint32_t base = (uint32_t)f * HOP;
+        uint32_t base = (uint32_t)f * hop;
         float e = 0, h = 0, pv = 0;
         for (int i = 0; i < WIN; i++) {
             float v = (float)(bm_adpcm_at(d, len, flags, base + (uint32_t)i, &dec) >> 8);
@@ -355,7 +379,7 @@ static int slice_onsets_buf(const uint8_t *d, uint32_t len, uint8_t flags, uint1
     float mean = (float)(sum / nf), var = (float)(sum2 / nf) - mean * mean;
     float sd = sqrtf(var > 0.0f ? var : 0.0f);
     float thr = mean + sd * (2.4f - 2.0f * (float)bm_clampi(sens, 0, 127) / 127.0f);
-    int gapf = (int)(min_gap / HOP);
+    int gapf = (int)(min_gap / hop);
     if (gapf < 2) gapf = 2;
     /* los picos más fuertes primero, separados por al menos min_gap */
     memset(used, 0, MAXF);
@@ -364,7 +388,7 @@ static int slice_onsets_buf(const uint8_t *d, uint32_t len, uint8_t flags, uint1
         for (int f = 4; f < nf; f++) if (!used[f] && on[f] > thr && (best < 0 || on[f] > on[best])) best = f;
         if (best < 0) break;
         for (int f = best - gapf; f <= best + gapf; f++) if (f >= 0 && f < nf) used[f] = 1;
-        int32_t pos = best * HOP + WIN / 2 - (int32_t)((uint32_t)rate * 6u / 1000u);    /* 6 ms antes del ataque */
+        int32_t pos = best * (int32_t)hop + WIN / 2 - (int32_t)((uint32_t)rate * 6u / 1000u);    /* 6 ms antes del ataque */
         if (pos < (int32_t)min_gap / 2) continue;
         uint32_t p = (uint32_t)pos, z = p;
         for (uint32_t k = 0; k < (uint32_t)rate / 500u && p >= k + 1; k++) {           /* cruce por cero, hasta 2 ms antes */

@@ -7,11 +7,12 @@
 // desde la consola del navegador o desde una prueba (bmMock.playing = 1, bmMock.busy = 1, …).
 // control.js solo lo carga con ?mock=1.
 
-const SECTOR = 4096, ZONE = 25, TAKE_HDR = 128, REC_MAX = 96768, TAKES_CAP = 188928, RATE = 24000, USER_MAX = 12;
+const SECTOR = 4096, ZONE = 25, TAKE_HDR = 128, REC_MAX = 49152, TAKES_CAP = 96000, RATE = 16000, USER_MAX = 12;
 const le32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
 const le16 = (v) => [v & 255, (v >> 8) & 255];
 const txt = (t, n) => { const a = new Array(n).fill(0); for (let i = 0; i < t.length && i < n; i++) a[i] = t.charCodeAt(i); return a; };
-const takeSect = (len) => Math.ceil((TAKE_HDR + Math.ceil(len / 504) * 256) / SECTOR);
+const takeBytes = (t) => (t.rate >= 24000 ? Math.ceil(t.len / 504) * 256 : t.len);
+const takeSect = (t) => Math.ceil((TAKE_HDR + takeBytes(t)) / SECTOR);   /* 24 kHz = grabada en el aparato, ADPCM */
 const sndSect = (size) => Math.ceil((size + 4) / SECTOR);
 
 const st = {
@@ -23,16 +24,16 @@ const st = {
     { eng: 3, size: 88, fp: 0x31C2, name: "FAT LEAD", author: "" },
     { eng: 4, size: 88 + 32 * 156, fp: 0x7E10, name: "MY DX BANK", author: "" },
   ],
-  lang: null, boot: Date.now() - 754000, log: "Bubba Machine 0.10.0-beta\nflash: zona de tomas leida, 3 tomas\nnucleo 1: listo\naudio: sonando\n",
+  lang: null, boot: Date.now() - 754000, log: "Bubba Machine 0.11.0-beta\nflash: zona de tomas leida, 3 tomas\nnucleo 1: listo\naudio: sonando\n",
   buf: [], arena: [], refused: [],
   kit: new Uint8Array(0xC000).fill(0xFF),          /* la zona de la batería del usuario (0xB3000): vacía = de fábrica */
 };
 const KIT_LO = 0xB3000;
 
 function used() {
-  return st.takes.reduce((a, t) => a + (t ? takeSect(t.len) : 0), 0) + st.snds.reduce((a, s) => a + sndSect(s.size), 0);
+  return st.takes.reduce((a, t) => a + (t ? takeSect(t) : 0), 0) + st.snds.reduce((a, s) => a + sndSect(s.size), 0);
 }
-function takesLen() { return st.takes.reduce((a, t) => a + (t ? t.len : 0), 0); }
+function takesLen() { return st.takes.reduce((a, t) => a + (t ? takeBytes(t) : 0), 0); }
 function room() {
   if (st.takes.every(Boolean)) return 0;
   const free = (ZONE - used()) * SECTOR - TAKE_HDR, cap = TAKES_CAP - takesLen();
@@ -97,7 +98,7 @@ function answer(cmd, d) {
     if (sub === 0) return [0, 1, ...le32(st.heap), ...le32(st.heapMin), ...report()];
     if (sub === 1) {
       const t = st.takes[i];
-      return [1, 1, ...(t ? [1, i, ...le32(t.len), ...le16(t.bpm), t.bars, 64, t.pads, 0] : [0, i, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])];
+      return [1, 1, ...(t ? [1, i, ...le32(t.len), ...le16(t.bpm), t.bars, 64, t.pads, 0, ...le16(t.rate || RATE), ...le16(takeSect(t))] : [0, i, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])];
     }
     if (sub === 2) {
       const x = st.snds[i];

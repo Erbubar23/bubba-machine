@@ -163,7 +163,17 @@ typedef struct { const char *name; uint8_t bright, damp, struc, pos, exc, dens, 
 #define BM_MD_PRESETS 12
 extern const bm_md_preset bm_md_presets[BM_MD_PRESETS];
 
-/* ------------------------------------------------------------ máquinas de panel: B-MINI, BUNO-6, BITTAL, CUERDA, MODAL
+/* ------------------------------------------------------------ PIANO (core/bm_piano.c): dos cuerdas por nota
+ * macros: 0 BRIGHT, 1 DECAY, 2 HAMMER (el golpe), 3 DETUNE (entre las dos cuerdas) */
+enum { PN_BODY, PN_TOUCH, PN_DAMPER, PN_PEDAL, PN_ATK, PN_SUS, PN_LAMT, PN_LRATE, PN_LDEST, PN_GLIDE, PN_MODE, PN_NPRM };
+enum { PNL_VOLUME, PNL_PITCH, PNL_BRIGHT, PNL_N };
+#define BM_PN_PAGES 4
+extern const bm_ppage bm_pn_pages[BM_PN_PAGES];
+typedef struct { const char *name; uint8_t mac[4], body, touch, damper, pedal, atk, sus, lamt, lrate, ldest; } bm_pn_preset;
+#define BM_PN_PRESETS 12
+extern const bm_pn_preset bm_pn_presets[BM_PN_PRESETS];
+
+/* ------------------------------------------------------------ máquinas de panel: B-MINI, BUNO-6, BITTAL, CUERDA, MODAL, PIANO
  * (2026-10-22) Sus menús son los del B-MINI (core/bm_panel.c) y sus efectos los mismos: DISTORTION
  * (DRIVE, TONE, LEVEL), CHORUS I / II (el del Juno; BUNO-6 usa el suyo, BN_CHORUS, con I+II) y la
  * REVERB, que es el envío del canal; el DELAY solo se maneja desde HOME. Viven en las últimas casillas
@@ -171,7 +181,7 @@ extern const bm_md_preset bm_md_presets[BM_MD_PRESETS];
  * bit 1 = REVERB APAGADA (así 0 suena como siempre). PX_LATCH: el arpegiador sigue. */
 enum { PX_FX = 48, PX_DS_G, PX_DS_T, PX_DS_L, PX_CHORUS, PX_LATCH, PX_END };
 enum { PXF_DIST, PXF_CHORUS, PXF_REVERB, PXF_N };   /* las casillas, en el orden de la cadena */
-static inline bool bm_panel_eng(int e) { return e == ENG_MINI || e == ENG_BUNO || e == ENG_BITTAL || e == ENG_STRING || e == ENG_MODAL; }
+static inline bool bm_panel_eng(int e) { return e == ENG_MINI || e == ENG_BUNO || e == ENG_BITTAL || e == ENG_STRING || e == ENG_MODAL || e == ENG_PIANO; }
 static inline bool bm_px_eng(int e) { return bm_panel_eng(e) || e == ENG_BREAK; }   /* con estos efectos: las de panel y el Slicer */
 static inline int bm_px_chorus(const uint8_t *prm, int eng) { return eng == ENG_BUNO ? prm[BN_CHORUS] % BN_CHORUSES : prm[PX_CHORUS] % 3; }
 static inline bool bm_px_fx_on(const uint8_t *prm, int eng, int f)
@@ -203,7 +213,7 @@ static inline bool bm_engine_paged(int engine) { return engine >= ENG_ACID && en
 /* la definición de la macro i de una máquina (nombre, formato y valor de fábrica), o NULL */
 const bm_pdef *bm_engine_macro(int engine, int i);
 /* las máquinas de T3-T6 y su "inspirada en" (solo para la pantalla) */
-#define BM_MACHINES 7
+#define BM_MACHINES 8
 extern const uint8_t bm_machines[BM_MACHINES];
 const char *bm_machine_origin(int engine);
 /* valor actual de un parámetro de un canal y su escritura directa (sin cola de comandos) */

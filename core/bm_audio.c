@@ -217,7 +217,7 @@ static void apply(bm_ctx *c, const bm_cmd *k)
         if (k->a < BM_TRACKS && bm_is_grid(c->pat, k->a) && k->b < BM_LANES && k->c < BM_STEPS) {
             bm_tr *tr = bm_trk_tr(c->pat, k->a);
             uint8_t v = (uint8_t)k->u.i;
-            if (!(v & ST_ON)) { bm_tr_lock_clear_step(tr, k->c, k->b); v = 0; }
+            if (!(v & ST_ON)) { bm_tr_lock_clear_step(tr, k->c, k->b); bm_tr_ghost_set(tr, k->b, k->c, 0); v = 0; }
             else v = (uint8_t)((v & ~ST_LOCK) | (tr->st[k->b][k->c] & ST_LOCK));
             tr->st[k->b][k->c] = v;
         }
@@ -344,6 +344,19 @@ static void apply(bm_ctx *c, const bm_cmd *k)
         c->learn_slot = k->c & 3u;
         for (int m = 0; m < 4; m++) c->cc_map[m] = (uint8_t)((uint32_t)k->u.i >> (m * 8));
         break;
+    case CMD_TR_EUC:                      /* la fila entera de una vez: 64 pasos sueltos no caben en la cola */
+        if (k->u.ptr && k->a < BM_TRACKS && bm_is_grid(c->pat, k->a) && k->b < BM_LANES) {
+            bm_tr *tr = bm_trk_tr(c->pat, k->a);
+            const uint8_t *src = (const uint8_t *)k->u.ptr;
+            for (int s = 0; s < k->c && s < BM_STEPS; s++) {
+                uint8_t v = src[s], old = tr->st[k->b][s];
+                bm_tr_ghost_set(tr, k->b, s, 0);
+                if (!(v & ST_ON)) { bm_tr_lock_clear_step(tr, s, k->b); v = 0; }
+                else if (old & ST_ON) v |= (uint8_t)(old & (ST_LOCK | ST_RAT_MASK | ST_FLAM));   /* el que sigue puesto conserva lo suyo */
+                tr->st[k->b][s] = v;
+            }
+        }
+        break;
     case CMD_TR_EXTRA:
         if (k->a < BM_TRACKS && bm_is_grid(c->pat, k->a) && k->b < BM_LANES) {
             bm_tr *tr = bm_trk_tr(c->pat, k->a);
@@ -383,7 +396,9 @@ static void apply(bm_ctx *c, const bm_cmd *k)
         if (k->a < BM_TRACKS) bm_track_clear_events(c->pat, k->a);
         break;
     case CMD_PLAY:
-        if (k->a == 0) bm_seq_stop(c); else bm_seq_start(c, k->a == 2);
+        if (k->a == 0) bm_seq_stop(c);
+        else if (k->a == 3 && !c->playing && !c->ext_clock) { c->count = c->st.count = BM_BAR_TICKS; c->acc_q16 = c->spt_q16; }   /* con un compás de cuenta */
+        else bm_seq_start(c, k->a == 2);
         break;
     case CMD_PUNCH: c->punch_req = k->a; break;
     case CMD_FILL: c->fill = k->a; break;
@@ -459,7 +474,7 @@ static void apply(bm_ctx *c, const bm_cmd *k)
         bm_pad_key(c, k->b, k->c ? k->c : 110, k->a);
         break;
     case CMD_SMP_PREVIEW:
-        bm_smp_preview(c, k->b, (uint32_t)k->u.i & 0xFFFFu, (uint32_t)k->u.i >> 16, k->a);
+        bm_smp_preview(c, k->b, ((uint32_t)k->u.i & 0xFFFFu) << (k->c & 1), ((uint32_t)k->u.i >> 16) << (k->c & 1), k->a);
         break;
     case CMD_CLONE:                       /* la máquina y el sonido de un canal en otro (sin pasar por el preset) */
         if (k->a < BM_TR_TRACKS || k->a >= BM_TRACKS || k->b < BM_TR_TRACKS || k->b >= BM_TRACKS || k->a == k->b) break;

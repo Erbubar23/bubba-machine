@@ -12,6 +12,25 @@ Bubba Machine turns the FM-1 into a live groovebox with **six channels**, each o
 
 > **First boot of 0.10:** the pattern format changed, so the saved patterns are erased **once** and the three factory patterns are loaded (see [Factory patterns](#factory-patterns)). Takes, your sounds and the settings are kept. Until v1 an update may erase what you saved.
 
+## New in 0.12 (development)
+
+This section replaces what the rest of the manual says about these keys.
+
+- **A menu button** opens its page; again, the next page. **SELECT** picks the row the four knobs move.
+- **HOME:** white 1-9 patterns, white 11-16 mute T1-T6 (hold = solo), black 1-6 enter T1-T6 (hold = only select), black 8-11 scenes. HOME again: PATTERNS, then MORPH.
+- **SEQ on the note machines:** white = steps, black 1-8 = notes of the scale, black 9-10 = bar, black 11 = steps / ACCENT / GLIDE. Hold a step and tap a note to build a chord. REC makes the keyboard chromatic and records.
+- **SEQ again = LOOP:** white = exact length; black 1 UNDO, 2 REDO, 3 KEEP (writes what you just played), 4 X2, 5 /2, 6 CLEAR, 7-10 = 1 to 4 bars. Knobs: LENGTH, SPEED, QUANT, COUNT IN.
+- **REC on an empty channel** grows the loop bar by bar, up to 4; REC closes it. On a channel with notes the length stays, and UNDO takes back only the last time around.
+- **SEQ knobs:** NOTE, ACCENT, LENGTH and GLIDE of the step under the cursor (SELECT).
+- **SCL = KEYS:** SCALE, ROOT, TRANSP, LATCH. **GLO = CHANNEL SETUP:** MACHINE (wait 2 s to load), MIDI CH, MIDI OUT, RESET.
+- **FX:** row 1 the machine's effects (DRIVE at 0 = off); row 2 VOLUME, FILTER, DELAY, REVERB of the channel. On the BX-7, SELECT picks the slot and OCT held + SELECT moves it.
+- **BR-8:** SEQ as always. EDIT = the hit and the instrument, ENV = SOUND A, SOUND B and MORPH, LFO = ACCENT, ARP = EUCLID, SCL = MUTE SOUNDS, SEQ again = LOOP, once more = LENGTH, FX = the channel, GLO = KIT, SPEED and MIDI. On all of them black 1-8 select the sound; in MUTE SOUNDS only the white keys mute.
+- **BX-7:** EDIT = VOICE, again = the operator, again = SCALING and CURVES, again = PITCH ENVELOPE. Black 1-6 pick the operator and SELECT the row.
+- **PIANO** (GLO > MACHINE on T3-T6): BRIGHT, DECAY, HAMMER and DETUNE; the second row has BODY, TOUCH, DAMPER and PEDAL. ALGORITHM is BRIGHT.
+- **Changing pattern saves** what you changed in the one you leave (not the mutes tapped live: use SAVE). While playing, it is written to the flash when you stop: **do not switch the FM-1 off before stopping**.
+- **REC on HOME** enters the machine and arms it. **An empty scene** stores the mutes of now with a tap.
+- **BP-1:** EDIT = PAD, again = SAMPLE; GLO = TAKES. Black 1-3 cut the take (HITS, 8, 16), 4 copy, 5 paste, 6 play (tap the white keys to cut), 9 undo, 11 sample.
+
 ## How the buttons work
 
 - **Menu buttons open their page with one press.** Pressed again, a menu with several pages goes to its **next page, in a circle** (it does not exit); a menu with one page goes back to the machine's main page. Another menu, or HOME, leaves it. Holding a menu button does the same as a press.

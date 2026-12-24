@@ -40,11 +40,18 @@ typedef struct {
     uint32_t bytes;
 } bm_adpcm_enc;
 
+/* Lector con memoria: guarda la ventana de 32 muestras que se está leyendo, las dos orillas de la
+ * anterior (interpolar lee i e i+1, que pueden caer en ventanas distintas) y el estado al empezar cada
+ * ventana del bloque, para ir hacia atrás sin decodificar el bloque desde el principio. */
+#define BM_ADPCM_WIN  32
+#define BM_ADPCM_NWIN 16                        /* 504 muestras por bloque: 15 ventanas y 24 muestras */
 typedef struct {
     const uint8_t *src;
-    uint32_t blk, k;
-    int32_t pred;
-    uint8_t idx;
+    uint32_t blk, edge_pos[2];
+    int16_t win[BM_ADPCM_WIN], edge[2];
+    int16_t cp_pred[BM_ADPCM_NWIN];
+    uint8_t cp_idx[BM_ADPCM_NWIN];
+    uint8_t ncp, w;                             /* estados guardados del bloque; ventana en win */
 } bm_adpcm_dec;
 
 void    bm_adpcm_enc_init(bm_adpcm_enc *e);

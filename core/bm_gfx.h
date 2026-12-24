@@ -16,8 +16,9 @@
 
 /* Paleta activa (0 = NEON por defecto, 1 = STUDIO, 2 = AMBER, 3 = DAYLIGHT). */
 enum { BM_THEMES = 4 };
-extern uint16_t bm_pal[15];
+extern uint16_t bm_pal[21];     /* 15 colores y los de las 6 máquinas */
 void bm_gfx_theme(int theme);
+void bm_gfx_machines(const uint8_t eng[6]);   /* el color de cada canal: el de la máquina que lleva (ENG_*) */
 
 #define C_BLACK   bm_pal[0]       /* fondo */
 #define C_DDGREY  bm_pal[1]       /* rejilla */

@@ -35,8 +35,8 @@ static int voice_prio(const bm_voice *v)
     return 2;                                         /* ataques recientes */
 }
 
-/* voces como máximo por máquina dentro del pool (BP-1 pads, BB-303, B-MINI, BX-7, BITTAL, BUNO-6, CUERDA, MODAL) */
-static const uint8_t VCAP[ENG_COUNT] = {BM_V_DRUM_N, 6, 1, 1, 8, 4, 6, 4, 4};   /* BX-7: 8 voces (2026-10-21) */
+/* voces como máximo por máquina dentro del pool (BP-1 pads, BB-303, B-MINI, BX-7, BITTAL, BUNO-6, CUERDA, MODAL, PIANO) */
+static const uint8_t VCAP[ENG_COUNT] = {BM_V_DRUM_N, 6, 1, 1, 8, 4, 6, 4, 4, 8};   /* BX-7: 8 voces (2026-10-21) */
 
 bm_voice *bm_voice_get(bm_ctx *c, int track, uint8_t note, uint8_t vel, const uint8_t lk[4], uint8_t legato)
 {
@@ -530,7 +530,7 @@ void bm_smp_preview(bm_ctx *c, int src, uint32_t start, uint32_t len, int on)
     if (!on) {
         for (int i = 0; i < BM_VOICES; i++) {
             bm_voice *v = &c->voice[i];
-            if (v->active && v->track == 1 && v->gate && v->sound == 0xFF) pad_release(v);
+            if (v->active && v->track == 1 && v->sound == 0xFF) { v->gate = 0; v->phase = 0; v->stage = ENV_REL; }   /* corta ya, no al final de la toma */
         }
         return;
     }
@@ -556,7 +556,7 @@ static bool smp_process(bm_engine *e, int32_t *buf, uint16_t frames)
         if (!v->fade && v->age >= page) {                       /* el cabezal: la voz más nueva */
             uint32_t off = v->pos >> 16, span = v->end - v->start;
             if (off >= span) off = span ? span - 1 : 0;
-            ps = (int8_t)v->src; page = v->age;
+            ps = (int8_t)v->src; page = v->sound == 0xFF ? 0xFFFFFFFFu : v->age;   /* la escucha manda */
             pp = v->dir ? v->end - 1 - off : v->start + off;
         }
         int32_t a = bm_onepole_a[eff(v, t, 0)];
@@ -601,7 +601,7 @@ static bool smp_process(bm_engine *e, int32_t *buf, uint16_t frames)
             if (v->env < (1 << 14) && v->stage != ENV_ATK) { voice_end(c, v); break; }
         }
     }
-    c->st.smp_pos = pp; c->st.smp_pos_src = ps;
+    c->st.smp_pos = pp; c->st.smp_pos_src = ps; c->st.smp_prev = page == 0xFFFFFFFFu;
     return any;
 }
 
@@ -684,6 +684,7 @@ static int wv_mode(const bm_ctx *c, int t)
     if (tr->engine == ENG_BITTAL) return c->pat->prm[t][BT_MODE] % WM_MODES;
     if (tr->engine == ENG_STRING) return c->pat->prm[t][ST_MODE] % WM_MODES;
     if (tr->engine == ENG_MODAL) return c->pat->prm[t][MD_MODE] % WM_MODES;
+    if (tr->engine == ENG_PIANO) return c->pat->prm[t][PN_MODE] % WM_MODES;
     return WM_POLY;
 }
 
@@ -949,7 +950,7 @@ static void fm_init(bm_engine *e) { common_init(e); }
 
 const bm_engine_vt bm_eng_fm = {fm_init, fm_note_on, fm_note_off, common_set_macro, fm_process, fm_voice_start};
 
-/* ------------------------------------------------------------ modelado físico: CUERDA y MODAL (core/bm_phys.cpp) */
+/* ------------------------------------------------------------ modelado físico: CUERDA y MODAL (core/bm_phys.cpp), y PIANO (core/bm_piano.c) */
 static void phys_voice_start(bm_engine *e, bm_voice *v, uint8_t note, uint8_t vel, const uint8_t lk[4], uint8_t legato)
 {
     bm_ctx *c = e->ctx;
@@ -1044,7 +1045,7 @@ const bm_engine_vt *bm_engine_vt_for(int engine)
     case ENG_ACID: return &bm_eng_acid;
     case ENG_DRUM: return &bm_eng_drum;
     case ENG_BREAK: return &bm_eng_sampler;
-    case ENG_STRING: case ENG_MODAL: return &bm_eng_phys;
+    case ENG_STRING: case ENG_MODAL: case ENG_PIANO: return &bm_eng_phys;
     default: return &bm_eng_wave;
     }
 }

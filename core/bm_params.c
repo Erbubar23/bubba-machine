@@ -207,8 +207,36 @@ const bm_md_preset bm_md_presets[BM_MD_PRESETS] = {
     {"CHIME",        112, 110, 110,  40, MDE_DUST,     68,  62, 104,  98},
 };
 
+static const char *const PEDALS[2] = {"UP", "HOLD"}, *const PN_LDESTS[PNL_N] = {"VOLUME", "PITCH", "BRIGHT"};
+const bm_ppage bm_pn_pages[BM_PN_PAGES] = {
+    {"STRINGS", 4, {P("BRIGHT", PS_M0 + 0, 66, 127, PF_PCT, 0), P("DECAY", PS_M0 + 1, 76, 127, PF_PCT, 0),
+                    P("HAMMER", PS_M0 + 2, 40, 127, PF_PCT, 0), P("DETUNE", PS_M0 + 3, 16, 127, PF_PCT, 0)}},
+    {"ACTION", 4, {P("BODY", PN_BODY, 46, 127, PF_PCT, 0), P("TOUCH", PN_TOUCH, 84, 127, PF_PCT, 0),
+                   P("DAMPER", PN_DAMPER, 40, 127, PF_PCT, 0), P("PEDAL", PN_PEDAL, 0, 1, PF_LIST, PEDALS)}},
+    {"ENV", 4, {P("A", PN_ATK, 0, 127, PF_TIME, 0), P("S", PN_SUS, 0, 127, PF_PCT, 0),
+                P("GLIDE", PN_GLIDE, 0, 127, PF_TIME, 0), P("MODE", PN_MODE, WM_POLY, WM_MODES - 1, PF_LIST, WMODES)}},
+    {"LFO", 3, {P("RATE", PN_LRATE, 70, 127, PF_RATE, 0), P("AMOUNT", PN_LAMT, 0, 127, PF_PCT, 0),
+                P("DEST", PN_LDEST, PNL_VOLUME, PNL_N - 1, PF_LIST, PN_LDESTS)}},
+};
+
+const bm_pn_preset bm_pn_presets[BM_PN_PRESETS] = {
+    /* name          BRT  DEC  HAM  DET   BDY  TCH  DMP PED  ATK  SUS  AMT  RAT  DEST */
+    {"GRAND",        {66, 76, 40, 16}, 46, 84, 40, 0, 0, 0, 0, 70, PNL_VOLUME},
+    {"CONCERT",      {78, 96, 34, 12}, 60, 96, 52, 0, 0, 0, 0, 70, PNL_VOLUME},
+    {"UPRIGHT",      {58, 56, 70, 34}, 24, 80, 36, 0, 0, 0, 0, 70, PNL_VOLUME},
+    {"FELT",         {18, 60, 84, 22}, 64, 60, 58, 0, 20, 0, 0, 70, PNL_VOLUME},
+    {"HONKY TONK",   {88, 58, 64, 86}, 18, 60, 34, 0, 0, 0, 0, 70, PNL_VOLUME},
+    {"HOUSE KEYS",   {112, 50, 56, 28}, 30, 40, 28, 0, 0, 0, 0, 70, PNL_VOLUME},
+    {"TACK",         {124, 40, 118, 44}, 8, 50, 28, 0, 0, 0, 0, 70, PNL_VOLUME},
+    {"NOCTURNE",     {44, 108, 24, 18}, 72, 100, 90, 1, 0, 0, 0, 70, PNL_VOLUME},
+    {"STACCATO",     {84, 14, 60, 14}, 36, 70, 12, 0, 0, 0, 0, 70, PNL_VOLUME},
+    {"LO-FI",        {26, 64, 96, 58}, 40, 46, 48, 0, 0, 0, 30, 54, PNL_PITCH},
+    {"TREMOLO",      {62, 84, 20, 24}, 50, 70, 54, 0, 0, 0, 76, 86, PNL_VOLUME},
+    {"BOWED PAD",    {52, 110, 0, 70}, 56, 30, 104, 0, 88, 70, 24, 50, PNL_BRIGHT},
+};
+
 /* T3-T6: las máquinas que se eligen, en el orden de GLO > SELECT MACHINE */
-const uint8_t bm_machines[BM_MACHINES] = {ENG_ACID, ENG_MINI, ENG_BUNO, ENG_BITTAL, ENG_FM, ENG_STRING, ENG_MODAL};
+const uint8_t bm_machines[BM_MACHINES] = {ENG_ACID, ENG_MINI, ENG_BUNO, ENG_BITTAL, ENG_FM, ENG_STRING, ENG_MODAL, ENG_PIANO};
 
 const char *bm_machine_origin(int engine)
 {
@@ -220,6 +248,7 @@ const char *bm_machine_origin(int engine)
     case ENG_BUNO: return "INSPIRED BY THE JUNO-6";
     case ENG_STRING: return "INSPIRED BY PLAITS STRING";
     case ENG_MODAL: return "INSPIRED BY PLAITS MODAL";
+    case ENG_PIANO: return "INSPIRED BY A GRAND PIANO";
     default: return "";
     }
 }
@@ -305,14 +334,15 @@ const bm_ppage *bm_engine_pages(int engine, int *n)
     case ENG_BITTAL: *n = BM_BT_PAGES; return bm_bt_pages;
     case ENG_STRING: *n = BM_ST_PAGES; return bm_st_pages;
     case ENG_MODAL: *n = BM_MD_PAGES; return bm_md_pages;
+    case ENG_PIANO: *n = BM_PN_PAGES; return bm_pn_pages;
     default: *n = 0; return NULL;
     }
 }
 
 int bm_engine_page_of(int engine, int what)
 {
-    /* ENV, ENV otra vez, LFO: BB-303, B-MINI, BX-7, BITTAL, BUNO-6, CUERDA, MODAL */
-    static const int8_t PG[7][3] = {{1, 1, -1}, {6, 7, 0}, {1, 1, 3}, {6, 7, 8}, {6, 6, 0}, {2, 2, 3}, {2, 2, 3}};
+    /* ENV, ENV otra vez, LFO: BB-303, B-MINI, BX-7, BITTAL, BUNO-6, CUERDA, MODAL, PIANO */
+    static const int8_t PG[8][3] = {{1, 1, -1}, {6, 7, 0}, {1, 1, 3}, {6, 7, 8}, {6, 6, 0}, {2, 2, 3}, {2, 2, 3}, {2, 2, 3}};
     if (engine < ENG_ACID || engine >= ENG_COUNT || what < 0 || what > 2) return -1;
     return PG[engine - ENG_ACID][what];
 }
@@ -447,7 +477,7 @@ bool bm_send_on(const bm_pattern *p, int t, int rev)
     switch (p->trk[t].engine) {
     case ENG_FM: return (p->prm[t][BX_FXON] >> (rev ? BXF_REVERB : BXF_DELAY)) & 1u;
     case ENG_ACID: return bm_acid_fx_on(p->prm[t], rev ? ACF_REVERB : ACF_DELAY);
-    case ENG_MINI: case ENG_BUNO: case ENG_BITTAL: case ENG_STRING: case ENG_MODAL: case ENG_BREAK:
+    case ENG_MINI: case ENG_BUNO: case ENG_BITTAL: case ENG_STRING: case ENG_MODAL: case ENG_PIANO: case ENG_BREAK:
         return !rev || bm_px_fx_on(p->prm[t], p->trk[t].engine, PXF_REVERB);   /* el DELAY, desde HOME */
     default: return true;
     }
@@ -521,6 +551,18 @@ void bm_preset_apply(bm_pattern *p, int t, int preset)
         p->prm[t][MD_MODES] = m->modes; p->prm[t][MD_AR] = m->rel;
         if (keep[PX_DS_G] || keep[PX_DS_T] || keep[PX_DS_L]) memcpy(p->prm[t] + PX_FX, keep + PX_FX, (size_t)(PX_END - PX_FX));
         else bm_px_fx_defaults(p->prm[t]);
+        return;
+    }
+    if (eng == ENG_PIANO) {
+        uint8_t keep[BM_PRM], *q = p->prm[t];
+        memcpy(keep, q, sizeof keep);
+        bm_prm_defaults(p, t);
+        const bm_pn_preset *s = &bm_pn_presets[(preset % BM_PN_PRESETS + BM_PN_PRESETS) % BM_PN_PRESETS];
+        memcpy(p->trk[t].macro, s->mac, 4);
+        q[PN_BODY] = s->body; q[PN_TOUCH] = s->touch; q[PN_DAMPER] = s->damper; q[PN_PEDAL] = s->pedal; q[PN_ATK] = s->atk;
+        q[PN_SUS] = s->sus; q[PN_LAMT] = s->lamt; q[PN_LRATE] = s->lrate; q[PN_LDEST] = s->ldest;
+        if (keep[PX_DS_G] || keep[PX_DS_T] || keep[PX_DS_L]) memcpy(q + PX_FX, keep + PX_FX, (size_t)(PX_END - PX_FX));
+        else bm_px_fx_defaults(q);
         return;
     }
     uint8_t keep[BM_PRM];                      /* B-MINI, BUNO-6, BITTAL: sus efectos y LATCH quedan */

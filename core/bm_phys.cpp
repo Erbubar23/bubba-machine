@@ -6,6 +6,7 @@
 #include <string.h>
 #include <new>
 #include "bm_phys.h"
+#include "bm_piano.h"
 #include "bm_vpool.h"
 #include "bm_config.h"
 #include "bm_params.h"
@@ -424,6 +425,7 @@ extern "C" {
 
 void bm_phys_start(int voice, int eng, int note, float vel, int legato, const uint8_t *prm, const uint8_t mac[4])
 {
+    if (eng == ENG_PIANO) { bm_piano_start(voice, note, vel, legato, prm, mac); return; }
     PhysVoice *z = vp(voice);
     if (!z) return;
     uint8_t kind = eng == ENG_MODAL ? 1u : 0u;
@@ -460,6 +462,7 @@ void bm_phys_start(int voice, int eng, int note, float vel, int legato, const ui
 
 void bm_phys_release(int voice)
 {
+    bm_piano_release(voice);
     if (!bm_vpool_is(voice, VP_PHYS)) return;
     PhysVoice *z = vp(voice);
     if (!z) return;
@@ -469,6 +472,7 @@ void bm_phys_release(int voice)
 
 int bm_phys_render(int voice, int eng, const uint8_t *prm, const uint8_t mac[4], float *out, int n)
 {
+    if (eng == ENG_PIANO) return bm_piano_render(voice, prm, mac, out, n);
     if (!bm_vpool_is(voice, VP_PHYS)) { memset(out, 0, (size_t)n * sizeof(float)); return 0; }
     PhysVoice *z = vp(voice);
     uint8_t kind = eng == ENG_MODAL ? 1u : 0u;
@@ -530,7 +534,7 @@ int bm_phys_render(int voice, int eng, const uint8_t *prm, const uint8_t mac[4],
 
 float bm_phys_level(int voice)
 {
-    if (!bm_vpool_is(voice, VP_PHYS)) return 0.0f;
+    if (!bm_vpool_is(voice, VP_PHYS)) return bm_piano_level(voice);
     PhysVoice *z = vp(voice);
     return z ? clampf(z->level, 0.0f, 1.0f) : 0.0f;
 }

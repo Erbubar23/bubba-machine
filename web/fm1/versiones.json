@@ -1,12 +1,12 @@
 [
  {
-  "archivo": "bubba-machine-0.10.0-beta.bin",
-  "sha256": "d8a720ac60796641e7efdf161cdc9edd86c2e06052376b2713465d674be8f377",
-  "bytes": 451460,
-  "fwsc": "bubba-machine-0.10.0-beta.fwsc",
-  "fwsc_sha256": "e1f444059553b7a8e9ea6b916fed0ea3c7d5404a6e913a130f11b9d3d9624e7d",
-  "nombre": "Bubba Machine 0.10.0-beta",
-  "nombre_en": "Bubba Machine 0.10.0-beta",
+  "archivo": "bubba-machine-0.12.0-dev5.bin",
+  "sha256": "57a33760805b9e42776d81fe65e81ce1d3739f163b83607e822765b29bc81bd3",
+  "bytes": 568980,
+  "fwsc": "bubba-machine-0.12.0-dev5.fwsc",
+  "fwsc_sha256": "bb484ac232f84a2e73814940f69485b181c55689472b79d7dd79f53261b3cd6a",
+  "nombre": "Bubba Machine 0.12.0-dev5",
+  "nombre_en": "Bubba Machine 0.12.0-dev5",
   "detalle": "El groovebox completo: seis máquinas, secuenciador, sampler y sonido. Beta: una actualización puede borrar lo guardado.",
   "detalle_en": "The full groovebox: six machines, sequencer, sampler and sound. Beta: an update may erase what you saved."
  },

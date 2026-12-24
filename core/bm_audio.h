@@ -52,7 +52,7 @@ typedef enum {
     CMD_SMP_SAVED,      /* ptr=bm_smp_src: la toma nueva ya está en flash, se libera la arena */
     CMD_SMP_DISCARD,    /* descarta la toma sin guardar y vuelve al loop A del patrón (ptr) */
     CMD_BRK_LIVE,       /* a=bits: 1 reversa, 2 media velocidad, 4 stutter (negras 9-11 del sampler) */
-    CMD_SMP_PREVIEW,    /* a=1 escuchar la toma b (BM_TAKE_NEW = la nueva) desde i&0xFFFF, i>>16 muestras · a=0 soltar */
+    CMD_SMP_PREVIEW,    /* a=1 escuchar la toma b (BM_TAKE_NEW = la nueva) desde i&0xFFFF, i>>16 muestras (c=1: las dos >> 1) · a=0 soltar */
     CMD_ENGINE,         /* a=canal T3-T6 b=máquina (las notas quedan; el sonido, su primer preset) */
     CMD_PCHAIN,         /* a=largo, ptr=uint8_t[8] patrones (dos blancas en HOME) */
     CMD_MIDI_SEND,      /* a,b,c = bytes MIDI de salida (b o c = 0xFF: no se mandan) */
@@ -81,6 +81,7 @@ typedef enum {
     CMD_TR_EXTRA,       /* extras de BR-8 (ghost notes, morph A/B, estado B): a=track, b=lane, c=TRE_*, u.i=arg */
     CMD_MORPH,          /* HOME MORPH A-B: a=0 snap A, 1 snap B, 2 interpolar a b (0..127) */
     CMD_SET_MOTION,     /* LFO > MOTION: a=track, b=macro (0..3 o 0xFF borrar), c=step, u.i=val (0..127 o 0xFF) */
+    CMD_TR_EUC,         /* EUCLID: a=track b=lane c=largo u.ptr=sus pasos (ST_ON, ST_ACC, condición) */
     CMD_MIDI_CFG        /* MIDI PC & Learn: a=midi_pc, b=midi_learn, c=learn_slot, u.i=cc_map[0..3] */
 } bm_cmd_type;
 
@@ -133,6 +134,7 @@ typedef struct {
 /* ------------------------------------------------------------ estado DSP -> UI */
 typedef struct {
     volatile uint8_t playing;
+    volatile uint16_t count;            /* cuenta de entrada: ticks que faltan para el 1 (0 = no cuenta) */
     volatile uint32_t rtick;            /* ticks desde el último reinicio maestro */
     volatile uint32_t btick;            /* ticks desde PLAY (compases para fills y loopera) */
     volatile uint16_t tn[BM_TRACKS];    /* contador de pasos de cada pista (sin módulo) */
@@ -154,6 +156,7 @@ typedef struct {
     volatile int8_t brk_slice;                 /* último pad que sonó */
     volatile int8_t smp_pos_src;               /* cabezal del sampler: fuente que suena (-1 nada) */
     volatile uint32_t smp_pos;                 /* y la muestra donde va */
+    volatile uint8_t smp_prev;                 /* suena una escucha (CMD_SMP_PREVIEW): smp_pos es la suya */
     volatile uint8_t pchain_n, pchain_pos;
     volatile uint8_t punch;
     volatile uint8_t ext_ok;
@@ -279,6 +282,8 @@ typedef struct bm_ctx {
     uint8_t rec_trk;             /* el canal que graba (CMD_REC b): el arpegiador graba lo que toca ahí */
     uint32_t live_held[BM_TRACKS][4];   /* las notas que se están tocando en vivo (bit por nota): al grabar no se repiten desde el patrón */
     uint32_t rtick, btick;
+    uint16_t count, click;       /* la cuenta de entrada: ticks que faltan, y muestras que le quedan al click */
+    uint8_t click_hi;
     int8_t queued;
     int8_t scene_q;
     uint8_t scene_bar;           /* 1 = scene_q entra en el próximo compás (si no, al ciclo maestro: cadenas) */
@@ -322,7 +327,7 @@ typedef struct bm_ctx {
     float d_acc, d_prev, d_cur;  /* delay a Fs/2: suma de dos muestras y las dos últimas leídas */
     float d_lp, d_wow_ph, d_flt_ph; /* Tape Delay: filtro de cinta y LFOs de wow/flutter */
     float comp_env, comp_gain;      /* Master Compressor & Leveler */
-    float clip_prev[2], clip_yprev[2]; /* 2x oversampled soft-clipper */
+    float clip_u[2][3], clip_m[2][3];  /* soft-clipper 2x: la entrada y el residuo de los puntos medios, 3 muestras atrás */
     uint32_t fx_w;
     uint8_t punch_req, punch_cur;
     uint32_t punch_t, punch_w0, punch_rp;

@@ -37,38 +37,45 @@ typedef enum {
 
 /* Páginas de la BX-7 (V_MACH), como los botones del FM-1 de fábrica: el mismo botón otra vez vuelve a
  * MAIN; HOME sale a la consola. */
+enum { HOME_MIX, HOME_PATS, HOME_MORPH, HOME_PAGES };        /* las páginas de HOME (HOME otra vez: la siguiente) */
 enum { BXP_MAIN, BXP_SEQ, BXP_FX, BXP_ENV, BXP_LFO, BXP_EDIT, BXP_GLO, BXP_ARP, BXP_SCL, BXP_N };   /* SCL: el BB-303 (ACCENT / SLIDE por paso) */
 enum { BXE_OP1, BXE_OP6 = 5, BXE_PIT, BXE_GLO, BXE_N };   /* qué edita EDIT: un operador, el pitch EG o lo global */
+#define BM_HEARD 48                              /* notas que recuerda KEEP */
 typedef struct {
     uint8_t page;                 /* BXP_* */
     uint8_t sub[BXP_N];           /* la página de cada botón (SELECT) */
     uint8_t edit;                 /* BXE_* */
     uint8_t esub[BXE_N];          /* la página de cada cosa de EDIT */
-    uint8_t fxpos, grab;          /* FX: la casilla elegida y si SCL la tomó para moverla */
+    uint8_t fxpos;                /* FX: la casilla elegida */
     uint8_t armed;                /* REC parado: la primera nota arranca y graba */
+    uint8_t cnt;                  /* PLAY está contando el compás de entrada: REC empieza con el 1 */
     uint8_t step;                 /* SEQ, paso a paso (REC parado): el paso que se escribe */
     uint8_t chord, nslot;         /* paso a paso: hay teclas del paso apretadas y cuántas notas lleva */
-    uint8_t blk;                  /* BB-303 SCL: la página de 16 pasos */
-    uint8_t vman, vpage;          /* piano roll: K3 eligió la página que se ve (si no, sigue al cabezal / cursor) */
-    int8_t vy;                    /* piano roll: K4 corre las alturas que se ven (semitonos) */
-    uint8_t szoom, sbars;         /* Slicer, TRIM: el zoom de la onda (0..3) y los compases que graba SAMPLE (1, 2 o 4) */
-    uint8_t csrc;                 /* Slicer, CHOP: la toma que se corta */
-    uint16_t cin, clen;           /* y el corte (todavía de ningún pad): inicio y largo en muestras; clen 0 = sin armar */
-    uint8_t cplay;                /* la negra PLAY sostenida: su tecla + 1 (0 = ninguna) */
+    uint8_t lay;                  /* SEQ, los pasos: qué ponen las blancas (0 la nota, 1 ACCENT, 2 GLIDE) */
+    uint8_t deg;                  /* y la nota elegida: el grado de la escala de las negras 1 a 8 */
+    uint8_t hk, hstep, hused;     /* la blanca sostenida + 1, su paso, y si ya se usó (no lo borra al soltar) */
+    uint8_t szoom, sbars;         /* Slicer: el zoom de la onda (0..3) y los compases que graba SAMPLE (1, 2 o 4) */
+    uint8_t row;                  /* la fila de perillas que mueve SELECT (páginas de varias filas) */
+    uint8_t csrc, cset;           /* Slicer: la toma de la cinta y si ya se eligió una */
+    uint8_t cplay, cprev;         /* PLAY: la toma suena; el pad del último corte en vivo, + 1 */
+    uint32_t cin, cplay_t;        /* dónde empezó ese corte; cuándo empezó PLAY */
+    uint8_t shold, scut, hkey;    /* SAMPLE: START (0 el próximo compás, 1 sosteniendo un pad), CUT, y la tecla que graba + 1 */
+    uint32_t scap;                /* lo que durará la toma que se graba, en muestras */
+    uint8_t conf; uint32_t conf_t;   /* RESET y DELETE piden dos veces: cuál espera y desde cuándo */
 } bm_bx7ui;
 
 #define BM_MACH_MS 2000u          /* cambio de máquina: la elegida se carga si se queda 2 s */
 /* SYSTEM (2026-10-21, más simple): las filas que se ven, de las de siempre (sys_val / system_change):
- * reloj MIDI, sync, luces en reposo, idioma, versión. Las demás quedan como estaban. */
-#define BM_SYS_VIS 9
-static const uint8_t BM_SYS_ROWS[BM_SYS_VIS] = {0, 1, 5, 9, 11, 12, 13, 14, 10};
+ * reloj MIDI, sync, luces en reposo, idioma, TWO CORES, versión. Las demás quedan como estaban. */
+#define BM_SYS_VIS 10
+static const uint8_t BM_SYS_ROWS[BM_SYS_VIS] = {0, 1, 5, 9, 11, 12, 13, 14, 7, 10};
 #define BM_SAVE_ROWS 3            /* SAVE: guardar (con las escenas), guardar como, borrar el patrón */
 #define BM_GLO_PAGES 4
 typedef enum { PG_SEQ, PG_COUNT } bm_page;
 
 /* Capas del secuenciador de la batería: un clic en su botón la abre y otro la cierra (o HOME); sostenerlo es lo
  * mismo que un clic. */
-typedef enum { L_NONE, L_ACC, L_REP, L_HIT, L_INST, L_MUTE, L_LEN, L_EUC, L_COUNT } bm_layer;   /* LFO, negra 11, ENV, EDIT, SCL, SEQ(Slicer), ARP(Euclid) */
+typedef enum { L_NONE, L_ACC, L_REP, L_HIT, L_INST, L_MUTE, L_LEN, L_EUC, L_FX, L_GLO, L_LOOP, L_COUNT } bm_layer;   /* LFO, negra 11, ENV, EDIT, SCL, SEQ dos veces, ARP (Euclid), FX, GLO, SEQ otra vez */
 
 typedef struct {
     uint8_t ver, clock, sync_mode, sync_ppqn, sync_lat, drive, led_dim, autosave, last_pat;
@@ -82,7 +89,8 @@ typedef struct {
     uint8_t midi_pc;        /* 1 = Program Change cambia patrón */
     uint8_t midi_learn;     /* 1 = esperando un CC entrante para asignar a macro */
     uint8_t cc_map[4];      /* CCs asignados a macros 0..3 */
-    uint8_t rsv[10];
+    uint8_t count_in;       /* 1 = PLAY con REC armado cuenta un compás antes de empezar */
+    uint8_t rsv[9];
 } bm_settings;
 #define BM_FACTORY_VER 8          /* 7: Around the World (A01-A03) · 8: + 6 demos originales (A04-A09: Acid, Synthwave, Electro FM, Wavetable Dub, Physical Acoustic, Deep House) */
 
@@ -113,7 +121,6 @@ typedef struct bm_app {
     /* datos compartidos con el audio */
     bm_pattern pat;
     bm_song song;
-    bm_scene saved_scene[BM_PATTERNS][BM_SCENES];   /* las escenas como se guardaron: al cambiar de patrón vuelven */
     bm_cmdq cmdq;
     bm_ctx ctx;
     bm_audio_mem amem;
@@ -122,11 +129,11 @@ typedef struct bm_app {
     bm_store store;
     bm_settings set;
     uint8_t pend[BM_PENDING_LEN];
-    volatile int16_t pend_obj;
-    volatile uint16_t pend_len;
+    volatile uint16_t pend_at[BM_PATTERNS], pend_len[BM_PATTERNS], pend_used;   /* dónde está cada uno en pend (largo 0: no espera) */
+    uint16_t base_lm[BM_TR_TRACKS]; uint8_t base_tm;   /* los silencios guardados del patrón: los que tocas en vivo no se guardan solos */
     volatile uint8_t dirty;
     volatile uint8_t keep;        /* SAVE sonando: destino + 1; al cambiar de patrón queda en pend hasta parar */
-    volatile uint8_t swaps, save_swaps, save_lost;   /* cambios de patrón (cuenta del audio) y el del último SAVE */
+    volatile uint8_t swaps, save_swaps, pend_sw;   /* cambios de patrón (cuenta del audio) y el del último SAVE */
     uint8_t set_dirty, song_dirty;
     uint32_t t_edit;
     uint8_t job[BM_JOBS], job_arg[BM_JOBS], njob, job_fading;
@@ -145,11 +152,26 @@ typedef struct bm_app {
     bm_trackbuf scratch;          /* bolsa de trabajo: un canal entero a medias */
     bm_pad pad_stage[BM_LANES];   /* copia estable para enviar 16 pads al audio (CMD_SET_PAD PAD_F_BULK) */
     bm_pad pad_undo[BM_LANES];    /* UNDO de ediciones de pads en BP-1 */
-    uint8_t pad_undo_ok;
+    uint8_t pad_undo_lv[BM_LANES];   /* y su LEVEL, que vive en el instrumento */
+    uint8_t pad_undo_sw;          /* el patrón de esa copia (swaps): al cambiar de patrón ya no vale */
+    bm_trackbuf lp_undo;           /* LOOP: el canal antes del último cambio o de la última grabación (UNDO y REDO, uno) */
+    uint8_t lp_undo_len, lp_undo_t, lp_undo_ok; uint32_t lp_undo_sw;   /* su largo, de qué canal, 1 UNDO o 2 REDO, y de qué patrón */
+    /* el loop que crece (core/bm_loop.c): on 1 creciendo, 2 cerrando; from el paso donde empezó y bt0 su btick */
+    struct { uint8_t on, trk, len0, max, based, seen; uint32_t sw, from, bt0, end; } grow;
+    uint8_t lap_set; uint32_t lap_bt;   /* la vuelta que se graba: la siguiente guarda otro UNDO */
+    struct { uint8_t trk, note, vel, key, live; uint32_t rt, bt, ms, dur; } heard[BM_HEARD];   /* lo tocado sin grabar, para KEEP */
+    uint8_t heard_n; uint32_t heard_sw;
+    uint8_t pat_busy[BM_PATTERNS], pat_look;   /* PATTERNS: qué canales traen algo en cada uno; se mira uno por tick */
+    uint8_t pad_undo_ok, pad_undo_seq;
+    bm_tr pad_undo_tr;            /* y la secuencia, si la escribió un corte (pad_undo_seq) */
+    bm_pad pad_clip;              /* COPY / PASTE de un pad */
+    uint8_t pad_clip_lv, pad_clip_ok;
     uint8_t rec_pad;              /* REC + pad (estilo KO II): 1..16 = pad destino al guardar toma */
     uint8_t hit_mode;             /* BR-8 L_HIT: 0 = SOUND A, 1 = SOUND B, 2 = MORPH A-B */
+    uint8_t inst_row;             /* BR-8 L_INST: 0 = el golpe, 1 = el instrumento */
     uint8_t euc_hits[BM_LANES], euc_rot[BM_LANES], euc_acc[BM_LANES], euc_fill[BM_LANES];
-    uint8_t home_ab;              /* HOME: 0 = MIXER, 1 = MORPH A-B */
+    uint8_t euc_stage[BM_STEPS], euc_lane;   /* la fila que va al audio (CMD_TR_EUC) y de qué instrumento es, + 1 */
+    uint8_t home_ab;              /* HOME: HOME_MIX, HOME_PATS o HOME_MORPH */
     uint8_t mot_step;             /* LFO > MOTION: paso seleccionado (0..63) */
     uint8_t guide_on;             /* mantener GLO: guía rápida contextual */
     uint8_t midi_learn_seen;      /* contador de aprendizajes MIDI ya sincronizados */
@@ -291,6 +313,7 @@ int  bm_sound_count(const bm_app *a, int t);            /* cuántos hay para PRE
 uint16_t bm_track_color(int t);
 uint16_t bm_knob_color(int i);
 const char *bm_lane_name(const bm_app *a, int t, int lane);
+int  bm_app_grid_len(const bm_app *a, int t);                 /* la rejilla: el largo del sonido más largo */
 int  bm_app_track_step(const bm_app *a, int t, int lane);   /* paso que suena (lane < 0: canal de notas) */
 int  bm_app_enter_ms(const bm_app *a);                       /* -1 = OFF */
 uint32_t bm_app_rec_room(const bm_app *a);                   /* muestras que caben en la próxima toma */

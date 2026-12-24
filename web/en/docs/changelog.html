@@ -71,8 +71,23 @@
 </li><li>
 <strong>Licensing &amp; cleanup:</strong> GPLv3 §7 Linking Exception for JieLi AC79 SDK static libraries, Apache-2.0 <code>NOTICE</code> in <code>hal/fm1/sdk/</code>, removed 21 obsolete historical binaries from <code>web/fm1/</code>.
 </li></ul>
+<blockquote><p>On first boot 0.11 erases the saved patterns and scenes <strong>once</strong> and loads nine factory patterns. Takes and settings are kept. Make a <code>.bmbak</code> backup first if you want to be able to go back.</p></blockquote>
 <h3 id="fixed">Fixed</h3>
 <ul><li>
+<strong>Takes recorded at 24 kHz no longer restart the ADPCM decoder on every sample</strong>, forwards or in reverse.
+</li><li>
+<strong>DRIVE keeps the highs:</strong> only what the 2× clipper adds goes through its filters (it was losing 6 dB at 15 kHz at the factory setting).
+</li><li>
+<strong>EUCLID</strong> starts from the hits already in the pattern, and ROTATE, ACCENTS and FILL no longer erase steps placed by hand. Long patterns no longer drop steps.
+</li><li>
+<strong>MOTION</strong> reaches every note of a chord and every drum of the step, and an empty step no longer affects the next note.
+</li><li>
+<strong>AUTO and CHOP</strong> reach the end of takes longer than 2.7 s.
+</li><li>
+<strong>Pad UNDO</strong> brings LEVEL back and no longer writes one pattern's pads into another. A GHOST step that is turned off forgets it was GHOST.
+</li><li>
+<strong>Control platform:</strong> uploads are 16 kHz 8-bit again, as the firmware expects; take sizes and lengths come from the device report.
+</li><li>
 Resolved all deep-audit stability findings across <code>core/</code>, <code>hal/fm1/</code>, and <code>web/</code>: reclaimed 13.3 KiB BSS, Peterson dual-core locks + <code>csync</code> barriers, DMA pause handshake, SPI flush before flash writes, real battery ADC curve, anti-false-UBOOT boot protection, console memory bounds, literal NUL byte in <code>web/bsnap.js</code>, WASM buffer capacity guards, and <code>.bmlang</code> CRC32 check.
 </li></ul>
 <h2 id="0100-beta---2026-10-24">[0.10.0-beta] - 2026-10-24</h2>

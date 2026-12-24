@@ -59,6 +59,10 @@ Los repositorios:
 
 Los .bsnap convertidos de un preset GPL-3.0 siguen siendo GPL-3.0, igual que el firmware. **Vital** es un sintetizador de Matt Tytel; Bubba Machine lee su formato de presets pero no tiene relación con Vital ni con su autor, y no usa su código.
 
+## Las ondas del PIANO
+
+`core/gen/bm_piano_rom.c` guarda ciclos calculados con los armónicos medidos en el Steinway de [Musical Instrument Samples](https://theremin.music.uiowa.edu/MIS.html), de Electronic Music Studios, University of Iowa, que permite usarlo en cualquier proyecto sin restricciones. No lleva las grabaciones. Se genera con `tools/gen_piano.py`.
+
 ## Lo que viaja con el firmware o el emulador
 
 | Componente | Dónde | Licencia |

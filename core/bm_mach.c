@@ -19,19 +19,40 @@
 static const char *const ARPM[ARP_MODES] = {"OFF", "UP", "DOWN", "INCL", "EXCL", "RANDOM", "ORDER", "REPEAT"};
 static const char *const ARPR[3] = {"1/8", "1/16", "1/32"};
 
-const bxp MACH_SEQ[4] = {
-    NONE, {"SPEED", K_TRK, TRK(speed), 0, SPD_COUNT - 1, F_LIST, bm_speed_names},
-    {"PAGE", K_VIEWX, 0, 0, 3, F_P1, NULL}, {"SCROLL", K_VIEWY, 0, 16, 112, F_BIP, NULL}};   /* K3/K4: recorrer el piano roll */
-/* el GLO de cada máquina: lo primero, el largo; después cambiar de máquina (solo las que se pueden) */
-const bxp MACH_GLO[2][4] = {
-    {{"LENGTH", K_LEN, 0, 1, BM_STEPS, F_STEPS, NULL}, {"MACHINE", K_MACH, 0, 0, ENG_COUNT - 1, F_LIST, bm_engine_names},
-     {"MIDI CH", K_TRK, TRK(midi_ch), 0, 15, F_CH, NULL}, {"MIDI OUT", K_TRK, TRK(midi_out), 0, 1, F_ONOFF, NULL}},
-    {NONE, NONE, MACH_QUANT, {"RESET", K_RST, 0, 0, 1, F_INT, NULL}}};
-const char *const MACH_QUANTS[4] = {"25%", "50%", "75%", "100%"};
-const bxp MACH_ARP[2][4] = {
-    {{"MODE", K_TRK, TRK(arp_mode), 0, ARP_MODES - 1, F_LIST, ARPM}, {"OCTAVE", K_TRK, TRK(arp_oct), 1, 4, F_INT, NULL},
-     {"RATE", K_TRK, TRK(arp_rate), 0, 2, F_LIST, ARPR}, {"GATE", K_TRK, TRK(arp_gate), 20, 100, F_RAWPCT, NULL}},   /* FM-1: 20-100 % */
-    {{"LATCH", K_LATCH, 0, 0, 1, F_ONOFF, NULL}, NONE, NONE, NONE}};
+static const char *const QUANTS[4] = {"25%", "50%", "75%", "100%"}, *const COUNTS[2] = {"OFF", "1 BAR"};
+static const bxp SEQ[4] = {                                   /* el paso del cursor */
+    {"NOTE", K_SNOTE, 0, 0, 127, F_NN, NULL}, {"ACCENT", K_SACC, 0, 0, 1, F_ONOFF, NULL},
+    {"LENGTH", K_SLEN, 0, 0, 64, F_STEPS, NULL}, {"GLIDE", K_SGLD, 0, 0, 1, F_ONOFF, NULL}};
+static const bxp LOOP[4] = {
+    {"LENGTH", K_LEN, 0, 1, BM_STEPS, F_STEPS, NULL}, {"SPEED", K_TRK, TRK(speed), 0, SPD_COUNT - 1, F_LIST, bm_speed_names},
+    {"QUANT", K_QUANT, 0, 0, 3, F_LIST, QUANTS}, {"COUNT IN", K_COUNT, 0, 0, 1, F_LIST, COUNTS}};
+static const bxp KEYS[4] = {                                  /* SCL: qué tocan las teclas (escala y raíz, del proyecto) */
+    {"SCALE", K_META, offsetof(bm_meta, scale), 0, BM_SCALES - 1, F_LIST, bm_scale_names},
+    {"ROOT", K_META, offsetof(bm_meta, root), 0, 11, F_LIST, bm_note_names},
+    {"TRANSP", K_TRK, TRK(transpose), 0, 48, F_TRSP, NULL}, {"LATCH", K_LATCH, 0, 0, 1, F_ONOFF, NULL}};
+static const bxp ARP[4] = {
+    {"MODE", K_TRK, TRK(arp_mode), 0, ARP_MODES - 1, F_LIST, ARPM}, {"OCTAVE", K_TRK, TRK(arp_oct), 1, 4, F_INT, NULL},
+    {"RATE", K_TRK, TRK(arp_rate), 0, 2, F_LIST, ARPR}, {"GATE", K_TRK, TRK(arp_gate), 20, 100, F_RAWPCT, NULL}};   /* FM-1: 20-100 % */
+static const bxp GLO[4] = {                                   /* MACHINE: solo las que se pueden */
+    {"MACHINE", K_MACH, 0, 0, ENG_COUNT - 1, F_LIST, bm_engine_names}, {"MIDI CH", K_TRK, TRK(midi_ch), 0, 15, F_CH, NULL},
+    {"MIDI OUT", K_TRK, TRK(midi_out), 0, 1, F_ONOFF, NULL}, {"RESET", K_RST, 0, 0, 1, F_INT, NULL}};
+static const bxp CHANNEL[4] = {                               /* las mismas cuatro de HOME */
+    {"VOLUME", K_TRK, TRK(level), 0, 127, F_PCT, NULL}, {"FILTER", K_DJF, 0, 0, 126, F_DJF, NULL},
+    {"DELAY", K_TRK, TRK(send), 0, 127, F_PCT, NULL}, {"REVERB", K_TRK, TRK(rsend), 0, 127, F_PCT, NULL}};
+
+const bxp *mach_common(const bm_app *a, int row)
+{
+    switch (a->bx.page) {
+    case BXP_SEQ: return a->bx.sub[BXP_SEQ] % 2 ? LOOP : SEQ;
+    case BXP_SCL: return KEYS;
+    case BXP_ARP: return ARP;
+    case BXP_GLO: return GLO;
+    case BXP_FX: return row == 1 ? CHANNEL : NULL;
+    default: return NULL;
+    }
+}
+
+const bxp *mach_setup_row(void) { return GLO; }
 
 static int op_byte(const bm_app *a, int field) { return (5 - a->bx.edit % 6) * BM_FM_OP + field; }   /* OPn está en el dato 6-n */
 static int eng_of(const bm_app *a) { return a->pat.trk[a->track].engine; }
@@ -43,22 +64,78 @@ static int fx_on(const bm_app *a, int slot)
     return eng_of(a) == ENG_ACID ? bm_acid_fx_on(p, slot) : bm_px_eng(eng_of(a)) ? bm_px_fx_on(p, eng_of(a), slot) : (p[BX_FXON] >> slot) & 1;
 }
 
+static void fx_set(bm_app *a, int t, int slot, int on)
+{
+    const uint8_t *p = a->pat.prm[t];
+    int e = a->pat.trk[t].engine;
+    if (e == ENG_ACID) app_push(a, CMD_SET_PRM, (uint8_t)t, AC_FX, bm_acid_fx_set(p[AC_FX], slot, on));
+    else if (bm_px_eng(e)) {                                  /* bit 0 DISTORTION prendida, bit 1 REVERB apagada */
+        uint8_t bit = slot == PXF_DIST ? 1u : 2u;
+        app_push(a, CMD_SET_PRM, (uint8_t)t, PX_FX, (uint8_t)((slot == PXF_DIST) == !!on ? p[PX_FX] | bit : p[PX_FX] & ~bit));
+    } else app_push(a, CMD_SET_PRM, (uint8_t)t, BX_FXON, (uint8_t)(on ? p[BX_FXON] | (1u << slot) : p[BX_FXON] & ~(1u << slot)));
+}
+
+int mach_send(const bm_app *a, int t, int rev)
+{
+    return !bm_send_on(&a->pat, t, rev) ? 0 : rev ? a->pat.trk[t].rsend : a->pat.trk[t].send;
+}
+
+void mach_set_send(bm_app *a, int t, int rev, int v)
+{
+    int e = a->pat.trk[t].engine;
+    if (v && !bm_send_on(&a->pat, t, rev))
+        fx_set(a, t, e == ENG_ACID ? (rev ? ACF_REVERB : ACF_DELAY) : e == ENG_FM ? (rev ? BXF_REVERB : BXF_DELAY) : PXF_REVERB, 1);
+    app_set_track(a, t, rev ? TRK(rsend) : TRK(send), v);
+}
+
+static int step_flag(const bm_app *a, bool glide)
+{
+    for (int e = 0; e < BM_EVENTS; e++) {
+        const bm_event *ev = bm_evc(&a->pat, a->track, a->bx.step % mach_len(a), e);
+        if (!bm_event_empty(ev) && (glide ? (ev->len & BM_LEN_TIE) != 0 : ev->vel >= BM_VEL_ACC)) return 1;
+    }
+    return 0;
+}
+
+static int step_top(const bm_app *a)                          /* la nota del paso, o la que pondrían las blancas */
+{
+    for (int e = 0; e < BM_EVENTS; e++) {
+        const bm_event *ev = bm_evc(&a->pat, a->track, a->bx.step % mach_len(a), e);
+        if (!bm_event_empty(ev)) return ev->note;
+    }
+    return mach_step_note(a);
+}
+
 int mach_get(const bm_app *a, const bxp *p)
 {
     const bm_track *tr = &a->pat.trk[a->track];
     switch (p->kind) {
     case K_FMV: return a->pat.fmv[p->idx];
     case K_OP: return a->pat.fmv[op_byte(a, p->idx)];
-    case K_TRK: return ((const uint8_t *)tr)[p->idx];
+    case K_TRK: return p->idx == TRK(send) || p->idx == TRK(rsend) ? mach_send(a, a->track, p->idx == TRK(rsend)) : ((const uint8_t *)tr)[p->idx];
+    case K_META: return ((const uint8_t *)&a->pat.meta)[p->idx];
+    case K_DJF: return app_djf_get(a, a->track);
+    case K_DRV: return fx_on(a, PXF_DIST) ? a->pat.prm[a->track][p->idx] : 0;
+    case K_COUNT: return a->set.count_in != 0;
+    case K_SNOTE: return step_top(a);
+    case K_SACC: return step_flag(a, false);
+    case K_SGLD: return step_flag(a, true);
     case K_MAC: return tr->macro[p->idx & 3];
     case K_PRM: return a->pat.prm[a->track][p->idx];
     case K_LEN: return bm_clampi(tr->length ? tr->length : 16, 1, BM_STEPS);
     case K_ON: return fx_on(a, p->idx);
     case K_LATCH: return a->pat.prm[a->track][latch_prm(a)] != 0;
     case K_MACH: return app_mach_shown(a);
-    case K_VIEWX: return mach_view_page(a);
-    case K_VIEWY: return 64 + a->bx.vy;
     case K_QUANT: return 3 - (tr->qfree & 3);
+    case K_SLEN: {                                            /* 0: el paso está vacío */
+        int l = 0;
+        for (int e = 0; e < BM_EVENTS; e++) {
+            const bm_event *ev = bm_evc(&a->pat, a->track, a->bx.step % mach_len(a), e);
+            int n = ev->len & BM_LEN_MASK;
+            if (!bm_event_empty(ev) && n > l) l = n;
+        }
+        return l;
+    }
     case K_PRMI: return p->max - a->pat.prm[a->track][p->idx];
     case K_R3: { int r = a->pat.prm[a->track][p->idx]; return r >= MN_R_LO ? 0 : r + 1; }
     default: return 0;
@@ -80,8 +157,10 @@ void mach_fmt(const bxp *p, int v, char *b, int cap)
     case F_HZ: { unsigned hz = (unsigned)(100.0f * powf(200.0f, (float)v / 127.0f)); if (hz < 1000) snprintf(b, (size_t)cap, "%u HZ", hz); else snprintf(b, (size_t)cap, "%u.%uK", hz / 1000, hz % 1000 / 100); break; }
     case F_NOTE: { int n = v + 21; snprintf(b, (size_t)cap, n / 12 - 2 < 0 ? "%s-%d" : "%s%d", NN[n % 12], n / 12 - 2 < 0 ? 2 - n / 12 : n / 12 - 2); break; }   /* DX7: 0 = A-1, 39 = C3 */
     case F_BARS: snprintf(b, (size_t)cap, v > 1 ? "%d BARS" : "%d BAR", v); break;
-    case F_STEPS: snprintf(b, (size_t)cap, v > 1 ? "%d STEPS" : "%d STEP", v); break;
+    case F_STEPS: snprintf(b, (size_t)cap, v == 1 ? "%d STEP" : v ? "%d STEPS" : "-", v); break;
     case F_CH: snprintf(b, (size_t)cap, "%d", v + 1); break;
+    case F_NN: bm_note_str(v, b, cap); break;
+    case F_DJF: app_djf_fmt(v, b, cap); break;
     case F_MIX:                                               /* B-MINI: a la izquierda el OSC 3, a la derecha el LFO */
         if (v <= 0) snprintf(b, (size_t)cap, "%s", "OSC 3");
         else if (v >= 127) snprintf(b, (size_t)cap, "%s", "LFO");
@@ -99,34 +178,76 @@ void mach_fmt(const bxp *p, int v, char *b, int cap)
 
 int mach_pct(const bxp *p, int v) { return p->max > p->lo ? (v - p->lo) * 255 / (p->max - p->lo) : 0; }
 
+/* SEQ, NOTE: con notas en el paso, las corre de a semitono; vacío, elige la nota que ponen las blancas */
+static int step_note_turn(bm_app *a, int d)
+{
+    bm_bx7ui *u = &a->bx;
+    int t = a->track, s = u->step % mach_len(a), root, top = -1, sl = bm_scale_len(app_scale(a, t, &root));
+    for (int e = 0; e < BM_EVENTS; e++) {
+        bm_event ev = *bm_evc(&a->pat, t, s, e);
+        if (bm_event_empty(&ev)) continue;
+        if (top < 0 && a->enc_new) mach_undo_save(a);
+        ev.note = (uint8_t)bm_clampi(ev.note + d, 0, 127);
+        if (top < 0) top = ev.note;
+        app_push_ev(a, t, s, e, &ev);
+    }
+    if (top >= 0) { u->hused = 1; app_edited(a); return top; }
+    int g = bm_clampi(u->deg % sl + sl * (a->oct + u->deg / sl) + d, -3 * sl, 4 * sl - 1);
+    a->oct = (int8_t)(g < 0 ? -((sl - 1 - g) / sl) : g / sl);
+    u->deg = (uint8_t)(g - a->oct * sl);
+    return mach_step_note(a);
+}
+
 int mach_turn(bm_app *a, const bxp *p, int d)
 {
     int t = a->track;
     if (p->kind == K_NONE) return -1;
     if (p->kind == K_MACH) { app_mach_pick(a, d); return -1; }   /* la cuenta y el aviso: bm_input.c */
-    if (p->kind == K_VIEWX) {                                 /* la página de 16 pasos que se ve */
-        int np = (mach_len(a) + 15) / 16, v = bm_clampi(mach_view_page(a) + app_lst(a, d), 0, np - 1);
-        a->bx.vman = 1; a->bx.vpage = (uint8_t)v;
-        return v;
+    if (p->kind == K_DJF) return app_djf_turn(a, t, d);
+    if (p->kind == K_SACC || p->kind == K_SGLD) {
+        if (mach_get(a, p) == (d > 0)) return -1;
+        mach_scl_toggle(a, a->bx.step % mach_len(a), p->kind == K_SGLD);
+        a->bx.hused = 1;
+        return d > 0;
     }
-    if (p->kind == K_VIEWY) {                                 /* las alturas que se ven, de a semitono */
-        a->bx.vy = (int8_t)bm_clampi(a->bx.vy + app_lst(a, d), -48, 48);
-        return 64 + a->bx.vy;
-    }
+    if (p->kind == K_SNOTE) return step_note_turn(a, app_lst(a, d));
     if (p->kind == K_RST) {                                   /* el sonido vuelve al del preset */
         app_push(a, CMD_PRESET, (uint8_t)t, a->pat.trk[t].source, 0);
         app_edited(a);
         app_toast(a, eng_of(a) == ENG_FM ? "VOICE RESET" : "SOUND RESET");
         return -1;
     }
+    if (p->kind == K_SLEN) {                                  /* todas las notas del paso, con el mismo largo */
+        int s = a->bx.step % mach_len(a), l = mach_get(a, p), v = bm_clampi(l + app_lst(a, d), 1, mach_len(a));
+        if (!l) { app_toast(a, "EMPTY STEP"); return -1; }
+        if (v == l) return -1;
+        if (a->enc_new) mach_undo_save(a);
+        for (int e = 0; e < BM_EVENTS; e++) {
+            bm_event ev = *bm_evc(&a->pat, t, s, e);
+            if (bm_event_empty(&ev)) continue;
+            ev.len = (uint8_t)((ev.len & BM_LEN_TIE) | v); ev.gate = 0;
+            app_push_ev(a, t, s, e, &ev);
+        }
+        a->bx.hused = 1;
+        app_edited(a);
+        return v;
+    }
     int cur_v = mach_get(a, p), step = p->max - p->lo <= 16 ? app_lst(a, d) : d;
-    if (p->kind == K_ON || p->kind == K_LATCH) step = d > 0 ? 1 : -1;
+    if (p->kind == K_ON || p->kind == K_LATCH || p->kind == K_COUNT) step = d > 0 ? 1 : -1;
     int v = bm_clampi(cur_v + step, p->lo, p->max);
     if (v == cur_v) return -1;
     switch (p->kind) {
     case K_FMV: app_push(a, CMD_FMV, p->idx, (uint8_t)v, 0); app_edited(a); break;
     case K_OP: app_push(a, CMD_FMV, (uint8_t)op_byte(a, p->idx), (uint8_t)v, 0); app_edited(a); break;
+    case K_META: app_set_meta(a, p->idx, v); break;
+    case K_COUNT: a->set.count_in = (uint8_t)v; a->set_dirty = 1; a->t_edit = a->now; break;
+    case K_DRV:
+        app_push(a, CMD_SET_PRM, (uint8_t)t, p->idx, (uint8_t)v);
+        if (!v != !fx_on(a, PXF_DIST)) fx_set(a, t, PXF_DIST, v);
+        app_edited(a);
+        break;
     case K_TRK:
+        if (p->idx == TRK(send) || p->idx == TRK(rsend)) { mach_set_send(a, t, p->idx == TRK(rsend), v); break; }
         app_set_track(a, t, p->idx, v);
         if (p->idx == TRK(arp_mode) && !v) app_push(a, CMD_ARP, (uint8_t)t, 0, 0);   /* sin arpegiador: suelta lo que tenía */
         break;
@@ -145,27 +266,29 @@ int mach_turn(bm_app *a, const bxp *p, int d)
     case K_QUANT: app_set_track(a, t, TRK(qfree), 3 - v); break;
     case K_PRMI: app_push(a, CMD_SET_PRM, (uint8_t)t, p->idx, (uint8_t)(p->max - v)); app_edited(a); break;
     case K_R3: app_push(a, CMD_SET_PRM, (uint8_t)t, p->idx, (uint8_t)(v ? v - 1 : MN_R_LO)); app_edited(a); break;
-    case K_ON: {
-        uint8_t m;
-        if (eng_of(a) == ENG_ACID) {
-            m = bm_acid_fx_set(a->pat.prm[t][AC_FX], p->idx, v);
-            app_push(a, CMD_SET_PRM, (uint8_t)t, AC_FX, m);
-        } else if (bm_px_eng(eng_of(a))) {                  /* bit 0 DISTORTION prendida, bit 1 REVERB apagada */
-            uint8_t bit = p->idx == PXF_DIST ? 1u : 2u;
-            m = a->pat.prm[t][PX_FX];
-            m = (uint8_t)((p->idx == PXF_DIST) == !!v ? m | bit : m & ~bit);
-            app_push(a, CMD_SET_PRM, (uint8_t)t, PX_FX, m);
-        } else {
-            m = a->pat.prm[t][BX_FXON];
-            m = (uint8_t)(v ? m | (1u << p->idx) : m & ~(1u << p->idx));
-            app_push(a, CMD_SET_PRM, (uint8_t)t, BX_FXON, m);
-        }
-        app_edited(a);
-        break;
-    }
+    case K_ON: fx_set(a, t, p->idx, v); app_edited(a); break;
     default: break;
     }
     return v;
+}
+
+void mach_dial(bm_app *a, int k, const bxp *p, int d)
+{
+    static const char *const PRE[BXP_N] = {NULL, NULL, "FX", "ENV", "LFO", NULL, NULL, "ARP", "KEYS"};
+    int v = mach_turn(a, p, d), t = a->track;
+    if (v < 0) return;
+    const bm_bx7ui *u = &a->bx;
+    char b[12], ti[22];
+    mach_fmt(p, v, b, sizeof b);
+    const char *pre = PRE[u->page % BXP_N];
+    if (k >= 0 && u->page == BXP_EDIT && u->edit <= BXE_OP6) snprintf(ti, sizeof ti, "OP%d %s", u->edit + 1, T(p->name));
+    else {
+        if (k < 0 || !pre) pre = bm_engine_names[eng_of(a) % ENG_COUNT];
+        else if (eng_of(a) == ENG_FM && u->page == BXP_FX && !u->sub[BXP_FX]) pre = T(bx7_fx_names[a->pat.prm[t][BX_ORD0 + u->fxpos % BXF_N] % BXF_N]);
+        snprintf(ti, sizeof ti, "%s %s", pre, T(p->name));
+    }
+    bool bip = p->fmt == F_BIP || p->fmt == F_SEMI || p->fmt == F_CENT || p->fmt == F_TRSP || p->fmt == F_DJF;
+    app_overlay(a, k, ti, b, "", mach_pct(p, v), bip ? 128 : -1, k >= 0 ? bm_knob_color(k) : C_ORANGE);
 }
 
 void mach_legend(const bm_app *a, const bxp *P, bm_legend L[4])
@@ -217,29 +340,29 @@ void mach_rec(bm_app *a, bm_gkind k)
         return;
     }
     if (k != G_TAP) return;
+    if (a->bx.cnt) { a->bx.cnt = 0; app_push(a, CMD_PLAY, 0, 0, 0); app_toast(a, "REC OFF"); return; }
     if (a->rec) { app_rec_set(a, 0); a->bx.armed = 0; return; }
     if (a->bx.armed) { a->bx.armed = 0; app_toast(a, "REC OFF"); return; }
     if (a->ctx.st.playing) app_rec_set(a, 1);
     else if (a->bx.page == BXP_SEQ) {                         /* parado en el SEQ: paso a paso, desde el paso del cursor */
-        a->bx.chord = 0;
+        a->bx.chord = 0; a->bx.sub[BXP_SEQ] = 0;
         if (a->bx.step >= mach_len(a)) a->bx.step = 0;
+        mach_undo_save(a);
         app_step_rec(a);
     } else { a->bx.armed = 1; app_toast(a, "REC ARMED: PLAY A NOTE"); }
 }
 
 int mach_len(const bm_app *a)
 {
+    if (a->track < BM_TR_TRACKS) return bm_app_grid_len(a, a->track);
     int L = a->pat.trk[a->track].length;
     return L > 0 && L <= BM_STEPS ? L : 16;
 }
 
-/* la página de 16 pasos que muestra el piano roll: la que se eligió con K3, si no la del cabezal
- * (sonando) o la del cursor (parado) */
+/* la página de 16 pasos que muestra el piano roll: la del cabezal (sonando) o la del cursor */
 int mach_view_page(const bm_app *a)
 {
-    int L = mach_len(a), np = (L + 15) / 16;
-    if (a->bx.vman) return a->bx.vpage < np ? a->bx.vpage : np - 1;
-    int s = a->ctx.st.playing ? bm_app_track_step(a, a->track, -1) : a->bx.step;
+    int L = mach_len(a), s = a->ctx.st.playing && !mach_steps(a) ? bm_app_track_step(a, a->track, -1) : a->bx.step;
     if (s < 0) s = 0;
     return (s % L) / 16;
 }
@@ -272,16 +395,266 @@ void mach_key_up(bm_app *a, int k)
 {
     bm_bx7ui *u = &a->bx;
     if (eng_of(a) == ENG_BREAK) slicer_key_up(a, k);
+    if (u->hk == k + 1) {                                     /* la blanca de un paso con notas: sin usarlo, lo borra */
+        u->hk = 0;
+        if (!u->hused && mach_steps(a)) {
+            bm_event ev;
+            bm_event_clear(&ev);
+            mach_undo_save(a);
+            for (int e = 0; e < BM_EVENTS; e++) app_push_ev(a, a->track, u->hstep, e, &ev);
+            app_edited(a);
+        }
+    }
     if (!u->chord) return;
     for (int k2 = 0; k2 < BM_KEYS; k2++) if (k2 != k && a->keys_down[k2]) return;   /* el acorde sigue apretado */
     u->chord = 0;
     u->step = (uint8_t)((u->step + 1) % mach_len(a));
 }
 
+/* ------------------------------------------------------------ SEQ: los pasos y el loop, iguales en todas
+ * Las negras dicen qué (la nota de la escala), las blancas cuándo (el paso). Con REC, el teclado vuelve a
+ * ser cromático y graba. SEQ otra vez: LOOP. */
+bool mach_is_loop(const bm_app *a)
+{
+    return a->view == V_MACH && a->bx.page == BXP_SEQ && a->bx.sub[BXP_SEQ] % 2 && eng_of(a) != ENG_BREAK;
+}
+
+bool mach_steps(const bm_app *a)
+{
+    return a->view == V_MACH && a->bx.page == BXP_SEQ && !(a->bx.sub[BXP_SEQ] % 2) && !a->rec && !a->bx.armed && eng_of(a) != ENG_BREAK;
+}
+
+static int degree(const bm_app *a, int d)
+{
+    int root, sc = app_scale(a, a->track, &root);
+    return bm_clampi(bm_scale_note(root, sc, d, 2) + 12 * a->oct, 0, 127);
+}
+int mach_step_note(const bm_app *a) { return degree(a, a->bx.deg); }
+
+/* Un UNDO que se vuelve REDO: guarda el canal de ahora; UNDO lo cambia por el guardado. */
+static bool undo_ok(const bm_app *a) { return a->lp_undo_ok && a->lp_undo_t == a->track && a->lp_undo_sw == a->swaps; }
+
+void mach_undo_save(bm_app *a)
+{
+    int t = a->track;
+    if (t < BM_TR_TRACKS) a->lp_undo.tr = a->pat.tr[t];
+    else a->lp_undo.nt = a->pat.nt[t - BM_TR_TRACKS];
+    a->lp_undo_len = (uint8_t)mach_len(a); a->lp_undo_t = (uint8_t)t; a->lp_undo_sw = a->swaps; a->lp_undo_ok = 1;
+}
+
+static void undo_swap(bm_app *a)
+{
+    int t = a->track, len = a->lp_undo_len, was = a->lp_undo_ok;
+    a->scratch = a->lp_undo;
+    mach_undo_save(a);
+    a->lp_undo_ok = was == 1 ? 2 : 1;
+    if (t < BM_TR_TRACKS) {                                   /* la rejilla: los pasos y sus largos; los sonidos y silencios, como están */
+        bm_tr *s = &a->scratch.tr;
+        const bm_tr *now = &a->pat.tr[t];
+        for (int l = 0; l < BM_LANES; l++) { uint8_t n = s->lane[l].len; s->lane[l] = now->lane[l]; s->lane[l].len = n; }
+        s->mute = now->mute;
+        memcpy(s->ab, now->ab, sizeof s->ab);
+        memcpy(s->morph, now->morph, sizeof s->morph);
+    }
+    app_push_ptr(a, CMD_TRACK_BULK, (uint8_t)t, &a->scratch);
+    if (t >= BM_TR_TRACKS) app_set_track(a, t, TRK(length), len);
+    app_edited(a);
+    app_toast(a, was == 1 ? "UNDONE" : "REDONE");
+}
+
+bool mach_step_has(const bm_app *a, int s)
+{
+    int t = a->track;
+    if (t < BM_TR_TRACKS) {
+        for (int l = 0; l < BM_LANES; l++) if (s < bm_trk_len(&a->pat, t, l) && a->pat.tr[t].st[l][s] & ST_ON) return true;
+        return false;
+    }
+    for (int e = 0; e < BM_EVENTS; e++) if (!bm_event_empty(bm_evc(&a->pat, t, s, e))) return true;
+    return false;
+}
+
+static bool has_notes(const bm_app *a)
+{
+    for (int s = 0; s < mach_len(a); s++) if (mach_step_has(a, s)) return true;
+    return false;
+}
+
+/* el largo del loop: en la rejilla, el de todos los sonidos */
+static void loop_len_set(bm_app *a, int len)
+{
+    int t = a->track;
+    if (t >= BM_TR_TRACKS) { app_set_track(a, t, TRK(length), len); return; }
+    for (int l = 0; l < BM_LANES; l++) app_push_i(a, CMD_SET_LANE, (uint8_t)t, (uint8_t)l, LN_LEN, len);
+    if (a->step_page * 16 >= len) a->step_page = (uint8_t)((len - 1) / 16);
+    app_edited(a);
+}
+
+/* X2 y /2 de la rejilla: cada sonido el doble o la mitad de lo suyo (con sus largos distintos) */
+static void grid_scale(bm_app *a, bool dbl)
+{
+    int t = a->track;
+    bm_tr *r = &a->scratch.tr;
+    mach_undo_save(a);
+    *r = a->lp_undo.tr;
+    for (int l = 0; l < BM_LANES; l++) {
+        int n = bm_trk_len(&a->pat, t, l);
+        r->lane[l].len = (uint8_t)(dbl ? n * 2 : n > 1 ? n / 2 : 1);
+        for (int s = 0; dbl && s < n; s++) {
+            r->st[l][n + s] = r->st[l][s] & (uint8_t)~ST_LOCK;
+            bm_tr_lock_clear_step(r, n + s, l);
+            bm_tr_ghost_set(r, l, n + s, bm_tr_ghost(r, l, s));
+        }
+    }
+    for (int i = 0; dbl && i < BM_LANE_LOCKS; i++) {          /* los P-Locks, mientras quepan en la lista */
+        const bm_lock k = a->lp_undo.tr.lk[i];
+        int n = k.lane < BM_LANES ? bm_trk_len(&a->pat, t, k.lane) : 0;
+        if (k.step < n) bm_tr_lock_set(r, n + k.step, k.lane, k.param, k.val);
+    }
+    app_push_ptr(a, CMD_TRACK_BULK, (uint8_t)t, r);
+    if (!dbl && a->step_page * 32 >= mach_len(a)) a->step_page = 0;
+    app_edited(a);
+}
+
+void mach_loop_key(bm_app *a, int w, int b)
+{
+    int t = a->track, L = mach_len(a), nl = L;
+    if (w >= 0) nl = (L - 1) / 16 * 16 + w + 1;               /* el largo exacto, dentro del último compás */
+    else if (b >= 6 && b < 10) nl = (b - 5) * 16;
+    else if (b == 0 || b == 1) {
+        if (undo_ok(a) && a->lp_undo_ok == b + 1) undo_swap(a); else app_toast(a, b ? "NOTHING TO REDO" : "NOTHING TO UNDO");
+        return;
+    } else if (b == 3) {                                      /* X2: el loop, dos veces */
+        if (L > BM_STEPS / 2) { app_toast(a, "LOOP IS TOO LONG"); return; }
+        if (t < BM_TR_TRACKS) { grid_scale(a, true); return; }
+        mach_undo_save(a);
+        a->scratch.nt = a->lp_undo.nt;
+        memcpy(a->scratch.nt.ev[L], a->lp_undo.nt.ev[0], sizeof a->lp_undo.nt.ev[0] * (size_t)L);
+        app_push_ptr(a, CMD_TRACK_BULK, (uint8_t)t, &a->scratch.nt);
+        app_set_track(a, t, TRK(length), L * 2);
+        app_edited(a);
+        return;
+    } else if (b == 2) { mach_keep(a); return; }
+    else if (b == 4) {
+        if (L < 2) return;
+        if (t < BM_TR_TRACKS) { grid_scale(a, false); return; }
+        nl = L / 2;
+    }
+    else if (b == 5) {
+        mach_undo_save(a);
+        app_push(a, CMD_TRACK_CLEAR, (uint8_t)t, 0, 0);
+        app_edited(a);
+        app_toast(a, "LOOP CLEARED");
+        return;
+    } else return;
+    if (nl == L && t >= BM_TR_TRACKS) return;
+    mach_undo_save(a);
+    loop_len_set(a, nl);
+}
+
+static void step_key(bm_app *a, int k, int w, int b)
+{
+    bm_bx7ui *u = &a->bx;
+    int t = a->track, L = mach_len(a), np = (L + 15) / 16;
+    if (b == 8 || b == 9) {                                   /* el compás de al lado, en el mismo paso */
+        int s = u->step % L, to = (s / 16 + (b == 8 ? np - 1 : 1)) % np * 16 + s % 16;
+        if (np > 1) mach_cursor(a, (to < L ? to : L - 1) - s);
+        return;
+    }
+    if (b == 10) { u->lay = (uint8_t)((u->lay + 1) % 3); app_toast(a, u->lay == 1 ? "WHITE KEYS: ACCENT" : u->lay ? "WHITE KEYS: GLIDE" : "WHITE KEYS: STEPS"); return; }
+    if (b >= 0) {                                             /* la nota: se oye y queda elegida; con un paso sostenido, entra o sale de él */
+        u->deg = (uint8_t)b;
+        uint8_t n = (uint8_t)mach_step_note(a);
+        app_play_notes(a, k, t, &n, 1, 100);
+        if (!u->hk) return;
+        int free = -1, at = -1, cnt = 0;
+        for (int e = 0; e < BM_EVENTS; e++) {
+            const bm_event *ev = bm_evc(&a->pat, t, u->hstep, e);
+            if (bm_event_empty(ev)) { if (free < 0) free = e; } else { cnt++; if (ev->note == n) at = e; }
+        }
+        u->hused = 1;
+        bm_event ev;
+        bm_event_clear(&ev);
+        if (at >= 0) { if (cnt < 2) return; }                 /* la única nota no se quita así: eso es soltar el paso */
+        else if (free < 0) { app_toast(a, "STEP IS FULL"); return; }
+        else { ev.note = n; ev.len = 1; ev.vel = 100; }
+        mach_undo_save(a);
+        app_push_ev(a, t, u->hstep, at >= 0 ? at : free, &ev);
+        app_edited(a);
+        return;
+    }
+    int s = mach_view_page(a) * 16 + w;
+    if (w < 0 || s >= L) return;
+    u->step = (uint8_t)s;
+    if (u->lay) { mach_scl_toggle(a, s, u->lay == 2); return; }
+    bool has = false;
+    for (int e = 0; e < BM_EVENTS; e++) has |= !bm_event_empty(bm_evc(&a->pat, t, s, e));
+    u->hk = (uint8_t)(k + 1); u->hstep = (uint8_t)s; u->hused = (uint8_t)!has;
+    if (has) return;                                          /* con notas: al soltar se borra */
+    uint8_t n = (uint8_t)mach_step_note(a);
+    bm_event ev;
+    bm_event_clear(&ev);
+    ev.note = n; ev.len = 1; ev.vel = 100;
+    mach_undo_save(a);
+    app_push_ev(a, t, s, 0, &ev);
+    app_edited(a);
+    if (!a->ctx.st.playing) app_play_notes(a, k, t, &n, 1, 100);
+}
+
+static void keyfn(bm_keyfn *K, int k, const char *s, uint8_t led, uint16_t c)
+{
+    snprintf(K[k].label, sizeof K[k].label, "%s", s);
+    K[k].led = led; K[k].color = c;
+}
+
+static void step_keys(const bm_app *a, bm_keyfn *K)
+{
+    const bm_bx7ui *u = &a->bx;
+    int t = a->track, L = mach_len(a), pg = mach_view_page(a), ps = a->ctx.st.playing ? bm_app_track_step(a, t, -1) : -1;
+    uint16_t col = bm_track_color(t);
+    char b[8];
+    for (int w = 0; w < 16 && pg * 16 + w < L; w++) {
+        int s = pg * 16 + w, k = bm_white_key(w);
+        bool has = false, on = false;
+        for (int e = 0; e < BM_EVENTS; e++) {
+            const bm_event *ev = bm_evc(&a->pat, t, s, e);
+            if (bm_event_empty(ev)) continue;
+            has = true;
+            on |= u->lay == 1 ? ev->vel >= BM_VEL_ACC : u->lay ? (ev->len & BM_LEN_TIE) != 0 : 1;
+        }
+        snprintf(b, sizeof b, "%d", s + 1);
+        keyfn(K, k, b, on ? LED_ON : has ? LED_MID : LED_DIM, u->lay == 1 ? C_ORANGE : u->lay ? C_GREEN : col);
+        K[k].live = (uint8_t)(s == ps);
+    }
+    for (int i = 0; i < 8; i++) {
+        int n = degree(a, i);
+        keyfn(K, bm_black_key(i), bm_note_names[n % 12], i == u->deg ? LED_ON : LED_DIM, C_CYAN);
+    }
+    if (L > 16) { keyfn(K, bm_black_key(8), "<", LED_MID, C_WHITE); keyfn(K, bm_black_key(9), ">", LED_MID, C_WHITE); }
+    keyfn(K, bm_black_key(10), u->lay == 1 ? "AC" : u->lay ? "GL" : "ST", u->lay ? LED_ON : LED_DIM, u->lay == 1 ? C_ORANGE : u->lay ? C_GREEN : C_WHITE);
+}
+
+int mach_loop_step(const bm_app *a) { return a->ctx.st.playing ? (int)(a->ctx.st.tn[a->track] % (uint32_t)mach_len(a)) : -1; }
+
+void mach_loop_keys(const bm_app *a, bm_keyfn *K)
+{
+    static const char *const TL[6] = {"UN", "RE", "KP", "X2", "/2", "CL"};
+    int L = mach_len(a), bar = (L - 1) / 16, ps = mach_loop_step(a);
+    bool some = has_notes(a), ok[6] = {undo_ok(a) && a->lp_undo_ok == 1, undo_ok(a) && a->lp_undo_ok == 2, mach_heard_n(a) > 0, L <= BM_STEPS / 2, L > 1, some};
+    char b[8];
+    for (int w = 0; w < 16; w++) {
+        int s = bar * 16 + w, k = bm_white_key(w);
+        snprintf(b, sizeof b, "%d", s + 1);
+        keyfn(K, k, b, s == L - 1 ? LED_ON : s < L ? LED_MID : LED_DIM, bm_track_color(a->track));
+        K[k].live = (uint8_t)(s == ps);
+    }
+    for (int i = 0; i < 6; i++) keyfn(K, bm_black_key(i), TL[i], ok[i] ? LED_MID : LED_OFF, i == 5 ? C_RED : C_CYAN);
+    for (int i = 0; i < 4; i++) { snprintf(b, sizeof b, "%dB", i + 1); keyfn(K, bm_black_key(6 + i), b, i == bar ? LED_ON : LED_DIM, C_WHITE); }
+}
+
 void mach_cursor(bm_app *a, int d)
 {
     int L = mach_len(a);
-    a->bx.chord = 0; a->bx.vman = 0;                          /* el roll vuelve a seguir al cursor */
+    a->bx.chord = 0;
     a->bx.step = (uint8_t)(((a->bx.step % L) + d % L + L) % L);
 }
 
@@ -303,20 +676,27 @@ int mach_play(bm_app *a, int k, int vel)
         app_rec_at(a, k, t, &n, 1, 0);
         return 1;
     }
+    int early = a->bx.cnt && a->ctx.st.count && a->ctx.st.count <= BM_TICKS_STEP / 2 && !a->pat.trk[t].arp_mode;
+    if (early) { a->bx.cnt = 0; app_rec_set(a, 1); }          /* tocada un pelo antes del 1: es el paso 1 */
     app_play_notes(a, k, t, &n, 1, vel);
+    if (early) app_rec_at(a, k, t, &n, 1, 0);
     return a->key_rec_step[k] >= 0;
 }
 
 uint8_t mach_common_led(const bm_app *a, int i)
 {
     if (i == BTN_HOME) return LED_DIM;
-    if (i == BTN_REC) return a->rec ? LED_ON : a->bx.armed ? LED_BREATH : LED_DIM;
+    if (i == BTN_REC) return a->rec ? LED_ON : a->bx.armed || a->bx.cnt ? LED_BREATH : LED_DIM;
     if (i == BTN_OCT_DN) return a->oct < 0 ? LED_ON : LED_DIM;
     if (i == BTN_OCT_UP) return a->oct > 0 ? LED_ON : LED_DIM;
     return 0xFF;
 }
 
-void mach_head(bm_app *a) { a->bx.grab = 0; a->bx.armed = 0; a->bx.chord = 0; }
+void mach_head(bm_app *a)
+{
+    if (a->bx.cnt) app_push(a, CMD_PLAY, 0, 0, 0);            /* salir en plena cuenta la cancela */
+    a->bx.hk = 0; a->bx.armed = 0; a->bx.cnt = 0; a->bx.chord = 0;
+}
 
 /* ------------------------------------------------------------ el reparto según la máquina del canal */
 bool mach_has(int engine) { return engine == ENG_FM || engine == ENG_ACID || bm_panel_eng(engine) || engine == ENG_BREAK; }
@@ -336,9 +716,49 @@ void mach_enter(bm_app *a, int t, int page)
     app_sloop(a, 0);
     a->track = (uint8_t)t;
     a->bx.page = (uint8_t)(page >= 0 && page < BXP_N ? page : BXP_MAIN);
-    a->bx.vman = 0; a->bx.vy = 0;
+    a->bx.sub[BXP_SEQ] = 0; a->bx.lay = 0;
+    a->mach_trk = 0xFF;                                       /* GLO muestra la que suena, no una elegida antes */
     mach_head(a);
     app_set_view(a, V_MACH);
+}
+
+int mach_group(const bm_app *a, int *first, int *cnt)
+{
+    int e = eng_of(a), p = a->bx.page;
+    *first = 0; *cnt = 1;
+    if (p == BXP_SEQ || p == BXP_SCL || p == BXP_ARP || p == BXP_GLO) return 0;
+    if (e == ENG_FM) return bx7_group(a, first, cnt);
+    if (bm_panel_eng(e) && p != BXP_FX) return panel_group(a, first, cnt);
+    if (p != BXP_LFO) *cnt = 2;                               /* FX, y el panel del BB-303 */
+    return 0;
+}
+
+int mach_sub(const bm_app *a)
+{
+    int e = eng_of(a), p = a->bx.page;
+    return p == BXP_SEQ || p == BXP_SCL || p == BXP_ARP || p == BXP_GLO ? 0 : e == ENG_FM ? *bx7_sub((bm_app *)a)
+           : bm_panel_eng(e) ? panel_sub(a) : a->bx.sub[p] % 2;
+}
+
+const bxp *mach_row(const bm_app *a, int row)
+{
+    const bxp *c = mach_common(a, row);
+    return c ? c : eng_of(a) == ENG_FM ? bx7_row(a, row) : eng_of(a) == ENG_ACID ? b303_row(a, row) : panel_row(a, row);
+}
+
+int mach_lfo_amt(const bm_app *a)
+{
+    const uint8_t *p = a->pat.prm[a->track];
+    switch (eng_of(a)) {
+    case ENG_FM: return a->pat.fmv[139] | a->pat.fmv[140];
+    case ENG_ACID: return p[AC_LFO_DEPTH];
+    case ENG_BUNO: return p[BN_LFODCO] | a->pat.trk[a->track].macro[3];
+    case ENG_BITTAL: return p[BT_LAMT];
+    case ENG_STRING: return p[ST_LAMT];
+    case ENG_MODAL: return p[MD_LAMT];
+    case ENG_PIANO: return p[PN_LAMT];
+    default: return p[MN_LAMT];
+    }
 }
 
 bool mach_button(bm_app *a, int id, bm_gkind k)
@@ -352,6 +772,12 @@ bool mach_button(bm_app *a, int id, bm_gkind k)
     }
     if (eng_of(a) == ENG_BREAK) return slicer_button(a, id, k);   /* el Slicer: REC graba pads, OCT nada */
     if (id == BTN_REC) { mach_rec(a, k); return true; }
+    if (id == BTN_SEQ) {                                      /* los pasos; otra vez, LOOP; igual en todas */
+        if (k != G_TAP && k != G_HOLD) return true;
+        a->bx.sub[BXP_SEQ] = (uint8_t)(a->bx.page == BXP_SEQ ? !(a->bx.sub[BXP_SEQ] % 2) : 0);
+        a->bx.page = BXP_SEQ; a->bx.hk = 0; a->ov.on = 0;
+        return true;
+    }
     if (mach_oct(a, id, k)) return true;
     switch (eng_of(a)) {
     case ENG_FM: return bx7_button(a, id, k);
@@ -363,6 +789,8 @@ bool mach_button(bm_app *a, int id, bm_gkind k)
 void mach_key(bm_app *a, int k, int w, int b)
 {
     if (mach_is_motion(a)) { mach_motion_key(a, k, w, b); return; }
+    if (mach_steps(a)) { step_key(a, k, w, b); return; }
+    if (mach_is_loop(a) && !a->rec && !a->bx.armed) { mach_loop_key(a, w, b); return; }
     switch (eng_of(a)) {
     case ENG_FM: bx7_key(a, k, w, b); return;
     case ENG_ACID: b303_key(a, k, w, b); return;
@@ -376,6 +804,20 @@ void mach_encoder(bm_app *a, int id, int d)
     if (eng_of(a) == ENG_BREAK) { slicer_encoder(a, id, d); return; }
     if (mach_is_motion(a) && (id == ENC_SELECT || (id >= ENC_K1 && id <= ENC_K4))) { mach_motion_encoder(a, id, d); return; }
     if (a->bx.page == BXP_SEQ && id == ENC_SELECT) { mach_cursor(a, app_lst(a, d)); return; }   /* SEQ: SELECT mueve el cursor de paso */
+    if (id == ENC_SELECT && !(eng_of(a) == ENG_FM && a->bx.page == BXP_FX)) {   /* la fila que mueven las perillas */
+        int first, cnt;
+        mach_group(a, &first, &cnt);
+        if (cnt < 2) return;
+        uint8_t *s = eng_of(a) == ENG_FM ? bx7_sub(a) : &a->bx.sub[a->bx.page];
+        *s = (uint8_t)(first + ((mach_sub(a) - first + app_lst(a, d)) % cnt + cnt) % cnt);
+        a->ov.on = 0;
+        return;
+    }
+    if (id >= ENC_K1 && id <= ENC_K4) {
+        mach_dial(a, id - ENC_K1, &mach_row(a, mach_sub(a))[id - ENC_K1], d);
+        if (a->bx.page == BXP_SEQ) a->ov.on = 0;             /* abajo van los nombres de las teclas; el valor ya está arriba */
+        return;
+    }
     switch (eng_of(a)) {
     case ENG_FM: bx7_encoder(a, id, d); return;
     case ENG_ACID: b303_encoder(a, id, d); return;
@@ -386,12 +828,7 @@ void mach_encoder(bm_app *a, int id, int d)
 void mach_legend_view(const bm_app *a, bm_legend L[4])
 {
     if (mach_is_motion(a)) { mach_motion_legend(a, L); return; }
-    switch (eng_of(a)) {
-    case ENG_FM: bx7_legend(a, L); return;
-    case ENG_ACID: b303_legend(a, L); return;
-    case ENG_BREAK: slicer_legend(a, L); return;
-    default: panel_legend(a, L); return;
-    }
+    if (eng_of(a) == ENG_BREAK) slicer_legend(a, L); else mach_legend(a, mach_row(a, mach_sub(a)), L);
 }
 
 void mach_bigknobs(const bm_app *a, const char **sel, const char **alg, const char **pre)
@@ -402,15 +839,23 @@ void mach_bigknobs(const bm_app *a, const char **sel, const char **alg, const ch
     case ENG_BREAK: slicer_bigknobs(a, sel, alg, pre); break;
     default: panel_bigknobs(a, sel, alg, pre); break;
     }
-    if (mach_is_motion(a)) *sel = "STEP";
+    if (eng_of(a) == ENG_BREAK) return;
+    int first, cnt;
+    mach_group(a, &first, &cnt);
+    *sel = mach_is_motion(a) || (a->bx.page == BXP_SEQ && !mach_is_loop(a)) ? "STEP" : eng_of(a) == ENG_FM && a->bx.page == BXP_FX && !mach_sub(a) ? "SLOT"
+           : cnt > 1 ? "ROW" : "-";
 }
 
 void mach_keys(const bm_app *a, bm_keyfn K[BM_KEYS])
 {
     if (mach_is_motion(a)) { mach_motion_keys(a, K); return; }
+    if (mach_steps(a) || (mach_is_loop(a) && !a->rec && !a->bx.armed)) {
+        memset(K, 0, sizeof(bm_keyfn) * BM_KEYS);
+        if (mach_steps(a)) step_keys(a, K); else mach_loop_keys(a, K);
+        return;
+    }
     if (eng_of(a) == ENG_FM) { bx7_keys(a, K); return; }
     if (eng_of(a) == ENG_BREAK) { slicer_keys(a, K); return; }
-    if (a->bx.page == BXP_SCL) { b303_keys(a, K); return; }   /* BB-303 y las de panel: los pasos */
     memset(K, 0, sizeof(bm_keyfn) * BM_KEYS);
     app_note_keys(a, K, a->track);
 }
@@ -429,6 +874,21 @@ uint8_t mach_btn_led(const bm_app *a, int i)
 
 const char *mach_title(const bm_app *a, char *buf, int cap)
 {
+    if (eng_of(a) != ENG_BREAK && !mach_is_motion(a)) {
+        static const char *const LAY[3] = {"STEPS", "STEPS: ACCENT", "STEPS: GLIDE"};
+        const char *s = NULL;
+        switch (a->bx.page) {
+        case BXP_SEQ: s = mach_is_loop(a) ? "LOOP" : mach_steps(a) ? LAY[a->bx.lay % 3] : LAY[0]; break;
+        case BXP_SCL: s = "KEYS"; break;
+        case BXP_ARP: s = "ARPEGGIATOR"; break;
+        case BXP_GLO: s = "CHANNEL SETUP"; break;
+        case BXP_ENV: s = "ENVELOPE"; break;
+        case BXP_LFO: if (eng_of(a) != ENG_BITTAL) s = "LFO"; break;
+        case BXP_FX: if (eng_of(a) != ENG_FM || mach_sub(a)) s = "EFFECTS"; break;
+        default: break;
+        }
+        if (s && !(eng_of(a) == ENG_BITTAL && a->bx.page == BXP_ENV)) { snprintf(buf, (size_t)cap, "%s", T(s)); return buf; }
+    }
     switch (eng_of(a)) {
     case ENG_FM: return bx7_title(a, buf, cap);
     case ENG_ACID: return b303_title(a, buf, cap);
@@ -541,10 +1001,5 @@ void mach_motion_keys(const bm_app *a, bm_keyfn K[BM_KEYS])
 bool mach_knobs_shown(const bm_app *a)
 {
     if (mach_is_motion(a)) return false;
-    int p = a->bx.page;
-    switch (eng_of(a)) {
-    case ENG_FM: return p == BXP_GLO || p == BXP_ARP;
-    case ENG_BREAK: return slicer_knobs_shown(a);
-    default: return p == BXP_MAIN || p == BXP_LFO || p == BXP_GLO || p == BXP_ARP;   /* BB-303 y las de panel */
-    }
+    return eng_of(a) != ENG_BREAK || slicer_knobs_shown(a);
 }

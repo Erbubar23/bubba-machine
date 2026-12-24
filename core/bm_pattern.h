@@ -99,7 +99,7 @@ typedef struct {
 
 /* ------------------------------------------------------------ motores y tipos de canal */
 /* Cada canal es una máquina. T3-T6 eligen la suya desde HOME (la tarjeta del canal o GLO > MACHINES; por patrón). */
-enum { ENG_DRUM, ENG_BREAK, ENG_ACID, ENG_MINI, ENG_FM, ENG_BITTAL, ENG_BUNO, ENG_STRING, ENG_MODAL, ENG_COUNT };
+enum { ENG_DRUM, ENG_BREAK, ENG_ACID, ENG_MINI, ENG_FM, ENG_BITTAL, ENG_BUNO, ENG_STRING, ENG_MODAL, ENG_PIANO, ENG_COUNT };
 enum { KIND_TR, KIND_NOTE };
 extern const char *const bm_engine_names[ENG_COUNT];     /* nombres de las máquinas: BR-8, BP-1, BB-303... */
 
@@ -236,6 +236,8 @@ int  bm_master_steps(const bm_meta *m);       /* 0 = infinito */
 /* Formato disperso en flash. Devuelven bytes, o -1 si no cabe / es inválido o de otra versión. */
 int bm_pattern_pack(const bm_pattern *p, uint8_t *out, int cap);
 int bm_pattern_unpack(bm_pattern *p, const uint8_t *in, int len);
+uint8_t bm_pattern_busy(const bm_pattern *p);              /* los canales que traen algo (un bit cada uno) */
+uint8_t bm_packed_busy(const uint8_t *in, int len);        /* lo mismo, de uno empacado; 0x80 = no se pudo leer */
 
 /* P-Locks de las rejillas TR */
 int  bm_tr_lock_get(const bm_tr *tr, int step, int lane, int param);   /* -1 si no hay */

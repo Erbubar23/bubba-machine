@@ -95,10 +95,22 @@ static const uint8_t RT_N[5] = {1, 2, 3, 4, 8};
 
 /* Un golpe de la línea lane. note: la nota que suena (en T2 puede ser otro pad, con reversa o media
  * velocidad de BREAK); nrt: repeticiones de BREAK (las pintadas en el paso también cuentan). */
-static void tr_hit(bm_ctx *c, int t, int lane, int s, uint8_t b, int tps, uint8_t note, int nrt)
+/* LFO > MOTION: el valor del paso va con cada nota que dispara (antes de sus candados propios, que
+ * mandan). Se pone nota a nota: el motor lo gasta en la que arranca. */
+static void motion_locks(bm_ctx *c, int t, int s)
+{
+    bm_engine *e = &c->eng[t];
+    for (int j = 0; j < 4; j++) {
+        uint8_t mv = c->pat->motion[t][j][s];
+        if (mv != BM_LOCK_NONE) e->vt->set_macro(e, (uint8_t)(BM_MACRO_LOCK | j), mv);
+    }
+}
+
+static void tr_hit(bm_ctx *c, int t, int lane, int s, int ms, uint8_t b, int tps, uint8_t note, int nrt)
 {
     bm_engine *e = &c->eng[t];
     const bm_tr *tr = bm_trk_tr(c->pat, t);
+    motion_locks(c, t, ms);
     if (b & ST_LOCK)
         for (int i = 0; i < BM_LANE_LOCKS; i++)
             if (tr->lk[i].lane == lane && tr->lk[i].step == s && tr->lk[i].param < 4)
@@ -190,15 +202,7 @@ static void fire_tr(bm_ctx *c, int t, uint32_t n, int tps, bool fill)
         if (brk_on(c)) { sub = c->gen_sl[n % 16u]; fx = c->gen_fx[n % 16u]; }
     }
     if (c->pat->trk[t].mute || (fx & GEN_SKIP)) return;
-    {
-        int ml = tr->lane[0].len ? tr->lane[0].len : 16;
-        int ms = (int)(n % (uint32_t)ml);
-        bm_engine *me = &c->eng[t];
-        for (int j = 0; j < 4; j++) {
-            uint8_t mv = c->pat->motion[t][j][ms];
-            if (mv != BM_LOCK_NONE) me->vt->set_macro(me, (uint8_t)(BM_MACRO_LOCK | j), mv);
-        }
-    }
+    int ms = (int)(n % (uint32_t)(tr->lane[0].len ? tr->lane[0].len : 16));   /* MOTION: los pasos del primero */
     int fired = 0;
     for (int l = 0; l < BM_LANES; l++) {
         if (tr->mute & (1u << l)) continue;
@@ -213,7 +217,7 @@ static void fire_tr(bm_ctx *c, int t, uint32_t n, int tps, bool fill)
         if (sub != 0xFF) { if (fired) continue; note = sub; }     /* BREAK cambió el pad: suena uno solo */
         if (fx & GEN_REV) note |= BRK_REV;
         if (fx & GEN_HALF) note |= BRK_HALF;
-        tr_hit(c, t, l, s, b, tps, note, RT_N[fx & GEN_RT_MASK]);
+        tr_hit(c, t, l, s, ms, b, tps, note, RT_N[fx & GEN_RT_MASK]);
         fired = 1;
     }
     if (fired) c->st.trig[t]++;
@@ -259,6 +263,7 @@ static int fire_ev(bm_ctx *c, int t, int s, int k, int tps, bool fill)
     if (ev->prob == BM_PROB_FILL) { if (!fill) return 0; }
     else if (ev->prob == BM_PROB_NOFILL) { if (fill) return 0; }
     else if (!c->fill && ev->prob < 100 && (bm_xorshift32(&c->rng) % 100u) >= ev->prob) return 0;
+    motion_locks(c, t, s);
     for (int j = 0; j < 4; j++)
         if (ev->lk[j] != BM_LOCK_NONE) e->vt->set_macro(e, (uint8_t)(BM_MACRO_LOCK | j), ev->lk[j]);
     int legato = c->gate[i][k].ticks && c->gate[i][k].tie;
@@ -308,13 +313,6 @@ static void fire_syn(bm_ctx *c, int t, uint32_t n, int tps, bool fill)
     int master = bm_master_steps(&c->pat->meta) * BM_TICKS_STEP;
     uint32_t n1 = master && (n + 1) * (uint32_t)tps >= (uint32_t)master ? 0 : n + 1;   /* el maestro vuelve a 0 */
     int s = (int)(n % (uint32_t)len), s1 = (int)(n1 % (uint32_t)len);
-    if (!tr->mute) {
-        bm_engine *me = &c->eng[t];
-        for (int j = 0; j < 4; j++) {
-            uint8_t mv = c->pat->motion[t][j][s];
-            if (mv != BM_LOCK_NONE) me->vt->set_macro(me, (uint8_t)(BM_MACRO_LOCK | j), mv);
-        }
-    }
     int fired = 0;
     for (int k = 0; k < BM_EVENTS; k++) {
         const bm_event *ev = bm_evc(c->pat, t, s, k);
@@ -596,6 +594,7 @@ void bm_chain_cmd(bm_ctx *c, const uint8_t *chain, int n)
 void bm_seq_start(bm_ctx *c, int restart)
 {
     if (c->playing && !restart) return;
+    c->count = 0; c->st.count = 0;
     syn_gates_off(c);
     memset(c->rq, 0, sizeof c->rq);
     c->rtick = 0; c->btick = 0;
@@ -620,6 +619,7 @@ void bm_seq_start(bm_ctx *c, int restart)
 
 void bm_seq_stop(bm_ctx *c)
 {
+    c->count = 0; c->st.count = 0;
     c->playing = 0;
     c->dq_n = 0;
     syn_gates_off(c);
@@ -852,6 +852,10 @@ void bm_seq_tick(bm_ctx *c)
     bm_dsp_tick(c);
     if (!c->playing) {
         if (c->st.free_ticks % 24u == 0) bm_gen_decide(c, 0);   /* parado: la fila SUENA sigue a las perillas */
+        if (!c->count) return;
+        if (c->count % BM_PPQN == 0) { c->click = BM_CLICK; c->click_hi = c->count == BM_BAR_TICKS; }   /* la cuenta: un click por tiempo */
+        c->st.count = --c->count;
+        if (!c->count) bm_seq_start(c, 0);
         return;
     }
     if (c->smp_armed && c->btick % BM_BAR_TICKS == 0) bm_smp_rec_start(c);   /* la grabadora empieza en el compás */

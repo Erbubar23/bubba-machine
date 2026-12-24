@@ -3,6 +3,7 @@
 /* Bubba Machine — primitivas gráficas y render por tiles. */
 #include <string.h>
 #include "bm_gfx.h"
+#include "bm_pattern.h"
 #include "bm_lang.h"
 
 static uint16_t strip_buf[BM_LCD_W * BM_STRIP_H];
@@ -27,15 +28,36 @@ static const uint16_t PALETTES[BM_THEMES][15] = {
      RGB565(255, 84, 224), RGB565(178, 148, 255), RGB565(84, 160, 255), RGB565(255, 232, 48), RGB565(204, 255, 0)},
 };
 
-uint16_t bm_pal[15] = {
+/* el color de cada máquina, el de su aparato: BR-8, BP-1, BB-303, B-MINI, BITTAL, BUNO-6, BX-7, CUERDA, MODAL, PIANO */
+#define MACH_N 10
+static const uint16_t MACH[BM_THEMES][MACH_N] = {
+    {RGB565(255, 150, 40), RGB565(255, 110, 150), RGB565(176, 182, 200), RGB565(230, 150, 80), RGB565(190, 120, 255), RGB565(90, 170, 255), RGB565(80, 220, 190), RGB565(236, 186, 110), RGB565(150, 214, 255), RGB565(250, 232, 190)},
+    {RGB565(226, 150, 64), RGB565(204, 108, 184), RGB565(168, 174, 190), RGB565(206, 140, 84), RGB565(155, 142, 228), RGB565(92, 140, 224), RGB565(84, 190, 168), RGB565(206, 164, 104), RGB565(136, 186, 220), RGB565(222, 208, 176)},
+    {RGB565(255, 124, 16), RGB565(236, 144, 48), RGB565(232, 196, 62), RGB565(255, 178, 24), RGB565(206, 142, 64), RGB565(218, 176, 78), RGB565(214, 188, 96), RGB565(240, 168, 72), RGB565(226, 200, 130), RGB565(255, 224, 160)},
+    {RGB565(255, 162, 0), RGB565(255, 84, 224), RGB565(190, 200, 220), RGB565(255, 176, 96), RGB565(178, 148, 255), RGB565(84, 160, 255), RGB565(80, 240, 200), RGB565(255, 200, 110), RGB565(150, 220, 255), RGB565(255, 240, 200)},
+};
+
+uint16_t bm_pal[21] = {
     RGB565(10, 11, 16), RGB565(22, 25, 37), RGB565(44, 50, 71), RGB565(124, 134, 162), RGB565(234, 246, 255),
     RGB565(0, 240, 255), RGB565(255, 138, 0), RGB565(255, 0, 85), RGB565(112, 255, 152), RGB565(255, 210, 63),
-    RGB565(255, 43, 214), RGB565(157, 123, 255), RGB565(61, 123, 255), RGB565(255, 210, 63), RGB565(182, 255, 0)
+    RGB565(255, 43, 214), RGB565(157, 123, 255), RGB565(61, 123, 255), RGB565(255, 210, 63), RGB565(182, 255, 0),
+    RGB565(255, 150, 40), RGB565(255, 110, 150), RGB565(176, 182, 200), RGB565(230, 150, 80), RGB565(190, 120, 255), RGB565(90, 170, 255)
 };
+
+static const uint16_t *mach_col = MACH[0];
 
 void bm_gfx_theme(int theme)
 {
-    memcpy(bm_pal, PALETTES[theme & 3], sizeof bm_pal);
+    memcpy(bm_pal, PALETTES[theme & 3], sizeof PALETTES[0]);
+    mach_col = MACH[theme & 3];
+    memcpy(bm_pal + 15, mach_col, 6 * sizeof mach_col[0]);
+}
+
+void bm_gfx_machines(const uint8_t eng[6])
+{
+    static const uint8_t AT[ENG_COUNT] = {[ENG_BREAK] = 1, [ENG_ACID] = 2, [ENG_MINI] = 3, [ENG_BITTAL] = 4, [ENG_BUNO] = 5, [ENG_FM] = 6,
+                                          [ENG_STRING] = 7, [ENG_MODAL] = 8, [ENG_PIANO] = 9};
+    for (int t = 0; t < 6; t++) bm_pal[15 + t] = mach_col[AT[eng[t] % ENG_COUNT]];
 }
 
 void gfx_noclip(bm_gfx *g)

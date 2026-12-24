@@ -255,7 +255,7 @@ static void check_block(const int32_t *out, uint32_t n)
         const bm_voice *v = &c->voice[i];
         int wave = v->active && (c->pat->trk[v->track % BM_TRACKS].engine == ENG_MINI || c->pat->trk[v->track % BM_TRACKS].engine == ENG_BITTAL ||
                                  c->pat->trk[v->track % BM_TRACKS].engine == ENG_BUNO);
-        if (wave && !finite(bm_wv_level(i))) S.nan_voice++;
+        if (wave && !isfinite(bm_wv_level(i))) S.nan_voice++;
         if (v->active) {
             cnt[v->track % BM_TRACKS]++;
             if (v->age != v_age[i]) { v_age[i] = v->age; v_since[i] = now_s; }

@@ -111,7 +111,7 @@ static void grow_close(bm_app *a)
             bm_event ev = *bm_evc(&a->pat, t, s, e);
             if (bm_event_empty(&ev)) continue;
             for (int k = 0; k < BM_KEYS; k++)                 /* una tecla que sigue apretada: su largo, hasta aquí */
-                if (a->keys_down[k] && a->key_trk[k] == t && a->key_rec_step[k] == s && a->key_rec_slot[k] == e) {
+                if (a->keys_down[k] && a->key_trk[k] == t && a->key_rec_step[k] == s && memchr(a->key_rec_slot[k], e, sizeof a->key_rec_slot[k])) {
                     int gate, l = app_held_len(a->grow.end - a->key_rec_bt[k], tps, s, &gate);
                     ev.len = (uint8_t)((ev.len & BM_LEN_TIE) | l); ev.gate = (uint8_t)gate;
                 }
@@ -165,7 +165,6 @@ void mach_heard_off(bm_app *a, int k)
     for (int i = a->heard_n - 1; i >= 0; i--)
         if (a->heard[i].key == k + 1) {
             a->heard[i].dur = ms_ticks(a, a->now - a->heard[i].ms); a->heard[i].key = 0;
-            return;
         }
 }
 

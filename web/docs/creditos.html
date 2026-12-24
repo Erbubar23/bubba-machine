@@ -69,6 +69,8 @@
 <a href="https://github.com/abstractionmage/Vital-Presets">Abstraction Mage</a>, commit <code>023763ab9b39</code> — CC0-1.0
 </li></ul>
 <p>Los .bsnap convertidos de un preset GPL-3.0 siguen siendo GPL-3.0, igual que el firmware. <strong>Vital</strong> es un sintetizador de Matt Tytel; Bubba Machine lee su formato de presets pero no tiene relación con Vital ni con su autor, y no usa su código.</p>
+<h2 id="las-ondas-del-piano">Las ondas del PIANO</h2>
+<p><code>core/gen/bm_piano_rom.c</code> guarda ciclos calculados con los armónicos medidos en el Steinway de <a href="https://theremin.music.uiowa.edu/MIS.html">Musical Instrument Samples</a>, de Electronic Music Studios, University of Iowa, que permite usarlo en cualquier proyecto sin restricciones. No lleva las grabaciones. Se genera con <code>tools/gen_piano.py</code>.</p>
 <h2 id="lo-que-viaja-con-el-firmware-o-el-emulador">Lo que viaja con el firmware o el emulador</h2>
 <div class="tbl"><table><thead><tr><th>Componente</th><th>Dónde</th><th>Licencia</th></tr></thead><tbody><tr><td>Runtime de Emscripten</td><td>dentro de <code>web/bm.js</code></td><td>MIT / University of Illinois</td></tr><tr><td>Ondas AKWF (opcional, solo si compilas con <code>--akwf</code>)</td><td><code>core/gen/bm_rom.c</code></td><td>CC0</td></tr></tbody></table></div>
 <h2 id="herramientas">Herramientas</h2>
@@ -83,7 +85,7 @@
 </div>
 <footer>
   <div class="in">
-    <p>Bubba Machine 0.11.0-beta · GPL-3.0-or-later · M-VAVE y FM-1 son marcas de sus respectivos dueños; este proyecto no está afiliado a M-VAVE.</p>
+    <p>Bubba Machine 0.12.0-beta · GPL-3.0-or-later · M-VAVE y FM-1 son marcas de sus respectivos dueños; este proyecto no está afiliado a M-VAVE.</p>
   </div>
 </footer>
 <script>document.querySelectorAll('[data-lang]').forEach(function (a) { a.addEventListener('click', function () { try { localStorage.setItem('bm-lang', a.getAttribute('data-lang')); } catch (e) {} }); });</script>

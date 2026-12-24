@@ -17,11 +17,14 @@ enum { K_NONE, K_FMV, K_OP, K_TRK, K_MAC, K_PRM, K_LEN, K_ON, K_RST, K_LATCH, K_
        K_PRMI, K_R3, K_SLEN,             /* K_SLEN: el largo de las notas del paso del cursor */
        K_META, K_DJF, K_DRV, K_COUNT,    /* del proyecto · FILTER del canal · DRIVE (en 0, la distorsión apagada) · COUNT IN */
        K_SNOTE, K_SACC, K_SGLD,          /* la nota, el ACCENT y el GLIDE del paso del cursor */
+       K_SCHD, K_SPROB, K_SREP, K_SMIC,  /* el paso del cursor: su acorde, CHANCE, REPEAT y NUDGE (1..23, 12 = en su lugar) */
+       K_CHSET, K_CHINV,                 /* las teclas de acordes: el juego y la inversión */
        K_SLICE };                        /* el Slicer: un campo del pad elegido o de su ventana (core/bm_slicer.c) */
 enum { F_INT, F_P1, F_LIST, F_ONOFF, F_BIP, F_PCT, F_RAWPCT, F_TRSP, F_DT, F_HZ, F_NOTE, F_BARS, F_STEPS, F_CH,
        F_OHZ, F_DMS, F_GLIDE,       /* el corte, la caída y el slide del BB-303 */
        F_PHZ, F_TIME, F_RATE, F_MIX,     /* las de panel: el corte, un tiempo, la velocidad del LFO, MOD MIX (OSC 3 / LFO) */
-       F_SEMI, F_CENT, F_NN, F_DJF };                 /* BITTAL: TRANSP en semitonos, FINE en cents */
+       F_SEMI, F_CENT, F_NN, F_DJF,
+       F_CHORD, F_REP, F_CHN, F_NUD };                 /* BITTAL: TRANSP en semitonos, FINE en cents */
 typedef struct { const char *name; uint8_t kind, idx, lo, max, fmt; const char *const *list; } bxp;
 
 #define TRK(f) ((uint8_t)offsetof(bm_track, f))
@@ -71,7 +74,11 @@ bool mach_knobs_shown(const bm_app *a);               /* la pantalla ya muestra 
 bool mach_is_motion(const bm_app *a);                 /* LFO > MOTION: secuenciador de modulación por pasos */
 bool mach_is_loop(const bm_app *a);                   /* SEQ otra vez: el largo y las herramientas del loop */
 bool mach_steps(const bm_app *a);                     /* SEQ sin REC: las blancas son los pasos y las negras las notas */
+bool mach_boxes(const bm_app *a);                     /* STEP BOXES: los pasos en 16 cuadros */
 int  mach_step_note(const bm_app *a);                 /* la nota que ponen las blancas */
+bool mach_chords(const bm_app *a);                    /* las teclas tocan acordes (SCL > CHORDS) */
+int  mach_chord(const bm_app *a, int pad, uint8_t n[4]);   /* las notas del acorde pad (0-15) */
+int  mach_step_chord(const bm_app *a, int s);         /* bm_chord_id de las notas del paso, o -1 vacío */
 void mach_undo_save(bm_app *a);                       /* antes de cambiar el canal: lo que devuelve UNDO */
 void mach_motion_legend(const bm_app *a, bm_legend L[4]);
 void mach_motion_encoder(bm_app *a, int id, int d);

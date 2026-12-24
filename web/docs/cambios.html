@@ -46,8 +46,51 @@
     <a href="diseno-0-2.html">Diseño 0.2</a></aside>
   <main class="doc">
 <h1 id="cambios">Cambios</h1>
-<blockquote><p><strong>En pausa:</strong> hasta una versión estable, los cambios y el manual se escriben solo en inglés (<a href="../en/docs/changelog.html">docs/en</a>). Este archivo queda como estaba en la 0.6.2.</p></blockquote>
+<blockquote><p>Entre la 0.6.2 y la 0.11, el detalle de los cambios está solo en <a href="../en/docs/changelog.html">inglés</a>.</p></blockquote>
 <p>Todas las versiones de Bubba Machine. El formato sigue <a href="https://keepachangelog.com/es-ES/1.1.0/">Keep a Changelog</a> y los números siguen <a href="https://semver.org/lang/es/">versionado semántico</a>: mientras la versión empiece con 0, cualquier versión menor puede cambiar la forma de tocar o el formato de los patrones.</p>
+<h2 id="0120-beta---2026-12-24">[0.12.0-beta] - 2026-12-24</h2>
+<p><strong>Seis canales, diez máquinas y una sola forma de tocarlas.</strong> Bubba ahora se maneja como una MPC o una Maschine: cortas, tocas acordes, secuencias cada paso y lanzas el tema. La versión pública anterior era la 0.10, así que también trae todo lo de la 0.11.</p>
+<blockquote><p><strong>Si vienes de la 0.10 o de una anterior, el primer arranque borra una vez los patrones y escenas guardados</strong> y escribe nueve de fábrica. La 0.10 no permite respaldarlos. Las tomas, los sonidos y los ajustes se quedan.</p></blockquote>
+<h3 id="límites-conocidos">Límites conocidos</h3>
+<ul><li>
+<strong>Para pasar de Bubba a otro firmware, vuelve primero al de fábrica</strong>, con el instalador web o M-UPGRADE. Algunos instaladores ajenos no funcionan desde Bubba (#6, #13).
+</li><li>
+Probada en un solo FM-1. Arranca y suena sin bloques de audio tarde, pero falta medir la carga con los seis canales y acordes repetidos.
+</li><li>
+Sin probar en los FM-1 nuevos con flash <code>UC25HQ80</code>.
+</li><li>
+Con el chorus prendido, en simulación crece un ruido agudo muy leve al pasar varios minutos.
+</li></ul>
+<h3 id="agregado">Agregado</h3>
+<ul><li>
+<strong>CHORDS</strong> (SCL otra vez): 16 blancas = 16 acordes de la escala, en tres juegos. Una negra sostenida da séptima, novena, sus o inversión.
+</li><li>
+<strong>STEP BOXES</strong> (SEQ otra vez): probabilidad, repeticiones, adelanto y largo de cada paso.
+</li><li>
+<strong>LOOP:</strong> largo exacto, de 1 a 4 compases, X2, /2, CLEAR, UNDO, REDO y KEEP, que escribe lo que acabas de tocar aunque no estuvieras grabando.
+</li><li>
+<strong>Un loop que crece</strong> mientras grabas, hasta cuatro compases, y cuenta de entrada.
+</li><li>
+<strong>PIANO,</strong> una máquina nueva con 12 sonidos y 8 voces.
+</li><li>
+<strong>PATTERNS</strong> muestra qué máquinas usa cada patrón.
+</li><li>
+<strong>BP-1:</strong> cortar tocando mientras suena la toma, copiar y pegar pads, borrar tomas, TEMPO y SENS.
+</li></ul>
+<h3 id="cambiado">Cambiado</h3>
+<ul><li>
+<strong>Una sola forma de tocar:</strong> las blancas son los 16 pasos y las negras eligen qué va en ellos, en todas las máquinas de notas.
+</li><li>
+<strong>HOME:</strong> las blancas 11 a 16 callan canales y las negras 1 a 6 entran a las máquinas.
+</li><li>
+<strong>Cada máquina con su cara:</strong> la BX-7 con el visor y los algoritmos de una DX7, CUERDA como guitarra, MODAL como vibráfono, BITTAL con su tabla en relieve.
+</li><li>
+<strong>SELECT</strong> elige la fila que mueven las cuatro perillas.
+</li><li>
+<strong>Cambiar de patrón guarda</strong> lo que cambiaste. Si está sonando, se escribe al parar.
+</li><li>
+El detalle completo está en <a href="../en/docs/changelog.html">inglés</a>.
+</li></ul>
 <h2 id="0110-beta---2026-12-14">[0.11.0-beta] - 2026-12-14</h2>
 <p><strong>Rediseño integral hi-fi, motores físicos, sampler ADPCM 24 kHz, rendimiento en vivo y blindaje de estabilidad.</strong></p>
 <h3 id="agregado">Agregado</h3>
@@ -68,7 +111,7 @@
 </li><li>
 <strong>Patrones de fábrica A04–A09:</strong> 6 demos originales hi-fi (<em>Acid Techno</em>, <em>Synthwave</em>, <em>Electro FM</em>, <em>Wavetable Dub</em>, <em>Physical Acoustic</em>, <em>Deep House</em>) manteniendo <em>Around the World</em> en A01–A03.
 </li><li>
-<strong>Hardware FM-1 2026 y Web Studio:</strong> soporte Dual-Flash (<code>UC25HQ80</code> + Puya), paquetes oficiales M-VAVE V15 y V16, init completo ST7789V, reloj CPU <code>360 / 320 MHz</code>, respaldo/restauración <code>.bmbak</code> en <code>control.html</code> (orden consola <code>0x25</code>), migración a <code>AudioWorkletNode</code> en <code>emulador.html</code> y manifiesto <code>.fmhub</code>.
+<strong>Hardware FM-1 2026 y Web Studio:</strong> paquete oficial M-VAVE V15, init completo ST7789V, reloj CPU <code>360 / 320 MHz</code>, respaldo/restauración <code>.bmbak</code> en <code>control.html</code> (orden consola <code>0x25</code>), migración a <code>AudioWorkletNode</code> en <code>emulador.html</code>.
 </li><li>
 <strong>Licencias y limpieza:</strong> excepción de enlazado GPLv3 §7 para las bibliotecas del SDK AC79 de JieLi, aviso Apache-2.0 en <code>hal/fm1/sdk/</code>, eliminación de 21 binarios históricos obsoletos en <code>web/fm1/</code>.
 </li></ul>
@@ -366,7 +409,7 @@ Esqueleto del port al FM-1 (estructura, pines y escaneo de la matriz).
 </div>
 <footer>
   <div class="in">
-    <p>Bubba Machine 0.11.0-beta · GPL-3.0-or-later · M-VAVE y FM-1 son marcas de sus respectivos dueños; este proyecto no está afiliado a M-VAVE.</p>
+    <p>Bubba Machine 0.12.0-beta · GPL-3.0-or-later · M-VAVE y FM-1 son marcas de sus respectivos dueños; este proyecto no está afiliado a M-VAVE.</p>
   </div>
 </footer>
 <script>document.querySelectorAll('[data-lang]').forEach(function (a) { a.addEventListener('click', function () { try { localStorage.setItem('bm-lang', a.getAttribute('data-lang')); } catch (e) {} }); });</script>

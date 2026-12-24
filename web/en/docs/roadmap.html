@@ -46,120 +46,53 @@
     <a href="../../docs/diseno-0-2.html">Design 0.2 (ES)</a></aside>
   <main class="doc">
 <h1 id="roadmap">Roadmap</h1>
-<p>Everything planned for Bubba Machine. <strong>All of it will be done, step by step</strong>, with no dates: each step ships when it has been tested on the FM-1. The order inside each list is the order that matters today and may change.</p>
-<p>Items marked ✓ are already in the current version (0.10.0-beta); items marked <strong>in testing</strong> are there but off by default until measured on the FM-1. Until v1, any version may erase what you saved (see <a href="install.html">install</a>).</p>
-<h2 id="audio">Audio</h2>
-<p>The goal is the best quality the FM-1 allows. What improved, what it costs and what limits it today: <a href="audio.html">audio</a>.</p>
-<p><strong>Done</strong></p>
-<ul><li>
-✓ Engines and mix at 44.1 kHz, floating-point bus, 16-bit delay and effects capture.
-</li><li>
-✓ Modeled drums (Plaits), 6-operator FM (msfa) and the ACID bass.
-</li><li>
-✓ 32 KiB data cache and audio compiled for speed.
-</li><li>
-✓ <strong>The 0.6 machines:</strong> B-MINI, BITTAL (alias-free wavetable, from Vital presets) and BUNO-6 (with stereo chorus).
-</li><li>
-✓ <strong>Reverb</strong> with per-track send, <strong>master filter</strong> and <strong>BEAT FX</strong>.
-</li><li>
-✓ <strong>BB-303 on Open303</strong> (MIT) in floating point: the TB-303 filter, accent circuit and envelopes.
-</li><li>
-<strong>In testing:</strong> audio on both cores (T4-T6 on the second; on the computer it gives the same samples) and the screen with SPI at 30 MHz.
-</li></ul>
-<p><strong>Planned</strong></p>
+<p>What comes next for Bubba Machine, with no dates. Each step ships when it has been tested on the FM-1. The order is the one that matters today and may change. What is already done is in the <a href="changelog.html">changelog</a>.</p>
+<h2 id="first">First</h2>
 <ol><li>
-<strong>Measure 0.6 on the FM-1:</strong> each machine's sound and load, BUNO-6's chorus and high-pass (approximate values today) and even volume across BITTAL sounds. Then turn both cores and the fast screen on by default.
+<strong>Moving to another firmware straight from Bubba</strong> (#6, #13). A contributor proposed a fix; it has to be tested on a device before it ships.
 </li><li>
-<strong>Master effects:</strong> tape delay, compressor and leveler.
+<strong>The newer FM-1 with <code>UC25HQ80</code> flash:</strong> test it on a real one.
 </li><li>
-<strong>An acid line generator</strong> for the BB-303.
-</li><li>
-<strong>A higher-quality sampler with more seconds</strong>, within what the flash allows (today it records at 16 kHz and 8 bits).
-</li><li>
-<strong>A/B morph per drum instrument:</strong> two versions of each hit and a knob that moves from one to the other.
-</li><li>
-<strong>CUERDA (string) and MODAL engines</strong> (Plaits physical modeling): they already have a place in the format, they just aren't selectable yet.
-</li><li>
-<strong>Oversampled clipper</strong>, so high DRIVE doesn't alias.
-</li><li>
-<strong>Screen over DMA:</strong> SPI at 30 MHz is already in testing; with DMA the transfer leaves the processor free for audio.
-</li><li>
-<strong>Measure the FM-1's analog output</strong> (noise, distortion, response) with an audio interface.
+<strong>Measure the load</strong> with six tracks and repeated chords, and find the noise that grows with the chorus.
 </li></ol>
-<h2 id="interface">Interface</h2>
-<p>The interface organizes the FM-1 into two places: <strong>playing live</strong> (HOME and its pages) and <strong>working on a track</strong> (inside a track). The key lights are white only and don't say what each key does, so every screen shows it on the key strip.</p>
-<p><strong>Done</strong></p>
+<h2 id="playing">Playing</h2>
 <ul><li>
-✓ <strong>Key strip on screen:</strong> the 11 black and 16 white keys with a short name and the same intensity as their light.
+<strong>Chaining patterns</strong> from the screen, so a whole track plays by itself.
 </li><li>
-✓ <strong>English screen, with language packs:</strong> Spanish is loaded separately (<code>tools/fm1/idioma.py</code>) and switched in SYSTEM › LANGUAGE.
+<strong>A bass that follows the chords</strong> of another track.
 </li><li>
-✓ <strong>Slicer:</strong> 16 pads cut from your takes, like a KO II or an OP-1 field, on a step grid like the drums (0.10).
+<strong>A different sound on a single step.</strong>
 </li><li>
-✓ <strong>MUTE SOUNDS</strong> on the drums, and drums in pages of 8 instruments.
+<strong>Controlled random variations,</strong> and an acid line generator for the BB-303.
 </li><li>
-✓ <strong>The 0.6 face:</strong> header, viewport, keyboard and dials always in the same place; the <strong>BX-1</strong> mixer on HOME; ALGORITHM as each machine's mode.
+<strong>A new take you can play without stopping.</strong>
 </li><li>
-✓ <strong>Expressive REC:</strong> micro-timing, gate and P-Locks of what you turn while holding the note; long notes with two white keys.
+<strong>Sampling outside audio over USB.</strong>
 </li><li>
-✓ <strong>Each machine like the real one (0.10):</strong> HOME as a six-channel mixer; entering a channel gives the FM-1 to its machine, with the panel and menus of the TB-303, Minimoog, Juno-6, Vital or DX7; cyclic menu buttons; the BR-8 step sequencer; factory patterns.
+<strong>More than nine patterns.</strong>
 </li></ul>
-<p><strong>Planned: playing live (HOME again = the next page)</strong></p>
-<ol><li>
-<strong>MORPH A·B:</strong> move from one sound state to another with a knob (HOME's fourth macro).
-</li><li>
-✓ <strong>SCENES:</strong> four scenes of mutes per pattern on HOME (0.10). The song and CUE of 0.9 were removed in the 0.10 redesign.
-</li></ol>
-<p><strong>Planned: working on a track (the button again = the next page)</strong></p>
-<ol><li>
-<strong>SEQ › LOOP › DICE:</strong> controlled random variations, and the ACID generator for bass lines.
-</li><li>
-<strong>EDIT › SOUND › INSTR:</strong> the A/B drum instrument.
-</li><li>
-<strong>LFO › MOTION:</strong> a modulation sequencer and knob-movement recording.
-</li><li>
-✓ <strong>Per-channel effects:</strong> each machine has its own effects (DISTORTION, CHORUS, REVERB; OVERDRIVE on the BB-303; the BX-7 chain) (0.10).
-</li></ol>
-<p><strong>Other</strong></p>
+<h2 id="sound">Sound</h2>
 <ul><li>
-<strong>Pattern banks:</strong> more than 9 patterns, by growing the flash map or shrinking the patterns.
+<strong>Audio on both cores and the fast screen,</strong> on by default once measured.
 </li><li>
-<strong>Ghost notes on drums:</strong> a level P-Lock or a bigger format.
+<strong>The screen over DMA,</strong> to leave more time for audio.
+</li><li>
+<strong>Measuring the analog output</strong> of the FM-1 with an audio interface.
 </li></ul>
-<h2 id="tools-and-ecosystem">Tools and ecosystem</h2>
+<h2 id="around-it">Around it</h2>
 <ul><li>
-<strong>Back up what you saved from the browser</strong> (patterns, song and takes), so nothing is lost when updating.
+<strong>A web pattern editor.</strong>
 </li><li>
-<strong>Recording straight onto a pad</strong> (REC + pad, like the KO II) and undo for pad edits.
+<strong>More languages,</strong> and free kits and takes made by the community.
 </li><li>
-✓ <strong>Plug and play web installer:</strong> installs the ready-made package without the V15 and loads Spanish at the end.
-</li><li>
-✓ <strong>Web sound editor:</strong> Vital presets and DX7 <code>.syx</code> banks, sent to the FM-1 over WebMIDI.
-</li><li>
-<strong>More languages</strong> made by the community.
-</li><li>
-<strong>Web pattern and take editor:</strong> load and download them over USB (today takes are uploaded with <code>tools/fm1/toma.py</code>).
-</li><li>
-<strong>Free kit and take packs</strong> (CC0 or GPL), made by the community.
-</li><li>
-<strong>Bluetooth MIDI</strong>, if the hardware and processor allow it (no promise: no free firmware has shown it yet).
-</li></ul>
-<h2 id="done">Done</h2>
-<ul><li>
-<strong>0.6.0-beta:</strong> six fixed machines, the new face, the sound bank and the plug and play installer. The design is in <a href="../../docs/diseno-0-6.html"><code>DISENO_0.6.md</code></a> (in Spanish).
-</li><li>
-<strong>0.5.0-beta:</strong> the pad sampler and the English screen, with Spanish as a language pack.
-</li><li>
-<strong>0.4.0-beta:</strong> the first version for the FM-1, sounds computed live and 44.1 kHz audio. See the <a href="changelog.html">changelog</a>.
-</li><li>
-<strong>0.3:</strong> interface 3.0, with four gestures per button and HOME everywhere. The design is in <a href="design-3.html"><code>DESIGN_3.0.md</code></a>.
+<strong>Bluetooth MIDI,</strong> if the hardware allows it. No promise.
 </li></ul>
     <p class="src">This page is generated from <a href="https://github.com/Erbubar23/bubba-machine/blob/main/docs/en/ROADMAP.md">docs/en/ROADMAP.md</a>. Spotted a mistake? Edit the file and send a pull request.</p>
   </main>
 </div>
 <footer>
   <div class="in">
-    <p>Bubba Machine 0.11.0-beta · GPL-3.0-or-later · M-VAVE and FM-1 are trademarks of their respective owners; this project is not affiliated with M-VAVE.</p>
+    <p>Bubba Machine 0.12.0-beta · GPL-3.0-or-later · M-VAVE and FM-1 are trademarks of their respective owners; this project is not affiliated with M-VAVE.</p>
   </div>
 </footer>
 <script>document.querySelectorAll('[data-lang]').forEach(function (a) { a.addEventListener('click', function () { try { localStorage.setItem('bm-lang', a.getAttribute('data-lang')); } catch (e) {} }); });</script>

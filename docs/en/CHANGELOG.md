@@ -2,9 +2,17 @@
 
 Every version of Bubba Machine. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [semantic versioning](https://semver.org/): while the version starts with 0, any minor version may change how it plays or the pattern format.
 
-## [0.12.0-dev] - unreleased
+## [0.12.0-beta] - 2026-12-24
 
-**One way of playing every machine, and each machine with its own face.** Not measured on the FM-1 yet.
+**Six tracks, ten machines and one way of playing them all.** Bubba now works like an MPC or a Maschine: chop, play chords, sequence every step and launch the track. The public release before this one was 0.10, so it also brings everything in 0.11 below.
+
+> **Coming from 0.10 or older, the first start erases the saved patterns and scenes once** and writes nine factory patterns. 0.10 cannot back them up. Takes, sounds and settings are kept.
+
+### Known limits
+- **To move from Bubba to another firmware, go back to the factory one first**, with the web installer or M-UPGRADE. Some other installers do not work from Bubba (#6, #13).
+- Tested on a single FM-1. It starts and plays without late audio blocks, but the load with all six tracks and repeated chords has not been measured.
+- Not tested on the newer FM-1 with `UC25HQ80` flash.
+- With the chorus on, a faint high-frequency noise grows over several minutes in simulation.
 
 ### Changed
 - **HOME keys swapped:** white 11-16 mute T1-T6 (hold = solo) and black 1-6 enter the machine in one tap (hold = only select it). White 1-9 are still the patterns and black 8-11 the scenes. HOME again goes MIXER > PATTERNS > MORPH A-B.
@@ -29,7 +37,9 @@ Every version of Bubba Machine. The format follows [Keep a Changelog](https://ke
 - **A machine has one color** wherever it plays: it used to depend on the channel.
 
 ### Added
-- **PIANO:** a new machine for T2-T5, with 12 sounds and 8 voices. Its waves are measured from a Steinway; it carries no recordings.
+- **CHORDS (SCL again on the machines that play several notes):** 16 white keys = 16 chords of the scale, in three banks; hold a black key for 7th, 9th, SUS2, SUS4 or an inversion. SEQ places whole chords and writes their names.
+- **STEP BOXES (SEQ again on every note machine):** CHANCE, REPEAT, NUDGE and LENGTH per step. LOOP is now the third press of SEQ. Older firmware ignores the repeats of a pattern saved here.
+- **PIANO:** a new machine for T2-T5, with 12 sounds and 8 voices. Its waves are computed from measurements of a Steinway; it carries no recordings.
 - **LOOP on BR-8 and BP-1:** SEQ again opens LOOP (UNDO, REDO, KEEP, X2, /2, CLEAR, 1-4 bars) and once more LENGTH AND SPEED, where each sound keeps its own length.
 - **BR-8:** FX (VOLUME, FILTER, DELAY, REVERB) and GLO (KIT, SPEED, MIDI CH, MIDI OUT) pages, and the EUCLID page draws its steps.
 - **LOOP** (SEQ again): exact length, 1-4 bars, X2, /2, CLEAR and one UNDO / REDO, which also takes back the last recording.
@@ -53,7 +63,7 @@ Every version of Bubba Machine. The format follows [Keep a Changelog](https://ke
 - **MIDI:** Program Change / Bank Select and **MIDI Learn** in `SYSTEM`.
 - **UI & localization:** Contextual Quick Guide overlay on holding `GLO`, 4 subtle color palettes (`NEON`, `STUDIO`, `AMBER`, `DAYLIGHT`) in `SYSTEM`, and 100% Spanish translation (`lang/es.bmlang`).
 - **Factory patterns A04–A09:** 6 original hi-fi showcase patterns alongside *Around the World* in A01–A03.
-- **2026 FM-1 hardware & Web Studio:** Dual-Flash (`UC25HQ80` + Puya) support, M-VAVE V15 & V16 stock firmware support, full ST7789V LCD init, `360 / 320 MHz` CPU clock setting, 1-click `.bmbak` Full Backup & Restore (console opcode `0x25`), `AudioWorkletNode` in `emulador.html` (with `ScriptProcessorNode` fallback), and `.fmhub` manifest.
+- **2026 FM-1 hardware & Web Studio:** M-VAVE V15 stock firmware support, full ST7789V LCD init, `360 / 320 MHz` CPU clock setting, 1-click `.bmbak` Full Backup & Restore (console opcode `0x25`), `AudioWorkletNode` in `emulador.html` (with `ScriptProcessorNode` fallback).
 - **Licensing & cleanup:** GPLv3 §7 Linking Exception for JieLi AC79 SDK static libraries, Apache-2.0 `NOTICE` in `hal/fm1/sdk/`, removed 21 obsolete historical binaries from `web/fm1/`.
 
 > On first boot 0.11 erases the saved patterns and scenes **once** and loads nine factory patterns. Takes and settings are kept. Make a `.bmbak` backup first if you want to be able to go back.

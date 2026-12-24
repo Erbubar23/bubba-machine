@@ -234,8 +234,9 @@ def manifiesto(pub):
                           ('The full groovebox: %s, sequencer, sampler and sound. Beta: an update may erase what '
                            'you saved.' % ('six machines' if seis else '6 channels'))})
     def ver(x):                                     # la más nueva primero: 0.10 va después de 0.9
-        nums = [int(p) for p in x['archivo'].split('-')[2].split('.') if p.isdigit()]
-        return nums
+        num, _, fin = x['archivo'][:-4].split('-', 2)[2].partition('-')
+        etapa = 0 if fin.startswith('dev') else 1 if fin else 2   # dev5 < dev6 < beta < sin apellido
+        return [int(p) for p in num.split('.')] + [etapa, int('0' + ''.join(c for c in fin if c.isdigit()))]
     lista.sort(key=lambda x: ('-diag-' in x['archivo'], [-k for k in ver(x)]))
     # solo la última publicada de cada una (firmware y diagnóstico); las anteriores están en las releases de GitHub
     lista = [x for k, x in enumerate(lista) if k == 0 or ('-diag-' in x['archivo']) != ('-diag-' in lista[k - 1]['archivo'])]

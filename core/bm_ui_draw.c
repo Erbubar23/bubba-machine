@@ -307,7 +307,8 @@ static void key_cell(bm_gfx *g, const bm_app *a, int x, int y, int w, int h, con
 static bool notes_view(const bm_app *a)
 {
     return a->view == V_MACH && !a->layer && !a->box_on && a->pat.trk[a->track].engine != ENG_BREAK &&
-           !mach_steps(a) && !mach_is_loop(a) && !mach_is_motion(a);
+           !mach_steps(a) && !mach_is_loop(a) && !mach_is_motion(a) &&
+           (!mach_chords(a) || a->rec || a->ov.on);           /* con acordes, qué hace cada tecla */
 }
 
 static void draw_tape(bm_gfx *g, const bm_app *a)
@@ -708,7 +709,7 @@ static void draw_seq_roll(bm_gfx *g, const bm_app *a, int t, int y0, int y1, boo
         int note = hi - r;                                       /* el teclado vertical */
         int pc = note % 12;
         bool blk = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10, on = roll_sounding(a, t, note);
-        gfx_fill(g, 0, y, blk ? 9 : 14, rh - (rh > 2), on ? col : page >= 0 && mach_steps(a) && note == mach_step_note(a) ? C_CYAN : blk ? C_DGREY : C_GREY);
+        gfx_fill(g, 0, y, blk ? 9 : 14, rh - (rh > 2), on ? col : page >= 0 && mach_steps(a) && !mach_chords(a) && note == mach_step_note(a) ? C_CYAN : blk ? C_DGREY : C_GREY);
         if (pc == 0 && rh >= 5) gfx_hline(g, x0, y + rh - 1, W, C_DDGREY);   /* cada Do */
     }
     if (!grid) {                                                 /* las notas */
@@ -723,13 +724,14 @@ static void draw_seq_roll(bm_gfx *g, const bm_app *a, int t, int y0, int y1, boo
                 if (s >= v0 + VL || s + l <= v0) continue;       /* fuera de la página */
                 int xa = RX(s) + e->micro * (W / VL) / 24, xb = RX(s + l) - 1;
                 if (e->len & BM_LEN_TIE) xb += 2;
-                else if (e->gate) xb = RX(s + l - 1) + (RX(s + l) - RX(s + l - 1)) * e->gate / 100 - 1;
+                else if (e->gate && e->gate < BM_GATE_REP) xb = RX(s + l - 1) + (RX(s + l) - RX(s + l - 1)) * e->gate / 100 - 1;
                 if (xb > 239) xb = 239;
                 if (xa < x0) xa = x0;
                 bool mine = red && ((a->rec_steps >> s) & 1);
                 uint16_t c = mine ? C_RED : e->vel >= BM_VEL_ACC ? C_WHITE : ((e->len & BM_LEN_TIE) || l > 1) ? C_GREEN : col;
                 if (e->vel <= BM_VEL_GHOST) gfx_rect(g, xa, y, xb > xa ? xb - xa : 1, rh, c);
                 else gfx_fill(g, xa, y, xb > xa ? xb - xa : 1, rh - (rh > 3), c);
+                for (int r = 1, nr = bm_ev_reps(e); r < nr; r++) gfx_vline(g, xa + r * (W / VL) / nr, y, rh, C_BLACK);   /* REPEAT */
             }
         if (page < 0 && a->held_step >= 0 && a->held_long && a->held_step < L) gfx_rect(g, RX(a->held_step) - 1, top, RX(a->held_step + 1) - RX(a->held_step) + 2, R * rh, C_YELLOW);
     }
@@ -1572,6 +1574,25 @@ static void scale_picture(bm_gfx *g, const bm_app *a, int y0, int h)
     }
 }
 
+/* CHORDS: lo que toca cada blanca, con lo que cambian las negras sostenidas */
+static void chords_picture(bm_gfx *g, const bm_app *a, int y0, int h)
+{
+    uint16_t col = bm_track_color(a->track);
+    int bh = h / 2 - 1 > 38 ? 38 : h / 2 - 1;
+    y0 += (h - 2 * bh - 2) / 2;
+    for (int i = 0; i < 16; i++) {
+        int x = PIC_X + 1 + i % 8 * 27, y = y0 + i / 8 * (bh + 2);
+        if (!gfx_strip_hit(g, y, bh)) continue;
+        uint8_t n[4];
+        int id = bm_chord_id(n, mach_chord(a, i, n));
+        bool dn = a->keys_down[bm_white_key(i)] != 0, on = dn || i == a->bx.cp;
+        gfx_fill(g, x, y, 26, bh, dn ? col : on ? dim(C_CYAN) : C_DDGREY);
+        gfx_rect(g, x, y, 26, bh, on ? C_CYAN : C_DGREY);
+        gfx_text_c(g, x + 13, y + bh / 2 - 9, bm_note_names[id % 12], dn ? C_BLACK : C_WHITE, 1);
+        gfx_text_c(g, x + 13, y + bh / 2 + 3, bm_chord_q[id / 12], dn ? C_BLACK : col, 1);
+    }
+}
+
 /* ARP: el orden en que toca cuatro notas sostenidas, con su GATE */
 static void arp_picture(bm_gfx *g, const bm_app *a, int y0, int h)
 {
@@ -1607,7 +1628,7 @@ void ui_picture(bm_gfx *g, const bm_app *a, int y0, int h)
     const bm_track *tr = &a->pat.trk[t];
     uint16_t col = bm_track_color(t);
     switch (a->bx.page) {
-    case BXP_SCL: scale_picture(g, a, y0, h); return;
+    case BXP_SCL: if (mach_chords(a)) chords_picture(g, a, y0, h); else scale_picture(g, a, y0, h); return;
     case BXP_ARP: arp_picture(g, a, y0, h); return;
     case BXP_GLO: setup_picture(g, a, y0, h); return;
     case BXP_FX: if (eng != ENG_FM) fx_picture(g, a, eng, y0, h); return;
@@ -1825,7 +1846,61 @@ static void draw_loop(bm_gfx *g, const bm_app *a)
     gfx_small(g, 229 - gfx_small_w(r), 179, r, C_GREY);
 }
 
-/* SEQ: las cuatro perillas del paso del cursor en una línea, y el piano roll */
+/* STEP BOXES: los 16 pasos en cuadros: qué suena, REPEAT, NUDGE y CHANCE; blanco = acento, verde = glide */
+static void draw_boxes(bm_gfx *g, const bm_app *a)
+{
+    int t = a->track, L = mach_len(a), pg = mach_view_page(a) * 16, cur = a->bx.step % L, ps = mach_loop_step(a), held = 0;
+    uint16_t col = bm_track_color(t);
+    char b[12];
+    for (int s = 0; s < pg + 16 && s < L; s++) {              /* desde el 1: una nota larga puede venir de otra página */
+        const bm_event *ev = NULL;
+        for (int e = 0; e < BM_EVENTS; e++) {
+            const bm_event *v = bm_evc(&a->pat, t, s, e);
+            if (bm_event_empty(v)) continue;
+            if (!ev) ev = v;
+            int to = s + (int)(v->len & BM_LEN_MASK);
+            if (to > held) held = to;
+        }
+        int i = s - pg, x = 8 + i % 8 * 28, y = 76 + i / 8 * 57;
+        if (i < 0 || !gfx_strip_hit(g, y, 55)) continue;
+        bool acc = ev && ev->vel >= BM_VEL_ACC;
+        gfx_fill(g, x, y, 26, 55, ev ? dim(col) : C_DDGREY);
+        gfx_rect(g, x, y, 26, 55, s == cur ? C_YELLOW : acc ? C_WHITE : s == ps ? C_ORANGE : C_DGREY);
+        if (s == cur) gfx_rect(g, x + 1, y + 1, 24, 53, acc ? C_WHITE : C_YELLOW);
+        snprintf(b, sizeof b, "%d", s + 1);
+        gfx_small(g, x + 3, y + 3, b, s == ps ? C_ORANGE : C_GREY);
+        if (!ev) { if (s < held) gfx_fill(g, x, y + 27, 26, 2, col); continue; }
+        int id = mach_step_chord(a, s), nr = bm_ev_reps(ev), one = 0;
+        for (int e = 0; e < BM_EVENTS; e++) one += !bm_event_empty(bm_evc(&a->pat, t, s, e));
+        gfx_text_c(g, x + 13, y + 12, bm_note_names[id % 12], C_WHITE, 1);
+        if (one == 1) snprintf(b, sizeof b, "%d", ev->note / 12 - 1); else snprintf(b, sizeof b, "%s", bm_chord_q[id / 12]);
+        gfx_text_c(g, x + 13, y + 21, b, C_WHITE, 1);
+        for (int r = 0; r < nr; r++) gfx_fill(g, x + 4 + r * 19 / nr, y + 32, 19 / nr - (nr > 1), 5, C_ORANGE);   /* REPEAT */
+        gfx_vline(g, x + 13, y + 40, 4, C_GREY);              /* NUDGE: dónde cae respecto del paso */
+        gfx_fill(g, x + 13 + ev->micro * 9 / 11 - (ev->micro < 0), y + 40, 2, 4, ev->micro ? C_YELLOW : C_GREY);
+        gfx_fill(g, x + 4, y + 48, 18, 3, C_BLACK);
+        gfx_fill(g, x + 4, y + 48, (ev->prob > 100 ? 100 : ev->prob) * 18 / 100, 3, C_CYAN);   /* CHANCE */
+        if (ev->len & BM_LEN_TIE) gfx_fill(g, x + 23, y + 12, 2, 16, C_GREEN);
+    }
+}
+
+/* STEPS con acordes: el nombre de cada uno sobre su paso (si no cabe, solo la raíz) */
+static void chord_names(bm_gfx *g, const bm_app *a, int y)
+{
+    int L = mach_len(a), pg = mach_view_page(a) * 16, end = pg + 16 < L ? pg + 16 : L;
+    char b[12];
+    if (!gfx_strip_hit(g, y, 8)) return;
+    for (int s = pg; s < end; s++) {
+        int id = mach_step_chord(a, s), nx = s + 1;
+        if (id < 0) continue;
+        while (nx < end && mach_step_chord(a, nx) < 0) nx++;
+        snprintf(b, sizeof b, "%s%s", bm_note_names[id % 12], bm_chord_q[id / 12]);
+        if (gfx_text_w(b, 1) > (nx - s) * 14) snprintf(b, sizeof b, "%s", bm_note_names[id % 12]);
+        gfx_text(g, 16 + (s - pg) * 14, y, b, s == a->bx.step % L ? C_YELLOW : C_WHITE, 1);
+    }
+}
+
+/* SEQ: las cuatro perillas del paso del cursor en una línea, y el piano roll o los cuadros */
 static void draw_steps(bm_gfx *g, const bm_app *a)
 {
     const bxp *P = mach_row(a, 0);
@@ -1837,7 +1912,10 @@ static void draw_steps(bm_gfx *g, const bm_app *a)
         gfx_small(g, x + 27 - gfx_small_w(T(P[k].name)) / 2, 52, T(P[k].name), C_WHITE);
         gfx_text_c(g, x + 27, 61, b, bm_knob_color(k), 1);
     }
-    draw_seq_roll(g, a, a->track, 77, BM_KEYS_Y - 4, false, mach_view_page(a));
+    if (mach_boxes(a)) { draw_boxes(g, a); return; }
+    bool ch = mach_chords(a);
+    if (ch) chord_names(g, a, 74);
+    draw_seq_roll(g, a, a->track, ch ? 84 : 77, BM_KEYS_Y - 4, false, mach_view_page(a));
 }
 
 /* FX de la BX-7: las seis casillas en el orden de la cadena; la elegida es la que mueven las perillas */
@@ -2304,7 +2382,7 @@ static void draw_guide(bm_gfx *g, const bm_app *a)
         lines[1] = "HOME 2S: SYSTEM SETTINGS";
         lines[2] = "W1-9: PATTERNS  W11-16: MUTE";
         lines[3] = "B1-6: ENTER T1-6  B8-11: SCENE";
-        lines[4] = "REC: PLAY/REC  SEQ/EDIT: ENTER";
+        lines[4] = "REC: RECORD  SEQ/EDIT: ENTER";
         lines[5] = "GLO TAP: MACHINES / TEMPO / FX";
     } else if (a->view == V_CH) {
         title = bm_is_pads(a->track) ? "GUIDE: BP-1 PADS" : "GUIDE: BR-8 DRUMS";
@@ -2313,7 +2391,7 @@ static void draw_guide(bm_gfx *g, const bm_app *a)
         lines[2] = "ARP: EUCLID/FILL  EDIT: MODEL";
         lines[3] = "SCL: MUTE  OCT-/+: SOUNDS 1-16";
         lines[4] = "B9-10: BAR <>  B11: REPEAT";
-        lines[5] = "SEQ: LENGTH/SPEED  HOME: MIXER";
+        lines[5] = "SEQ: LOOP / LENGTH  HOME: MIXER";
     } else if (a->view == V_MACH) {
         if (mach_is_motion(a)) {
             title = "GUIDE: LFO MOTION";

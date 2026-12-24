@@ -39,8 +39,8 @@ jobs:
 
       - name: Empaquetador .fwsc (Python vs navegador)
         run: |
-          python tools/fm1/fwsc.py armar --vm 0xE5000:0x8000 web/fm1/bubba-machine-0.10.0-beta.fwsc web/fm1/bubba-diag-0.10.0-beta.bin /tmp/test_pack.fwsc
-          node tests/test_pack.mjs web/fm1/bubba-machine-0.10.0-beta.fwsc web/fm1/bubba-diag-0.10.0-beta.bin /tmp/test_pack.fwsc
+          python tools/fm1/fwsc.py armar --vm 0xE5000:0x8000 web/fm1/bubba-machine-0.12.0-beta.fwsc web/fm1/bubba-diag-0.10.0-beta.bin /tmp/test_pack.fwsc
+          node tests/test_pack.mjs web/fm1/bubba-machine-0.12.0-beta.fwsc web/fm1/bubba-diag-0.10.0-beta.bin /tmp/test_pack.fwsc
 
       - name: Rescate del FM-1 contra un chip simulado
         run: python tests/test_rescate.py

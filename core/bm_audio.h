@@ -303,7 +303,8 @@ typedef struct bm_ctx {
     bm_looper lp[BM_SYN_TRACKS];
     bm_arp arp[BM_TRACKS];
     bm_strum strum[8];
-    struct { uint8_t t, s, k, fill; uint8_t wait; } dq[32];   /* notas corridas en el tiempo (micro) */
+    struct { uint8_t t, s, k, rep; uint8_t wait; } dq[48];    /* notas corridas en el tiempo (micro) y las repeticiones que faltan */
+    uint8_t luck[BM_TRACKS];          /* CHANCE: la suerte del próximo paso de cada canal, 0..99 */
     uint8_t dq_n;
     uint8_t midi_status, midi_d1, midi_have;                  /* analizador MIDI de entrada (por contexto) */
     uint8_t midi_pc, midi_learn, learn_slot;

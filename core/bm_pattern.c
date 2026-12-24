@@ -635,32 +635,28 @@ int bm_chord_notes(int root, int scale, int degree, int ext, int base_oct, uint8
     return k;
 }
 
-static int quality(int root, int scale, int degree)   /* 0 mayor, 1 menor, 2 dism, 3 aum */
-{
-    uint8_t n[4];
-    bm_chord_notes(root, scale, degree, 0, 3, n);
-    int third = (n[1] - n[0] + 24) % 12, fifth = (n[2] - n[0] + 24) % 12;
-    if (third == 3 && fifth == 6) return 2;
-    if (third == 3) return 1;
-    if (third == 4 && fifth == 8) return 3;
-    return 0;
-}
+/* Los acordes por sus semitonos desde la raíz (bit 0 = la raíz). */
+static const uint16_t CHORD_M[] = {0x091, 0x089, 0x049, 0x111, 0x491, 0x891, 0x489, 0x449, 0x889, 0x911, 0x249, 0x095, 0x08D, 0x08B, 0x04B,
+                                   0x093, 0x115, 0x099, 0x085, 0x0A1, 0x083, 0x0C1, 0x043, 0x061, 0x081, 0x001};
+const char *const bm_chord_q[] = {"", "m", "DIM", "AUG", "7", "M7", "m7", "m7-5", "mM7", "+M7", "DIM7", "9", "m9", "mb9", "db9",
+                                  "b9", "+9", "#9", "S2", "S4", "Sb2", "S+4", "S2", "S4", "5", "", "?"};
+#define CHORD_QN ((int)(sizeof CHORD_M / sizeof *CHORD_M))
+typedef char bm_assert_chords[sizeof bm_chord_q / sizeof *bm_chord_q == sizeof CHORD_M / sizeof *CHORD_M + 1 ? 1 : -1];
 
-void bm_chord_name(int root, int scale, int degree, int ext, char *buf, int cap)
+int bm_chord_id(const uint8_t *n, int cnt)
 {
-    uint8_t n[4];
-    bm_chord_notes(root, scale, degree, 0, 3, n);
-    int qq = quality(root, scale, degree);
-    const char *q = qq == 2 ? "~" : qq == 1 ? "m" : qq == 3 ? "+" : "";
-    const char *x = "";
-    if (ext == 1) {
-        uint8_t m[4]; bm_chord_notes(root, scale, degree, 1, 3, m);
-        int sev = (m[3] - m[0] + 24) % 12;
-        x = (sev == 11) ? "M7" : "7";
-    } else if (ext == 2) x = "9";
-    else if (ext == 3) { q = ""; x = "S2"; }
-    else if (ext == 4) { q = ""; x = "S4"; }
-    snprintf(buf, (size_t)cap, "%s%s%s", bm_note_names[n[0] % 12], q, x);
+    int last = -1, low = 128;
+    for (int i = 0; i < cnt; i++) {                               /* cada nota como raíz, de la más grave a la más aguda */
+        int r = 128;
+        for (int k = 0; k < cnt; k++) if (n[k] > last && n[k] < r) r = n[k];
+        if (r == 128) break;
+        if (low == 128) low = r;
+        uint16_t m = 0;
+        for (int k = 0; k < cnt; k++) m |= (uint16_t)(1u << ((n[k] - r + 132) % 12));
+        for (int q = 0; q < CHORD_QN; q++) if (CHORD_M[q] == m) return q * 12 + r % 12;
+        last = r;
+    }
+    return CHORD_QN * 12 + low % 12;
 }
 
 void bm_note_str(int note, char *buf, int cap)
@@ -670,7 +666,7 @@ void bm_note_str(int note, char *buf, int cap)
 }
 
 /* ------------------------------------------------------------ cuadrícula de acordes */
-const char *const bm_chord_set_names[BM_CHORD_SETS] = {"DIATONIC", "PROGRESSIONS", "NEO SOUL"};
+const char *const bm_chord_set_names[BM_CHORD_SETS] = {"DIATONIC", "PROGRESS", "NEO SOUL"};
 
 static const bm_pad_chord SETS[BM_CHORD_SETS][16] = {
     {{0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, 0}, {5, 0}, {6, 0}, {7, 0},
@@ -684,21 +680,4 @@ static const bm_pad_chord SETS[BM_CHORD_SETS][16] = {
 bm_pad_chord bm_chord_pad(int set, int pad)
 {
     return SETS[(set % BM_CHORD_SETS + BM_CHORD_SETS) % BM_CHORD_SETS][pad & 15];
-}
-
-int bm_chord_function(int degree)
-{
-    int d = (degree % 7 + 7) % 7;
-    if (d == 0 || d == 2 || d == 5) return 0;
-    if (d == 1 || d == 3) return 1;
-    return 2;
-}
-
-void bm_roman(int root, int scale, int degree, int ext, char *buf, int cap)
-{
-    static const char *const UP[7] = {"I", "II", "III", "IV", "V", "VI", "VII"};
-    static const char *const LO[7] = {"i", "ii", "iii", "iv", "v", "vi", "vii"};
-    int d = (degree % 7 + 7) % 7, q = quality(root, scale, degree);
-    const char *x = ext == 1 ? "7" : ext == 2 ? "9" : ext == 3 ? "S2" : ext == 4 ? "S4" : "";
-    snprintf(buf, (size_t)cap, "%s%s%s", q == 0 || q == 3 ? UP[d] : LO[d], q == 2 ? "~" : "", x);
 }

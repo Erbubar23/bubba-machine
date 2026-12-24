@@ -253,16 +253,22 @@ bool bm_seq_holds(const bm_ctx *c, int t, uint8_t note)
     return false;
 }
 
-static int fire_ev(bm_ctx *c, int t, int s, int k, int tps, bool fill)
+/* ¿suena en esta vuelta? La suerte es una por paso: un acorde suena entero o no suena. */
+static bool ev_plays(const bm_ctx *c, const bm_event *ev, int roll, bool fill)
+{
+    if (ev->prob == BM_PROB_FILL) return fill;
+    if (ev->prob == BM_PROB_NOFILL) return !fill;
+    return c->fill || roll < ev->prob;
+}
+
+/* rep: cuál de las repeticiones del paso (REPEAT); la última lleva el resto del largo */
+static int fire_ev(bm_ctx *c, int t, int s, int k, int tps, int rep)
 {
     int i = t - BM_TR_TRACKS;
     const bm_track *tr = &c->pat->trk[t];
     bm_engine *e = &c->eng[t];
     const bm_event *ev = bm_evc(c->pat, t, s, k);
     if (bm_event_empty(ev) || tr->mute || live_now(c, t, ev->note)) return 0;
-    if (ev->prob == BM_PROB_FILL) { if (!fill) return 0; }
-    else if (ev->prob == BM_PROB_NOFILL) { if (fill) return 0; }
-    else if (!c->fill && ev->prob < 100 && (bm_xorshift32(&c->rng) % 100u) >= ev->prob) return 0;
     motion_locks(c, t, s);
     for (int j = 0; j < 4; j++)
         if (ev->lk[j] != BM_LOCK_NONE) e->vt->set_macro(e, (uint8_t)(BM_MACRO_LOCK | j), ev->lk[j]);
@@ -280,29 +286,41 @@ static int fire_ev(bm_ctx *c, int t, int s, int k, int tps, bool fill)
     int l = ev->len & BM_LEN_MASK;
     if (l < 1) l = 1;
     c->gate[i][k].note = ev->note;
-    c->gate[i][k].tie = (ev->len & BM_LEN_TIE) ? 1 : 0;
+    int nr = bm_ev_reps(ev);
+    c->gate[i][k].tie = (ev->len & BM_LEN_TIE) && rep >= nr - 1 ? 1 : 0;
     int ticks = c->gate[i][k].tie ? l * tps + tps / 2 : l * tps - 4;
     if (!c->gate[i][k].tie && ev->gate >= 10 && ev->gate < 100) ticks = (l - 1) * tps + bm_clampi(tps * ev->gate / 100, 2, tps - 2);
+    if (nr > 1) ticks = rep < nr - 1 ? tps / nr - 1 : ticks - rep * (tps / nr);
     c->gate[i][k].ticks = (uint16_t)(ticks > 1 ? ticks : 1);
     return 1;
 }
 
-static void dq_push(bm_ctx *c, int t, int s, int k, int wait, bool fill)
+static int fire_first(bm_ctx *c, int t, int s, int k, int tps);
+
+static void dq_push(bm_ctx *c, int t, int s, int k, int wait, int rep)
 {
-    if (c->dq_n >= 32 || wait <= 0) { if (wait <= 0) fire_ev(c, t, s, k, bm_track_tps(c, t), fill); return; }
+    if (wait <= 0) { fire_first(c, t, s, k, bm_track_tps(c, t)); return; }
+    if (c->dq_n >= sizeof c->dq / sizeof *c->dq) return;
     c->dq[c->dq_n].t = (uint8_t)t; c->dq[c->dq_n].s = (uint8_t)s; c->dq[c->dq_n].k = (uint8_t)k;
-    c->dq[c->dq_n].fill = fill; c->dq[c->dq_n].wait = (uint8_t)wait;
+    c->dq[c->dq_n].rep = (uint8_t)rep; c->dq[c->dq_n].wait = (uint8_t)wait;
     c->dq_n++;
+}
+
+static int fire_first(bm_ctx *c, int t, int s, int k, int tps)
+{
+    int fired = fire_ev(c, t, s, k, tps, 0), nr = bm_ev_reps(bm_evc(c->pat, t, s, k));
+    if (nr > 1) dq_push(c, t, s, k, tps / nr, 1);
+    return fired;
 }
 
 static void dq_tick(bm_ctx *c)
 {
     for (int i = 0; i < c->dq_n;) {
-        if (--c->dq[i].wait == 0) {
-            int t = c->dq[i].t;
-            if (fire_ev(c, t, c->dq[i].s, c->dq[i].k, bm_track_tps(c, t), c->dq[i].fill)) c->st.trig[t]++;
-            c->dq[i] = c->dq[--c->dq_n];
-        } else i++;
+        if (--c->dq[i].wait) { i++; continue; }
+        int t = c->dq[i].t, tps = bm_track_tps(c, t), nr = bm_ev_reps(bm_evc(c->pat, t, c->dq[i].s, c->dq[i].k));
+        if (fire_ev(c, t, c->dq[i].s, c->dq[i].k, tps, c->dq[i].rep)) c->st.trig[t]++;
+        if (++c->dq[i].rep < nr) { c->dq[i].wait = (uint8_t)(tps / nr); i++; }
+        else c->dq[i] = c->dq[--c->dq_n];
     }
 }
 
@@ -313,16 +331,17 @@ static void fire_syn(bm_ctx *c, int t, uint32_t n, int tps, bool fill)
     int master = bm_master_steps(&c->pat->meta) * BM_TICKS_STEP;
     uint32_t n1 = master && (n + 1) * (uint32_t)tps >= (uint32_t)master ? 0 : n + 1;   /* el maestro vuelve a 0 */
     int s = (int)(n % (uint32_t)len), s1 = (int)(n1 % (uint32_t)len);
-    int fired = 0;
+    int fired = 0, roll = c->luck[t];
+    c->luck[t] = (uint8_t)(bm_xorshift32(&c->rng) % 100u);
     for (int k = 0; k < BM_EVENTS; k++) {
         const bm_event *ev = bm_evc(c->pat, t, s, k);
-        if (bm_event_empty(ev) || ev->micro < 0) continue;     /* las adelantadas ya se pusieron en cola */
-        if (ev->micro > 0) dq_push(c, t, s, k, ev->micro, fill);
-        else fired |= fire_ev(c, t, s, k, tps, fill);
+        if (bm_event_empty(ev) || ev->micro < 0 || !ev_plays(c, ev, roll, fill)) continue;   /* las adelantadas ya se pusieron en cola */
+        if (ev->micro > 0) dq_push(c, t, s, k, ev->micro, 0);
+        else fired |= fire_first(c, t, s, k, tps);
     }
     for (int k = 0; k < BM_EVENTS; k++) {                      /* las del paso siguiente que van antes */
         const bm_event *ev = bm_evc(c->pat, t, s1, k);
-        if (!bm_event_empty(ev) && ev->micro < 0) dq_push(c, t, s1, k, tps + ev->micro, fill);
+        if (!bm_event_empty(ev) && ev->micro < 0 && ev_plays(c, ev, c->luck[t], fill)) dq_push(c, t, s1, k, tps + ev->micro, 0);
     }
     if (fired) c->st.trig[t]++;
 }

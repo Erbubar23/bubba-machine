@@ -40,7 +40,7 @@ typedef enum {
 enum { HOME_MIX, HOME_PATS, HOME_MORPH, HOME_PAGES };        /* las páginas de HOME (HOME otra vez: la siguiente) */
 enum { BXP_MAIN, BXP_SEQ, BXP_FX, BXP_ENV, BXP_LFO, BXP_EDIT, BXP_GLO, BXP_ARP, BXP_SCL, BXP_N };   /* SCL: el BB-303 (ACCENT / SLIDE por paso) */
 enum { BXE_OP1, BXE_OP6 = 5, BXE_PIT, BXE_GLO, BXE_N };   /* qué edita EDIT: un operador, el pitch EG o lo global */
-#define BM_HEARD 48                              /* notas que recuerda KEEP */
+#define BM_HEARD 64                              /* notas que recuerda KEEP */
 typedef struct {
     uint8_t page;                 /* BXP_* */
     uint8_t sub[BXP_N];           /* la página de cada botón (SELECT) */
@@ -51,7 +51,8 @@ typedef struct {
     uint8_t cnt;                  /* PLAY está contando el compás de entrada: REC empieza con el 1 */
     uint8_t step;                 /* SEQ, paso a paso (REC parado): el paso que se escribe */
     uint8_t chord, nslot;         /* paso a paso: hay teclas del paso apretadas y cuántas notas lleva */
-    uint8_t lay;                  /* SEQ, los pasos: qué ponen las blancas (0 la nota, 1 ACCENT, 2 GLIDE) */
+    uint8_t lay;                  /* SEQ, los pasos: qué ponen las blancas (0 la nota, 1 ACCENT, 2 GLIDE; en los cuadros, 3 REPEAT, 4 CHANCE) */
+    uint8_t cp, cb;               /* acordes: el elegido (0-15) y desde cuál muestran las negras de SEQ (0 u 8) */
     uint8_t deg;                  /* y la nota elegida: el grado de la escala de las negras 1 a 8 */
     uint8_t hk, hstep, hused;     /* la blanca sostenida + 1, su paso, y si ya se usó (no lo borra al soltar) */
     uint8_t szoom, sbars;         /* Slicer: el zoom de la onda (0..3) y los compases que graba SAMPLE (1, 2 o 4) */
@@ -200,7 +201,7 @@ typedef struct bm_app {
     uint32_t step_t0;
     uint8_t keys_down[BM_KEYS];
     uint8_t key_notes[BM_KEYS][4], key_nn[BM_KEYS], key_trk[BM_KEYS];
-    int8_t key_rec_step[BM_KEYS], key_rec_slot[BM_KEYS], key_rec_micro[BM_KEYS];
+    int8_t key_rec_step[BM_KEYS], key_rec_slot[BM_KEYS][4], key_rec_micro[BM_KEYS];
     uint32_t key_rec_tick[BM_KEYS];
     uint32_t key_rec_bt[BM_KEYS];   /* btick al grabarla: lo que se sostuvo (rtick vuelve a 0 con el maestro) */
     uint8_t rec_vel;              /* la fuerza de la última nota tocada: 127 se graba con ACCENT */

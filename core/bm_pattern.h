@@ -22,7 +22,7 @@ typedef struct {
     uint8_t len;       /* bits 0-6 largo en pasos (1..127); bit 7 = TIE/GLIDE */
     uint8_t prob;      /* 0..100 %, o BM_PROB_FILL / BM_PROB_NOFILL */
     uint8_t lk[4];     /* P-Locks de las 4 macros; 0xFF = valor del canal */
-    uint8_t gate;      /* REC expresivo: 0 = el último paso entero; 10..99 = % del último paso que suena */
+    uint8_t gate;      /* REC expresivo: 0 = el último paso entero; 10..99 = % del último paso que suena; 102..104 = se repite 2 a 4 veces en el paso */
     int8_t micro;      /* REC expresivo: ticks antes (-) o después (+) del paso; -11..11 a 96 PPQN */
 } bm_event;
 
@@ -30,6 +30,7 @@ typedef struct {
 #define BM_LOCK_NONE   0xFFu
 #define BM_LEN_TIE     0x80u
 #define BM_LEN_MASK    0x7Fu
+#define BM_GATE_REP    100u    /* gate = BM_GATE_REP + veces */
 #define BM_PROB_FILL   120u    /* solo suena en el fill */
 #define BM_PROB_NOFILL 121u    /* no suena en el fill */
 #define BM_VEL_GHOST   50u
@@ -136,7 +137,8 @@ typedef struct {
     uint8_t drive;         /* HOME FX > CHANNEL K1: soft-clip mono del canal (0 = apagado, no cuesta nada) */
     uint8_t bfx_off;       /* HOME FX > CHANNEL K4: 1 = el BEAT FX (y el PUNCH) no toca este canal (0 = sí, como siempre) */
     uint8_t qfree;         /* PLAY+REC: lo que se deja sin cuantizar, 0 = 100 % (de fábrica), 1 = 75, 2 = 50, 3 = 25 % */
-    uint8_t rsv[3];
+    uint8_t chd;           /* notas, teclas de acordes: bit 0 prendidas, bits 1-2 el juego, bits 3-4 la inversión */
+    uint8_t rsv[2];
 } bm_track;
 
 /* ------------------------------------------------------------ metadatos: 64 bytes */
@@ -213,6 +215,7 @@ int  bm_trk_len(const bm_pattern *p, int t, int lane);
 
 void bm_event_clear(bm_event *e);
 bool bm_event_empty(const bm_event *e);
+static inline int bm_ev_reps(const bm_event *e) { return e->gate >= BM_GATE_REP + 2u && e->gate <= BM_GATE_REP + 4u ? e->gate - (int)BM_GATE_REP : 1; }
 void bm_track_defaults(bm_track *t, int track);
 void bm_tr_defaults(bm_tr *tr);
 void bm_pattern_init(bm_pattern *p);
@@ -273,7 +276,9 @@ extern const char *const bm_scale_names[BM_SCALES];
 int  bm_scale_len(int scale);
 int  bm_scale_note(int root, int scale, int degree, int base_oct);
 int  bm_chord_notes(int root, int scale, int degree, int ext, int base_oct, uint8_t out[4]);
-void bm_chord_name(int root, int scale, int degree, int ext, char *buf, int cap);
+/* el nombre de unas notas: tipo * 12 + raíz (bm_chord_q[tipo]; el último, "?", es que no se reconoce) */
+int  bm_chord_id(const uint8_t *n, int cnt);
+extern const char *const bm_chord_q[];
 extern const char *const bm_note_names[12];
 void bm_note_str(int note, char *buf, int cap);
 
@@ -282,7 +287,5 @@ void bm_note_str(int note, char *buf, int cap);
 extern const char *const bm_chord_set_names[BM_CHORD_SETS];
 typedef struct { uint8_t degree, ext; } bm_pad_chord;
 bm_pad_chord bm_chord_pad(int set, int pad);
-int  bm_chord_function(int degree);           /* 0 reposo, 1 preparación, 2 tensión */
-void bm_roman(int root, int scale, int degree, int ext, char *buf, int cap);
 
 #endif

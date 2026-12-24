@@ -686,12 +686,12 @@ void app_rec_at(bm_app *a, int k, int t, const uint8_t *notes, int n, uint32_t r
     mach_rec_note(a, t, rt, bt);
     a->key_rec_tick[k] = rt;
     a->key_rec_bt[k] = bt;
-    a->key_rec_slot[k] = -1;
+    memset(a->key_rec_slot[k], -1, sizeof a->key_rec_slot[k]);
     a->rec_steps |= 1ull << s;                                   /* esta pasada: se ve en rojo */
     uint8_t busy = 0;                                            /* las casillas de las teclas que siguen apretadas */
     for (int k2 = 0; k2 < BM_KEYS; k2++)
-        if (k2 != k && a->keys_down[k2] && a->key_trk[k2] == t && a->key_rec_step[k2] >= 0 && a->key_rec_slot[k2] >= 0)
-            busy |= (uint8_t)(1u << a->key_rec_slot[k2]);
+        if (k2 != k && a->keys_down[k2] && a->key_trk[k2] == t && a->key_rec_step[k2] >= 0)
+            for (int i = 0; i < 4; i++) if (a->key_rec_slot[k2][i] >= 0) busy |= (uint8_t)(1u << a->key_rec_slot[k2][i]);
     /* Reescribe: lo que había en el paso se borra la primera vez que lo tocas en esta vuelta; lo que
      * tocas otra vez en la misma vuelta (un acorde) se suma. Lo que no tocas sigue como estaba. */
     uint8_t gone = 0;
@@ -720,7 +720,8 @@ void app_rec_at(bm_app *a, int k, int t, const uint8_t *notes, int n, uint32_t r
         ev.note = notes[i]; ev.len = 1; ev.micro = (int8_t)micro;
         if (a->rec_vel >= 127) ev.vel = BM_VEL_ACC;                 /* BB-303: LFO sostenido */
         app_push_ev(a, t, s, slot, &ev);
-        if (a->key_rec_slot[k] < 0) a->key_rec_slot[k] = (int8_t)slot;
+        a->key_rec_slot[k][i] = (int8_t)slot;
+        busy |= (uint8_t)(1u << slot);                           /* la que sigue del acorde, en otra */
     }
     app_edited(a);
 }
@@ -761,7 +762,7 @@ static void play_notes(bm_app *a, int k, int t, const uint8_t *notes, int n, int
     /* para KEEP: lo que se toca; en la rejilla, las negras que solo eligen no cuentan */
     bool played = app_kind(a, t) == KIND_NOTE ? a->view == V_MACH && !a->pat.trk[t].arp_mode && !mach_steps(a)
                                               : bm_is_grid(&a->pat, t) && (a->view != V_CH || a->layer);
-    if (n > 0 && !a->rec && played) mach_heard(a, k, t, notes[0], vel);
+    for (int i = 0; i < n && !a->rec && played; i++) mach_heard(a, k, t, notes[i], vel);
     if (a->rec && app_playing(a) && !seq_page(a)) {
         if (bm_is_grid(&a->pat, t)) rec_tr(a, t, notes[0] & 15);
         else if (a->ctx.st.loop_mode[t - 2] == LOOP_OFF && !a->pat.trk[t].arp_mode) rec_syn(a, k, t, notes, n);   /* con ARP graba el arpegiador */
@@ -1129,7 +1130,7 @@ static void key_release(bm_app *a, int k, int w, int b)
                 else app_push(a, CMD_NOTE_OFF, (uint8_t)t, a->key_notes[k][i], 0);
             }
         }
-        if (a->key_rec_step[k] >= 0 && a->key_rec_slot[k] >= 0 && app_kind(a, t) == KIND_NOTE) {
+        if (a->key_rec_step[k] >= 0 && app_kind(a, t) == KIND_NOTE) {
             int tps = bm_speed_tps[a->pat.trk[t].speed % SPD_COUNT];
             int s = a->key_rec_step[k];
             uint32_t held = a->ctx.st.btick - app_lag_ticks(a) - a->key_rec_bt[k];   /* lo que la sostuviste, en ticks (btick no vuelve a 0 con el maestro) */
@@ -1147,24 +1148,18 @@ static void key_release(bm_app *a, int k, int w, int b)
                         break;
                     }
             }
-            int hit = 0;
-            for (int e = 0; e < BM_EVENTS; e++) {
-                bm_event ev = *bm_evc(&a->pat, t, s, e);
-                for (int i = 0; i < a->key_nn[k]; i++)
-                    if (!bm_event_empty(&ev) && ev.note == a->key_notes[k][i]) {
-                        ev.len = (uint8_t)(steps | tie); ev.gate = (uint8_t)gate;
-                        app_push_ev(a, t, s, e, &ev);
-                        hit = 1;
-                    }
-            }
-            /* Toque muy corto antes de que el audio drene CMD_SET_EVENT: reenvía la nota con su largo/gate */
-            if (!hit && a->key_rec_slot[k] >= 0 && a->key_rec_slot[k] < BM_EVENTS) {
-                bm_event ev;
-                bm_event_clear(&ev);
-                ev.note = a->key_notes[k][0];
-                ev.vel = a->rec_vel >= 127 ? BM_VEL_ACC : BM_VEL_NORMAL;
-                ev.len = (uint8_t)(steps | tie); ev.gate = (uint8_t)gate; ev.micro = a->key_rec_micro[k];
-                app_push_ev(a, t, s, a->key_rec_slot[k], &ev);
+            for (int i = 0; i < a->key_nn[k]; i++) {
+                int slot = a->key_rec_slot[k][i];
+                if (slot < 0) continue;
+                bm_event ev = *bm_evc(&a->pat, t, s, slot);
+                if (bm_event_empty(&ev) || ev.note != a->key_notes[k][i]) {   /* toque muy corto: el audio todavía no aplicó la nota */
+                    bm_event_clear(&ev);
+                    ev.note = a->key_notes[k][i];
+                    ev.vel = a->rec_vel >= 127 ? BM_VEL_ACC : BM_VEL_NORMAL;
+                    ev.micro = a->key_rec_micro[k];
+                }
+                ev.len = (uint8_t)(steps | tie); ev.gate = (uint8_t)gate;
+                app_push_ev(a, t, s, slot, &ev);
             }
         }
         a->key_nn[k] = 0;

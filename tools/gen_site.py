@@ -19,7 +19,7 @@ SITE = 'https://erbubar23.github.io/bubba-machine/'
 def read_version():
     cfg = open(os.path.join(ROOT, 'core', 'bm_config.h'), encoding='utf-8').read()
     m = re.search(r'#define\s+BM_VERSION_STR\s+"([^"]+)"', cfg)
-    return m.group(1) if m else '0.11.0-beta'
+    return m.group(1) if m else '0.12.0-beta'
 
 
 VERSION = read_version()
@@ -71,7 +71,7 @@ TXT = {
         'foot': 'Bubba Machine %s · GPL-3.0-or-later · M-VAVE and FM-1 are trademarks of their respective owners; this project is not affiliated with M-VAVE.',
     },
 }
-IMAGES = ['00-home', '02-seq-tr', '81-b303-panel', '83-bmini-filter', '80-bx7-main', '85-bittal-osc1', '84-buno-dco', '90-slicer-trim']
+IMAGES = ['00-home']      # las de la portada (web/img/pad-*.png) y og.png se guardan ahí mismo
 
 BY_SRC = {os.path.normpath(p[2]): (lang, p[0]) for _, _, d in PAGES for lang, p in d.items()}
 

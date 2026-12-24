@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bubba Machine 0.10 — Manual · Bubba Machine</title>
+<title>Bubba Machine 0.12 — Manual · Bubba Machine</title>
 <link rel="alternate" hreflang="es" href="https://erbubar23.github.io/bubba-machine/docs/manual.html">
 <link rel="alternate" hreflang="en" href="https://erbubar23.github.io/bubba-machine/en/docs/manual.html">
 <link rel="icon" href="../../icon.png">
@@ -45,244 +45,203 @@
     <a href="../../docs/memoria.html">Memory budget (ES)</a>
     <a href="../../docs/diseno-0-2.html">Design 0.2 (ES)</a></aside>
   <main class="doc">
-<h1 id="bubba-machine-010-manual">Bubba Machine 0.10 — Manual</h1>
-<p>Bubba Machine turns the FM-1 into a live groovebox with <strong>six channels</strong>, each one a machine named after the one that inspired it. The drums (<strong>BR-8</strong>, always T1) and the pad sampler (<strong>BP-1</strong>, the Slicer, always T6) are fixed; <strong>T2-T5 choose their instrument</strong> among <strong>BB-303</strong> (the TB-303), <strong>B-MINI</strong> (Minimoog), <strong>BUNO-6</strong> (Juno-6), <strong>BITTAL</strong> (wavetable, Vital) and <strong>BX-7</strong> (6-operator FM, the FM-1's own engine). HOME is the <strong>BX-1</strong> mixer: patterns, channels, mutes and scenes on the keys.</p>
-<p><strong>The goal is a hi-fi machine:</strong> every machine and the mix are computed live at 44.1 kHz / 24-bit in floating point, and each machine has its own engine modeled on the real one. See <a href="audio.html">Audio quality</a>.</p>
-<blockquote><p>The names recall famous machines (TR-8, TB-303, Minimoog, Juno-6, Vital, DX7, MX-1), but Bubba Machine has no relation to their brands or makers.</p></blockquote>
-<p><strong>Every machine is its own instrument.</strong> On HOME you are at the mixer: you launch patterns, mute, solo, launch scenes and mix. Enter a channel and <strong>the whole FM-1 belongs to that machine</strong>: its buttons are that machine's menus and its knobs are its panel. <strong>HOME is the way out</strong>: a tap always takes you back to the mixer.</p>
-<blockquote><p><strong>The screen is in English.</strong> Names that appear on screen are written here in CAPITALS exactly as you will see them. Other languages are packs you load from the <a href="../../control.html?lang=en">control platform</a> (see <a href="#screen-language">Screen language</a>).</p></blockquote>
-<blockquote><p><strong>First boot of 0.10:</strong> the pattern format changed, so the saved patterns are erased <strong>once</strong> and the three factory patterns are loaded (see <a href="#factory-patterns">Factory patterns</a>). Takes, your sounds and the settings are kept. Until v1 an update may erase what you saved.</p></blockquote>
-<h2 id="how-the-buttons-work">How the buttons work</h2>
-<ul><li>
-<strong>Menu buttons open their page with one press.</strong> Pressed again, a menu with several pages goes to its <strong>next page, in a circle</strong> (it does not exit); a menu with one page goes back to the machine's main page. Another menu, or HOME, leaves it. Holding a menu button does the same as a press.
-</li><li>
-<strong>Hold 2 s</strong> only on three buttons: <strong>HOME</strong> (SYSTEM), <strong>SAVE</strong> (quick save) and <strong>REC</strong> (clear the channel). A ring fills at the top with the name of what it does.
-</li><li>
-<strong>SELECT never turns pages.</strong> It moves a cursor where there is one (the channel, a step, a row, a block of 16 steps, an FX slot).
-</li><li>
-<strong>No help text on screen.</strong> The screen names what each key and knob does; how to use it is in this manual.
-</li><li>
-<strong>A control with nothing to do here does nothing</strong>, and its light is off.
-</li></ul>
-<h2 id="the-lights">The lights</h2>
-<p>The FM-1's lights are white only: they never say <em>what</em> a key or button does (the screen does), only its state. The same levels mean the same thing on every screen:</p>
-<div class="tbl"><table><thead><tr><th>Light</th><th>Keys</th><th>Buttons</th></tr></thead><tbody><tr><td><strong>Off</strong></td><td>Does nothing here: no function, an empty pattern or instrument, outside the length</td><td>Does nothing on this screen</td></tr><tr><td><strong>Dim</strong></td><td>Available but empty, or has something but is silenced (a muted instrument or channel)</td><td>Available</td></tr><tr><td><strong>Medium</strong></td><td>Has something and will play: an instrument with steps, a saved pattern or scene, the root note</td><td>—</td></tr><tr><td><strong>On</strong></td><td>Selected, held, active now, or <strong>a flash on every hit</strong></td><td>Where you are, or a state that stays (octave shifted, REC on)</td></tr><tr><td><strong>Blink</strong></td><td>The playhead, or something queued (a pattern, a scene)</td><td>HOME when a pattern or scene is queued and you are not on the mixer; SAVE while a save waits for STOP</td></tr><tr><td><strong>Breath</strong></td><td>A step with a P-Lock</td><td>The layer that is open, REC armed, SAVE with unsaved changes, PLAY waiting for external clock</td></tr></tbody></table></div>
-<p><strong>PLAY</strong> flashes on with the first beat of each bar and medium on the other beats. On the screen's key strip, an off key has a dark name, dim has a grey name with a border, medium a white name and on is filled.</p>
-<h2 id="the-knobs">The knobs</h2>
-<div class="tbl"><table><thead><tr><th>Knob</th><th>On HOME (the mixer)</th><th>Inside a machine</th></tr></thead><tbody><tr><td><strong>SELECT</strong></td><td>The <strong>cursor</strong>: picks the channel, top to bottom and around</td><td>A cursor where the page has one (the step on SEQ, a block of 16 steps on SCL, the FX slot on the BX-7)</td></tr><tr><td><strong>ALGORITHM</strong></td><td>The <strong>tempo</strong> (BPM)</td><td>The machine's main control (table below)</td></tr><tr><td><strong>PRESETS</strong></td><td>The cursor channel's <strong>sound</strong>: the kit, the preset, or the take of the selected pad</td><td>The sound: kit, preset, or the selected pad's take</td></tr><tr><td><strong>K1-K4</strong></td><td>The cursor channel as a mixer strip: <strong>VOLUME</strong> · <strong>FILTER</strong> (DJ: left low-pass, right high-pass) · <strong>DELAY</strong> · <strong>REVERB</strong> (the sends)</td><td>What the screen shows</td></tr></tbody></table></div>
-<p><strong>ALGORITHM inside a machine:</strong></p>
-<div class="tbl"><table><thead><tr><th>Machine</th><th>ALGORITHM</th><th>OCT held + ALGORITHM</th></tr></thead><tbody><tr><td>BR-8</td><td>The instrument (a box shows its number and name; it is picked a moment later)</td><td>—</td></tr><tr><td>BP-1</td><td>The pad</td><td>—</td></tr><tr><td>BB-303</td><td>ACCENT</td><td>TUNING</td></tr><tr><td>B-MINI</td><td>CUTOFF</td><td>—</td></tr><tr><td>BUNO-6</td><td>FREQ (the filter)</td><td>—</td></tr><tr><td>BITTAL</td><td>CUTOFF</td><td>—</td></tr><tr><td>BX-7</td><td>The algorithm, 1 to 32</td><td>TRANSPOSE ±12</td></tr></tbody></table></div>
-<p><strong>Each knob is drawn once.</strong> Where the screen shows a machine's panel (or a list of four settings), the four dials at the bottom are not drawn again: the active knobs are in color, the rest grey. Elsewhere, the bottom strip shows K1-K4 as four dials with their value and name.</p>
-<p><strong>The big knobs say what they do:</strong> the bottom line reads <strong>SEL · ALG · PRE</strong> with their job on that screen (for example SEL TRACK · ALG BPM · PRE KIT on HOME), and "-" when the knob does nothing there.</p>
-<p><strong>How they feel:</strong></p>
-<ul><li>
-<strong>Turning fast speeds up</strong> continuous values (BPM, cutoff, start); <strong>lists move one item per click</strong>, never skipping.
-</li><li>
-<strong>On/off settings:</strong> right = on (or next), left = off. They don't wrap around.
-</li><li>
-<strong>The DJ filter stops at the center</strong> (OPEN) for two clicks, so it is easy to find.
-</li><li>
-Turning K1-K4 shows the name and value on the top line, without covering the screen; on a panel you see the knob itself move. The big box is for SELECT, ALGORITHM, PRESETS and the tempo.
-</li></ul>
-<h2 id="the-screen">The screen</h2>
-<p>Four strips, always in the same place:</p>
+<h1 id="bubba-machine-012-manual">Bubba Machine 0.12 — Manual</h1>
+<p>Bubba Machine turns the FM-1 into a groovebox in the spirit of an MPC or a Maschine: you chop, play, sequence and build the track on <strong>six tracks</strong>, each with its own machine. T1 is always the <strong>BR-8</strong> drums and T6 the <strong>BP-1</strong> sampler; T2 to T5 pick among eight more.</p>
+<blockquote><p>Names in CAPITALS appear on screen exactly like that. The screen is in English; Spanish is a <a href="#screen-language">language pack</a>.</p></blockquote>
+<blockquote><p><strong>Coming from 0.10 or older:</strong> the first start erases the saved patterns and scenes <strong>once</strong> and writes nine factory patterns. Takes, your own sounds and the settings are kept. Until v1 any update may erase what you saved.</p></blockquote>
+<h2 id="five-minutes">Five minutes</h2>
 <ol><li>
-<strong>Header:</strong> where you are (<strong>BX-1</strong> on the mixer; inside a channel its machine, with "&lt;": HOME goes back), PLAY/REC, the pattern (<strong>A01</strong>), bar.beat, the active scene and the tempo in yellow.
-<ul><li>
-A queued pattern reads <strong>A01&gt;A03</strong>, with 4 blocks counting the beats to the change. A queued scene reads <strong>&gt;B</strong>.
+Switch on and press <strong>PLAY</strong>: pattern 1 plays.
 </li><li>
-<strong>Six tiny cells</strong> show the channels: their color = playing, red = muted, white = a hit, outline = solo.
+On HOME, tap the <strong>white keys 1-9</strong> to change pattern. While playing, the change lands at the end of the bar.
 </li><li>
-With external clock, <strong>EXT</strong> (or a red <strong>EXT?</strong> with no clock coming in) instead of BPM. A <strong>green dot</strong> = autosaved; <strong>CPU!</strong> only if the audio does not keep up.
+Tap the <strong>white keys 11-16</strong> to mute and unmute tracks T1 to T6.
 </li><li>
-The 2 s ring with what it does (SYSTEM, QUICK SAVE, CLEAR T3, DELETE SCENE A), and the battery.
-</li></ul>
+Tap a <strong>black key 1-6</strong> to enter a machine. The whole FM-1 is now that instrument. <strong>HOME</strong> takes you back.
 </li><li>
-<strong>Viewport:</strong> what each screen shows. Inside a machine, the page name at the top left (for example <strong>PANEL 1/2</strong>, <strong>FX 2/2 DELAY REVERB</strong>, <strong>TRIM 1/2</strong>) and its sound on the right. A layer opened on the drums says <strong>LATCHED</strong> and the sound page (<strong>OCT 1-8</strong> or <strong>OCT 9-16</strong>).
+Inside a synth, press <strong>SCL</strong> twice: every white key is now a chord of the scale.
 </li><li>
-<strong>Keyboard:</strong> the 11 black and 16 white keys with what each one does and the same state as its light. On the mixer: 01-09, T1-T6, M1-M6 and A-D. On the step sequencers the white keys are the 16 steps. Short fixed names: drums BD, SD, CH, OH, CP...; pads P1-P16; &lt; / &gt; = bar; RPT = repeat.
-</li><li>
-<strong>SEL · ALG · PRE:</strong> what the three big knobs do here.
+Press <strong>REC</strong> and play. Press <strong>SEQ</strong> to see and edit what you recorded.
 </li></ol>
-<p>The palette: blue-black background, <strong>cyan</strong> for what is active, <strong>amber</strong> for values and the playing step, <strong>red</strong> for REC and mutes, <strong>green</strong> for long notes and slides.</p>
-<h2 id="the-buttons">The buttons</h2>
-<div class="tbl"><table><thead><tr><th>Button</th><th>On HOME</th><th>Inside a machine</th><th>2 s</th></tr></thead><tbody><tr><td><strong>HOME</strong></td><td>Stays on the mixer (and leaves PLAY/REC)</td><td>Back to the mixer</td><td>SYSTEM</td></tr><tr><td><strong>PLAY</strong></td><td>Play / stop</td><td>Play / stop (with REC armed it also starts recording)</td><td>—</td></tr><tr><td><strong>REC</strong></td><td>Opens <strong>PLAY/REC</strong> already recording; in PLAY/REC, REC on / off</td><td>Note machines: record (see <a href="#recording-like-sloop">Recording</a>); BP-1: record the pads you play</td><td><strong>Clear the cursor channel at once</strong>, playing or stopped</td></tr><tr><td><strong>SAVE</strong></td><td>The SAVE screen</td><td>The SAVE screen</td><td>Quick save</td></tr><tr><td><strong>GLO</strong></td><td>The mixer GLO (machines, tempo and scale, master FX)</td><td>The machine's GLO</td><td>—</td></tr><tr><td><strong>SEQ, EDIT, ENV, LFO, FX, SCL, ARP</strong></td><td>Enter the cursor channel's machine on that page (only the ones that machine has)</td><td>That machine's menus (see each machine)</td><td>—</td></tr><tr><td><strong>OCT − / +</strong></td><td>Nothing (in PLAY/REC: octave, or soft / hard hits on the drums)</td><td>The octave (note machines) or the sound page (step sequencers)</td><td>—</td></tr></tbody></table></div>
+<h2 id="the-rules">The rules</h2>
+<ul><li>
+<strong>A menu button</strong> opens its page. The same button again opens the next page, in a circle.
+</li><li>
+<strong>HOME</strong> always goes back to the mixer.
+</li><li>
+<strong>SELECT</strong> picks what you are working on: the track on HOME, the step on SEQ, or the row that K1-K4 move.
+</li><li>
+<strong>ALGORITHM</strong> is the main control: the tempo on HOME, the instrument on the drums, the pad on the sampler, the filter or its equivalent on the synths.
+</li><li>
+<strong>PRESETS</strong> changes the sound: the kit, the preset or the take.
+</li><li>
+<strong>Hold 2 s:</strong> HOME = SYSTEM, SAVE = quick save, REC = clear the track.
+</li><li>
+<strong>Hold GLO:</strong> a quick guide for the page you are on.
+</li><li>
+The bottom of the screen names the 27 keys and says what the three big knobs do.
+</li></ul>
+<p><strong>The lights</strong> are white only. Off = nothing here. Dim = available. Medium = has something. On = selected or sounding. Blink = the playhead, or something waiting to start.</p>
 <h2 id="home-the-mixer">HOME: the mixer</h2>
 <p></p>
-<p>HOME is a machine of its own, <strong>BX-1</strong>. One row per channel with its machine, its sequence (pulses for hits, green blocks for long notes), LP or HP when its filter is on, its volume and its peak. Channels appear in this order:</p>
-<div class="tbl"><table><thead><tr><th>Screen</th><th>Machine (factory)</th><th>Can be</th></tr></thead><tbody><tr><td><strong>T1</strong></td><td>BR-8</td><td>fixed</td></tr><tr><td><strong>T2</strong></td><td>BB-303</td><td>BB-303, B-MINI, BUNO-6, BITTAL or BX-7</td></tr><tr><td><strong>T3</strong></td><td>B-MINI</td><td>the same</td></tr><tr><td><strong>T4</strong></td><td>BUNO-6</td><td>the same</td></tr><tr><td><strong>T5</strong></td><td>BITTAL</td><td>the same</td></tr><tr><td><strong>T6</strong></td><td>BP-1 (the Slicer)</td><td>fixed</td></tr></tbody></table></div>
-<p><strong>Keys on the mixer:</strong></p>
-<div class="tbl"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td><strong>White 1-9</strong></td><td>Patterns <strong>01-09</strong>. Chosen when you let go: playing, it <strong>changes at the end of the bar</strong> (blink = queued); stopped, it loads at once (and the one you leave is saved if it changed). On = playing, medium = saved, off = empty</td></tr><tr><td><strong>White 10</strong></td><td>Nothing: a gap so you don't change pattern by mistake</td></tr><tr><td><strong>White 11-16</strong></td><td>Channels <strong>T1-T6</strong>. Tap = move the cursor there. Tap the cursor's channel again = <strong>PLAY/REC</strong> (below). On = the cursor, medium = has steps (it flashes with each hit), dim = empty</td></tr><tr><td><strong>Black 1-6</strong></td><td>Mute T1-T6 (at once). <strong>Hold = solo</strong> while you hold it; tap other mute keys meanwhile to add them to the solo. Let go of the first one and the mutes are back as before</td></tr><tr><td><strong>Black 7</strong></td><td>Nothing</td></tr><tr><td><strong>Black 8-11</strong></td><td><strong>Scenes A-D</strong> of this pattern (see <a href="#scenes">Scenes</a>)</td></tr></tbody></table></div>
-<p><strong>Knobs:</strong> SELECT = cursor, ALGORITHM = BPM, PRESETS = the cursor's sound, K1-K4 = <strong>VOLUME</strong> (the same as each machine's VOLUME), <strong>FILTER</strong>, <strong>DELAY</strong> and <strong>REVERB</strong>.</p>
-<p><strong>Entering a machine:</strong> put the cursor on the channel and press one of its menu buttons: you enter on that page. Each machine lists its buttons below.</p>
-<h3 id="playrec-play-any-channel-from-the-mixer">PLAY/REC: play any channel from the mixer</h3>
-<p></p>
-<p>Tap the cursor's channel key again (or press <strong>REC</strong>, which enters already recording) and <strong>the keys stop being the mixer: they play that machine</strong> without entering it. The viewport shows the channel as a piano roll, with <strong>PLAY T2 BB-303</strong> (or <strong>REC ...</strong> in red) at the top. <strong>HOME</strong> gives the keys back to the mixer.</p>
+<div class="tbl"><table><thead><tr><th>Keys</th><th>What they do</th></tr></thead><tbody><tr><td><strong>White 1-9</strong></td><td>Patterns 01-09</td></tr><tr><td><strong>White 11-16</strong></td><td>Mute T1-T6. Hold = solo</td></tr><tr><td><strong>Black 1-6</strong></td><td>Enter T1-T6. Hold = only select it, to mix it</td></tr><tr><td><strong>Black 8-11</strong></td><td>Scenes A-D</td></tr></tbody></table></div>
+<p><strong>K1-K4</strong> are the selected track: VOLUME, FILTER (left low-pass, right high-pass), DELAY and REVERB.</p>
+<p><strong>HOME again</strong> goes through three views:</p>
 <ul><li>
-<strong>Note machines:</strong> the 27 keys are chromatic from <strong>F</strong>; BB-303 and B-MINI play an octave lower. <strong>OCT −/+</strong> shift the octave (−2 to +2, shown at the top right). The keys of the scale are dim, the root medium (GLO › TEMPO AND SCALE).
+<strong>MIXER.</strong>
 </li><li>
-<strong>Drums and pads:</strong> the white keys are the 16 instruments or pads. On the drums, <strong>hold OCT+</strong> for hard hits (accent) and <strong>OCT−</strong> for soft ones.
+<strong>PATTERNS:</strong> the nine patterns with the machines each one uses, and the scenes.
 </li><li>
-<strong>SELECT</strong> changes channel and the keyboard (and the recording) follows it. The knobs are still the mixer's.
-</li><li>
-<strong>REC</strong> on / off. Recording works as inside the machines (<a href="#recording-like-sloop">Recording</a>); drum and pad hits are added to their steps.
+<strong>MORPH A-B:</strong> K1 and K2 store two settings of the sound, K4 glides from one to the other and K3 is a filter for the whole mix.
 </li></ul>
 <p></p>
-<h3 id="glo-the-mixers">GLO (the mixer's)</h3>
-<p>GLO on HOME opens three pages; <strong>GLO again = the next page</strong>, in a circle. HOME leaves. The mixer keys still work (patterns, mutes, scenes; white 11-16 move the cursor).</p>
-<div class="tbl"><table><thead><tr><th>Page</th><th>SELECT · ALGORITHM</th><th>K1</th><th>K2</th><th>K3</th><th>K4</th></tr></thead><tbody><tr><td><strong>SELECT MACHINE 1/3</strong></td><td>the channel · its machine</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><strong>TEMPO AND SCALE 2/3</strong></td><td>— · BPM</td><td>SWING (50-75 %)</td><td>SCALE</td><td>ROOT</td><td>TRANSP (−12 to +12)</td></tr><tr><td><strong>MASTER FX 3/3</strong></td><td>—</td><td>DLY TIME (1/16, 1/8, 3/16, 1/4)</td><td>DLY FDBK</td><td>REV SIZE</td><td>REV MIX</td></tr></tbody></table></div>
-<p></p>
-<p><strong>Changing a machine (T2-T5):</strong> on SELECT MACHINE, SELECT picks the channel and ALGORITHM turns to a machine. <strong>Leave it 2 seconds</strong> on one: a bar fills ("LOAD IN 1.4 S") and the channel becomes that machine. Moving away, or leaving GLO, cancels it. The notes, length and mix stay; the sound goes to the machine's first preset. The machine is saved with the pattern. T1 and T6 say FIXED. The same change is in each machine's GLO (K2 MACHINE).</p>
-<p><strong>Heavy machines:</strong> <strong>BUNO-6</strong>, <strong>BITTAL</strong> and <strong>BX-7</strong> each fit on <strong>one channel only</strong>, and <strong>at most two heavy machines</strong> play at once. A heavy machine already on another channel shows "ON T4"; a third one says "2 HEAVY ON T4 T5" (where they are, so you can change one). BB-303 and B-MINI can repeat.</p>
-<p> </p>
-<h2 id="scenes">Scenes</h2>
-<p><strong>A scene is a snapshot of the mutes</strong>: the six channels' mutes and the instrument mutes of BR-8 and BP-1. Each pattern has its own four scenes, on <strong>black 8-11</strong> (A-D).</p>
-<div class="tbl"><table><thead><tr><th>Gesture</th><th>What it does</th></tr></thead><tbody><tr><td><strong>Hold a pattern's white key + tap a scene</strong></td><td>Stores the mutes as they are now in that scene of that pattern</td></tr><tr><td><strong>Tap a stored scene</strong> (medium)</td><td>Launches it on the next bar (stopped: at once). On = the active one, blink = queued. An empty scene does nothing</td></tr><tr><td><strong>Hold a scene 3 s</strong></td><td>Deletes it (a ring fills: DELETE SCENE A)</td></tr></tbody></table></div>
-<p><strong>Scene B of every pattern comes with all six channels muted</strong>, drums included: a quick way to drop everything and bring it back with A. It stays until you store another scene over it (deleting it leaves it empty).</p>
-<h2 id="factory-patterns">Factory patterns</h2>
-<p>On the first boot of 0.10 patterns 1-3 hold three recreations of famous tracks, played by the factory machines (no audio was sampled; the Slicer is empty):</p>
-<div class="tbl"><table><thead><tr><th>Pattern</th><th>Track</th><th>Tempo</th><th>Scenes</th></tr></thead><tbody><tr><td><strong>01</strong></td><td>Da Funk</td><td>111 BPM, swing 54 %</td><td>A everything · B all muted · C without the BB-303 · D the BB-303 with drums and bass</td></tr><tr><td><strong>02</strong></td><td>Blade (Confusion, Pump Panel reconstruction)</td><td>136 BPM</td><td>A everything · B all muted · C drums and BB-303 · D without drums</td></tr><tr><td><strong>03</strong></td><td>Enjoy the Silence</td><td>113 BPM</td><td>A everything · B all muted · C drums and bass · D without drums</td></tr></tbody></table></div>
-<p>Patterns 04-09 start empty.</p>
-<h2 id="drums-br-8">Drums (BR-8)</h2>
-<p>T1 is a drum machine of 16 <strong>modeled</strong> instruments (computed live), with the kits <strong>808</strong>, <strong>909</strong> and <strong>SYNTH</strong> on PRESETS. From HOME with the cursor on T1: <strong>SEQ</strong> opens the sequencer, and <strong>LFO</strong>, <strong>ENV</strong>, <strong>EDIT</strong> and <strong>SCL</strong> open the sequencer with their layer. SEQ again (or HOME) goes back to the mixer.</p>
-<p></p>
-<p>The sequencer shows 8 instruments (a <strong>sound page</strong>: 1-8 or 9-16) × the 16 steps of the bar you see. Each line has its own playhead.</p>
-<div class="tbl"><table><thead><tr><th>Control</th><th>Does</th></tr></thead><tbody><tr><td><strong>White keys</strong></td><td>The steps of the selected instrument: tap = set or clear. <strong>Hold a step</strong> and turn <strong>K1</strong> = its accent, <strong>K2</strong> = its repeat (X1-X4 or FLAM)</td></tr><tr><td><strong>Black 1-8</strong></td><td>Pick (and hear) an instrument of the sound page</td></tr><tr><td><strong>Black 9 · 10</strong></td><td>The previous / next bar, in a circle (dim with one bar only)</td></tr><tr><td><strong>Black 11 (RPT)</strong></td><td><strong>REPEAT</strong>: tap = keep it open (black 11 again closes it), hold = only while held. The white keys cycle X1 › X2 › X3 › X4 › FLAM on each step</td></tr><tr><td><strong>OCT − / +</strong></td><td>The sound page: instruments 1-8 or 9-16</td></tr><tr><td><strong>K1-K4</strong></td><td><strong>LEVEL</strong> of the instrument · <strong>LENGTH</strong> of the whole kit (1-64 steps) · <strong>DECAY</strong> · <strong>TONE</strong></td></tr><tr><td><strong>ALGORITHM</strong> · <strong>PRESETS</strong></td><td>The instrument · the kit</td></tr></tbody></table></div>
-<p><strong>The layers</strong> (one press opens it, the same button closes it; another button closes it and does its own job). On all of them <strong>black 1-8</strong> pick an instrument without sounding and <strong>black 10 · 11</strong> change the bar.</p>
-<div class="tbl"><table><thead><tr><th>Button</th><th>Layer</th><th>White keys</th><th>Knobs</th></tr></thead><tbody><tr><td><strong>LFO</strong></td><td><strong>ACCENTS</strong></td><td>Accent on / off on each step (an empty step becomes a hit with accent). The 16 steps are drawn above their keys</td><td>K1 = how much accent (the channel's)</td></tr><tr><td><strong>ENV</strong></td><td><strong>SOUND</strong></td><td>Pick and hear an instrument; its hit is drawn</td><td><strong>TUNE · DECAY · TONE · COLOR</strong> (COLOR is named after what it does in that model)</td></tr><tr><td><strong>EDIT</strong></td><td><strong>INSTRUMENT</strong></td><td>Pick an instrument</td><td>ALGORITHM = its <strong>model</strong> (any model on any instrument) · K1 MODEL · K2 LEVEL · K3 CHOKE</td></tr><tr><td><strong>SCL</strong></td><td><strong>MUTE SOUNDS</strong></td><td>Mute or unmute each instrument (black 1-8 too)</td><td>—</td></tr></tbody></table></div>
-<p></p>
-<p>In MUTE SOUNDS the lights are fixed: on = plays, dim = muted, off = no hits.</p>
-<p>BR-8's kicks, snares and hats are the <strong>Plaits</strong> models (Mutable Instruments), which imitate the 808 circuits and 909-style synthetic versions. With <strong>accent</strong> they hit differently, not just louder.</p>
-<p>To record drums live, use <a href="#playrec-play-any-channel-from-the-mixer">PLAY/REC</a> from HOME.</p>
-<h2 id="the-note-machines">The note machines</h2>
-<p>BB-303, B-MINI, BUNO-6, BITTAL and BX-7 share the same base:</p>
+<p><strong>REC on HOME</strong> enters the machine and records there. The drums record without leaving HOME.</p>
+<h3 id="scenes">Scenes</h3>
+<p>A scene stores which tracks and which drum and pad sounds are muted. Each pattern has four.</p>
 <ul><li>
-<strong>Keys:</strong> chromatic from F, played live. <strong>OCT − / +</strong> change the octave when you let go (±3); <strong>both together</strong> set octave and transpose back to 0.
+<strong>Tap an empty scene</strong> to store the mutes of now.
 </li><li>
-<strong>PRESETS:</strong> the machine's factory sounds; B-MINI, BITTAL and BUNO-6 also show the sounds you added from the control platform.
+<strong>Tap a stored scene</strong> to launch it on the next bar.
 </li><li>
-<strong>SEQ:</strong> the channel as a <strong>piano roll</strong>, one page of 16 steps (the page of the playhead when playing, of the cursor when stopped). <strong>SELECT</strong> moves the step cursor. <strong>K2 SPEED</strong> (×2 to ×1/4), <strong>K3 PAGE</strong> (the 16 steps you see), <strong>K4 SCROLL</strong> (the pitches you see). SEQ again = the main page.
+<strong>Hold a scene 3 s</strong> to delete it.
 </li><li>
-<strong>ARP</strong> (2 pages): <strong>MODE</strong> (OFF, UP, DOWN, INCL, EXCL, RANDOM, ORDER, REPEAT) · <strong>OCTAVE</strong> (1-4) · <strong>RATE</strong> (1/8, 1/16, 1/32) · <strong>GATE</strong> (20-100 %); page 2: <strong>LATCH</strong>. With REC on, the arpeggio is recorded.
-</li><li>
-<strong>GLO</strong> (2 pages): <strong>LENGTH</strong> (1-64 steps) · <strong>MACHINE</strong> (only the machines this channel can have now; leave it 2 s on one to load it) · <strong>MIDI CH</strong> · <strong>MIDI OUT</strong> (the channel also sends its notes over USB MIDI on its MIDI CH); page 2: <strong>QUANT</strong> (K3) · <strong>RESET</strong> (K4: turn it and the sound goes back to its preset). The BX-7 has <strong>TRANSP</strong> on K1 of page 2.
+Scene <strong>B</strong> comes with everything muted: tap B to drop the whole mix, and A to bring it back.
 </li></ul>
+<h3 id="glo-the-whole-machine">GLO: the whole machine</h3>
+<p>GLO on HOME opens four pages:</p>
+<div class="tbl"><table><thead><tr><th>Page</th><th>Knobs</th></tr></thead><tbody><tr><td><strong>SELECT MACHINE</strong></td><td>SELECT = track, ALGORITHM = machine. Stay on one for 2 s to load it</td></tr><tr><td><strong>TEMPO AND SCALE</strong></td><td>SWING, SCALE, ROOT, TRANSP</td></tr><tr><td><strong>MASTER FX</strong></td><td>DLY TIME, DLY FDBK, REV SIZE, REV MIX</td></tr><tr><td><strong>TAPE AND COMP</strong></td><td>TAPE WOW, TAPE TONE, COMP, LEVELER</td></tr></tbody></table></div>
+<p><strong>BUNO-6, BITTAL and BX-7 are heavy:</strong> each fits on one track, and at most two of them play at once. The others can repeat.</p>
+<h2 id="the-sequencer">The sequencer</h2>
+<p>The drums, the sampler and the synths all use the same keys: <strong>the white keys are the 16 steps, the black keys pick what goes in them.</strong></p>
+<h3 id="steps-on-the-synths-seq">Steps on the synths (SEQ)</h3>
 <p></p>
-<h3 id="recording-like-sloop">Recording (like SLOOP)</h3>
-<p>Recording follows SLOOP: <strong>the channel keeps its length</strong>; at the end it goes around and what you play rewrites the steps you touch. Recording never makes a channel longer.</p>
+<div class="tbl"><table><thead><tr><th>Keys</th><th>What they do</th></tr></thead><tbody><tr><td><strong>White 1-16</strong></td><td>Set or clear the step</td></tr><tr><td><strong>Black 1-8</strong></td><td>The note of the scale, or the chord when CHORDS is on. OCT changes the octave (or shows chords 9-16)</td></tr><tr><td><strong>Black 9-10</strong></td><td>Previous / next bar</td></tr><tr><td><strong>Black 11</strong></td><td>What the white keys do: STEP, ACCENT or GLIDE</td></tr></tbody></table></div>
 <ul><li>
-<strong>Playing:</strong> REC records at once. The first time you touch a step in a pass, what was there is replaced; notes added in the same pass make a chord. Steps you don't touch stay. Each note keeps <strong>how long you held it</strong> (never longer than the bar it starts in, nor than the channel).
+<strong>Hold a step and tap a black key</strong> to add or remove a note, up to four, or to change its chord.
 </li><li>
-<strong>Stopped, outside SEQ:</strong> REC arms (<strong>REC ARMED: PLAY A NOTE</strong>, REC breathes): the first note starts playback and records. PLAY also starts it.
-</li><li>
-<strong>Stopped, on SEQ: STEP REC.</strong> The key (or chord) rewrites the step under the cursor and the cursor moves on when you let go; SELECT moves the cursor (skipping steps = rests). Each note is one step long.
-</li><li>
-<strong>QUANT</strong> (GLO page 2): how much of your timing is corrected, <strong>25 / 50 / 75 / 100 %</strong> (100 % = exactly on the step). Only the start; the length stays as you held it.
-</li><li>
-<strong>REC held 2 s</strong> clears the channel, playing or stopped.
+<strong>K1-K4:</strong> NOTE (or CHORD), ACCENT, LENGTH and GLIDE of the step under the cursor.
 </li></ul>
-<h3 id="bb-303">BB-303</h3>
-<p>The TB-303, after <strong>Open303</strong>: the 303's filter, the accent circuit, slide and the TB-303's knob ranges, with the TB-03's effects. 12 sounds.</p>
+<h3 id="step-boxes-seq-again">Step boxes (SEQ again)</h3>
 <p></p>
-<div class="tbl"><table><thead><tr><th>Button</th><th>Page</th></tr></thead><tbody><tr><td><strong>EDIT</strong></td><td>The <strong>panel</strong>: page 1 <strong>CUTOFF · RESO · ENV MOD · DECAY</strong>; page 2 <strong>TUNING · WAVE</strong> (SAW / SQUARE) <strong>· SLIDE</strong> (its time) <strong>· VOLUME</strong>. ALGORITHM = <strong>ACCENT</strong></td></tr><tr><td><strong>SEQ</strong></td><td>The piano roll (accents in white, slides in green)</td></tr><tr><td><strong>SCL</strong></td><td><strong>ACCENT</strong> of each step: the 16 white keys are the 16 steps of the block (on = accent, dim = has a note); SELECT changes block. SCL again: <strong>SLIDE</strong> of each step</td></tr><tr><td><strong>FX</strong></td><td>Page 1 <strong>OVERDRIVE</strong> (DRIVE, TONE, LEVEL, ON); page 2 <strong>DELAY</strong> · DLY ON · <strong>REVERB</strong> · REV ON. DELAY and REVERB are the channel's sends (the same as on HOME). Fixed order: OVERDRIVE › DELAY › REVERB</td></tr><tr><td><strong>LFO</strong></td><td>An addition (the 303 has none): <strong>RATE</strong> (1/16 to 8 BARS, locked to the tempo) · <strong>DEPTH</strong> · <strong>WAVE</strong> (SINE, TRIANGLE, SAW UP, SAW DOWN, SQUARE, S&amp;H and the patterns PUMP, GATE, STEPS, 3-3-2, BUILD) · <strong>DEST</strong> (CUTOFF, PITCH, RESO, VOLUME)</td></tr><tr><td><strong>ARP</strong> · <strong>GLO</strong></td><td>As on every note machine</td></tr></tbody></table></div>
-<p><strong>Slide live:</strong> press the next key before letting go of the last one (legato) and the note slides; with REC on it is recorded as a slide to the next note. ENV does nothing on the BB-303.</p>
-<h3 id="b-mini-buno-6-and-bittal">B-MINI, BUNO-6 and BITTAL</h3>
-<p>The three panel machines share one layout, after the Behringer POLY D: each section of the real panel on its button, the sections as tabs at the top and four big knobs. Under the panel, a drawing of what you edit (the filter curve, the oscillator's wave, the envelope).</p>
-<div class="tbl"><table><thead><tr><th>Button</th><th>B-MINI (Minimoog)</th><th>BUNO-6 (Juno-6)</th><th>BITTAL (Vital)</th></tr></thead><tbody><tr><td><strong>EDIT</strong></td><td><strong>FILTER</strong> (CUTOFF, EMPHASIS, CONTOUR, KBD CTRL) · <strong>OSC 1</strong> (RANGE, WAVE, LEVEL, TUNE) · <strong>OSC 2</strong> and <strong>OSC 3</strong> (RANGE, FREQ, WAVE, LEVEL; OSC 3 has the LO range) · <strong>OUTPUT</strong> (NOISE, GLIDE, MODE, VOLUME)</td><td><strong>VCF</strong> (FREQ, RES, ENV, LFO) · <strong>DCO</strong> (RANGE, PULSE, SAW, SUB) · <strong>DCO MOD</strong> (LFO, PWM, PWM MODE, NOISE) · <strong>VCF MOD</strong> (HPF, ENV +/-, KYBD, VELO) · <strong>VCA</strong> (ENV/GATE, VELO, VOLUME)</td><td><strong>OSC 1 / OSC 2</strong> (LEVEL, TRANSP, FRAME, UNISON) · <strong>OSC 1 + / OSC 2 +</strong> (DETUNE, FINE, TABLE) · <strong>FILTER</strong> (MODEL, CUTOFF, RESO, DRIVE) · <strong>FILTER +</strong> (ENV2 AMT, KEYTRK, VELO, ENV2 POS) · <strong>VOICE</strong> (MODE, GLIDE, VELO, VOLUME)</td></tr><tr><td><strong>ENV</strong></td><td><strong>FILTER</strong> and <strong>LOUDNESS</strong> contours (ATTACK, DECAY, SUSTAIN, RELEASE)</td><td>One ADSR</td><td><strong>ENV 1</strong> and <strong>ENV 2</strong> (ADSR)</td></tr><tr><td><strong>LFO</strong></td><td>RATE · WAVE (TRI, SQUARE) · <strong>MOD MIX</strong> (OSC 3 ↔ LFO) · AMOUNT; page 2 <strong>DEST</strong> (OSC, FILTER, BOTH)</td><td>RATE · DELAY</td><td>SHAPE · RATE · DEST · AMOUNT; <strong>MACRO 1-2</strong> and <strong>MACRO 3-4</strong>: where each macro goes and how much</td></tr><tr><td><strong>ALGORITHM</strong></td><td>CUTOFF</td><td>FREQ</td><td>CUTOFF</td></tr></tbody></table></div>
-<p>The same on the three:</p>
+<div class="tbl"><table><thead><tr><th>Knob</th><th>What it does</th></tr></thead><tbody><tr><td><strong>CHANCE</strong></td><td>How often the step plays. A chord plays whole or not at all</td></tr><tr><td><strong>REPEAT</strong></td><td>X1 to X4 inside the step</td></tr><tr><td><strong>NUDGE</strong></td><td>Early or late. In the middle, ON GRID</td></tr><tr><td><strong>LENGTH</strong></td><td>How long it lasts</td></tr></tbody></table></div>
+<p>Black 11 makes the white keys set REPEAT or CHANCE.</p>
+<h3 id="loop-seq-a-third-time">Loop (SEQ a third time)</h3>
+<p>White keys = the exact length. Black keys: 1 UNDO, 2 REDO, 3 KEEP, 4 X2, 5 /2, 6 CLEAR, 7-10 = 1 to 4 bars. Knobs: LENGTH, SPEED, QUANT and COUNT IN.</p>
 <ul><li>
-<strong>FX:</strong> page 1 <strong>DISTORTION</strong> (DRIVE, TONE, LEVEL, ON); page 2 <strong>CHORUS</strong> (OFF, I, II; the BUNO-6 also I+II) · <strong>REVERB</strong> (the channel's send) · REV ON. Their <strong>delay is set from HOME</strong> (K3).
+<strong>KEEP</strong> writes what you just played, even if you were not recording.
 </li><li>
-<strong>SCL:</strong> <strong>ACCENT</strong> of each step on the 16 white keys (SELECT = block of 16); SCL again: <strong>GLIDE</strong> of each step.
-</li><li>
-<strong>SEQ, ARP, GLO</strong> as on every note machine.
+Every track has its own length (1 to 64 steps) and its own speed.
 </li></ul>
-<p>BITTAL draws under its panel <strong>the waves of its two tables</strong> at their position (the one that plays; silent, the FRAME setting).</p>
-<p>  </p>
-<h3 id="bx-7">BX-7</h3>
-<p>The FM-1's own FM engine inside Bubba: 6 operators (msfa, the core of Dexed) and the DX7's 32 algorithms. 31 factory patches; your .syx banks are not offered on the FM-1 for now.</p>
+<h3 id="recording">Recording</h3>
+<ul><li>
+<strong>On an empty track</strong> the loop grows bar by bar, up to four, and REC closes it. Less than half a bar is dropped.
+</li><li>
+<strong>On a track with notes</strong> the length stays and you overdub. UNDO takes back only the last time around.
+</li><li>
+<strong>Stopped,</strong> REC waits for your first note, which becomes step 1.
+</li><li>
+<strong>QUANT</strong> says how much your timing is corrected. <strong>COUNT IN</strong> gives one bar of clicks when you record from PLAY.
+</li><li>
+<strong>REC held 2 s</strong> clears the track.
+</li></ul>
+<h2 id="chords-scl-again">Chords (SCL again)</h2>
 <p></p>
-<div class="tbl"><table><thead><tr><th>Button</th><th>Page</th></tr></thead><tbody><tr><td><strong>MAIN</strong> (a one-page menu's button again)</td><td>The algorithm drawn as on a DX7 (carriers at the bottom, modulators above, feedback as a loop, each operator's level), and <strong>FEEDBACK · BRIGHT · PORTA · KEY VEL</strong></td></tr><tr><td><strong>EDIT</strong></td><td><strong>Black 1-6 = OP1-OP6</strong>, each in 6 pages (RATES, LEVELS, FREQ, OUTPUT, SCALING, CURVES; EDIT again = next page) · <strong>black 7 PIT</strong> (PITCH RATES, PITCH LEVELS) · <strong>black 8 GLO</strong> (VOICE: ALGORITHM, FEEDBACK, OSC SYNC, TRANSP) · <strong>black 9 MONO · black 10 POLY</strong>. The white keys keep playing</td></tr><tr><td><strong>ENV</strong></td><td>ATTACK · DECAY · SUSTAIN · RELEASE, on top of the patch's envelopes</td></tr><tr><td><strong>LFO</strong></td><td>Page 1 WAVE · SPEED · PMD · AMD; page 2 DELAY · P SENS · LFO SYNC · OSC SYNC</td></tr><tr><td><strong>FX</strong></td><td>Its own chain of six slots, one at a time: <strong>FILTER</strong> (TYPE LP/BP/HP, CUTOFF, RESO), <strong>REVERB</strong> and <strong>DELAY</strong> (SEND: the channel's sends), <strong>DIST</strong> (GAIN, TONE, LEVEL), <strong>CHORUS</strong> and <strong>PHASER</strong> (RATE, DEPTH, MIX); K4 = ON on all. SELECT moves between slots. <strong>SCL</strong> picks up the slot and SELECT moves it along the chain (SCL again places it); REVERB and DELAY always go after the effects. Only the slots that are on process</td></tr><tr><td><strong>SEQ · ARP · GLO</strong></td><td>As on every note machine (GLO page 2 has TRANSP)</td></tr></tbody></table></div>
-<p>ALGORITHM changes the algorithm (with the drawing in view you see it change). OCT held + ALGORITHM = transpose.</p>
-<p> </p>
-<h2 id="the-slicer-bp-1">The Slicer (BP-1)</h2>
-<p>T6 is a <strong>16-pad sampler</strong>, like a KO II: each pad is a piece of a take (its own start and length; pads may overlap), played by a step grid like the drums'. From HOME with the cursor on T6: <strong>SEQ</strong> opens the grid, <strong>LFO</strong> and <strong>SCL</strong> the grid with their layer, and <strong>EDIT</strong>, <strong>ENV</strong> and <strong>FX</strong> the machine's pages.</p>
-<p><strong>How you work:</strong></p>
+<p>On BX-7, BITTAL, BUNO-6, CUERDA, MODAL and PIANO, <strong>SCL</strong> opens KEYS and <strong>SCL again</strong> opens CHORDS. The last one you opened decides what the keys play.</p>
+<ul><li>
+<strong>White 1-16:</strong> sixteen chords of your scale.
+</li><li>
+<strong>Hold black 1-5:</strong> triad, 7th, 9th, SUS2 or SUS4. <strong>Hold 6-7:</strong> first or second inversion.
+</li><li>
+<strong>Black 9-11:</strong> the bank: DIATONIC, PROGRESS or NEO SOUL.
+</li><li>
+<strong>K1-K4:</strong> BANK, INVERT, ROOT and SCALE.
+</li></ul>
+<p>KEYS has SCALE, ROOT, TRANSP and LATCH.</p>
+<h2 id="br-8-drums">BR-8: drums</h2>
+<p></p>
+<p>Sixteen modeled instruments. <strong>Black 1-8</strong> pick the instrument and OCT switches between 1-8 and 9-16.</p>
+<div class="tbl"><table><thead><tr><th>Button</th><th>Page</th></tr></thead><tbody><tr><td><strong>SEQ</strong></td><td>The steps. Hold a step: K1 = accent or ghost note, K2 = repeats. Black 11 = REPEAT</td></tr><tr><td><strong>SEQ again</strong></td><td>LOOP, then LENGTH AND SPEED, where each sound keeps its own length</td></tr><tr><td><strong>EDIT</strong></td><td>The hit and the instrument: TUNE, DECAY, TONE, and MODEL, LEVEL, CHOKE</td></tr><tr><td><strong>ENV</strong></td><td>SOUND A, SOUND B and the MORPH between them</td></tr><tr><td><strong>LFO</strong></td><td>Accents and ghost notes</td></tr><tr><td><strong>ARP</strong></td><td>EUCLID: spreads hits evenly over the bar, and fills</td></tr><tr><td><strong>SCL</strong></td><td>MUTE SOUNDS, with the white keys</td></tr><tr><td><strong>FX</strong></td><td>VOLUME, FILTER, DELAY, REVERB</td></tr><tr><td><strong>GLO</strong></td><td>KIT, SPEED, MIDI CH, MIDI OUT</td></tr></tbody></table></div>
+<h2 id="bp-1-the-sampler">BP-1: the sampler</h2>
+<p></p>
+<p>Sixteen pads, each a piece of a take with its own start, length and sound.</p>
 <ol><li>
-<strong>Get a take:</strong> upload it from the <a href="../../control.html?lang=en">control platform</a>, or record what is playing with <strong>SMP</strong> (below).
+<strong>Get a take.</strong> Load audio from <a href="#control">Control</a>, or sample what Bubba is playing: EDIT twice opens SAMPLE, and <strong>black 11</strong> starts it on the next bar. <strong>REC + a pad</strong> samples straight onto that pad.
 </li><li>
-<strong>Put it on a pad</strong> (PRESETS = the whole take on the selected pad) and <strong>cut it</strong> in TRIM: <strong>AUTO</strong> (on the hits), <strong>8</strong> or <strong>16</strong> equal parts go to pads 1 to n, and <strong>the sequence is written</strong> so the grid plays like the take.
+<strong>Cut it.</strong> Black 1 cuts on the hits, 2 into 8 and 3 into 16 equal parts. It also <strong>writes the sequence</strong> that plays the take back. Or press black 6 and tap the white keys while it plays.
 </li><li>
-<strong>Tune each pad</strong> (TRIM, SOUND, ENV) and <strong>program the grid</strong> (SEQ).
+<strong>Play it</strong> and program the grid with SEQ, as on the drums.
 </li></ol>
-<h3 id="seq-the-pad-grid">SEQ: the pad grid</h3>
-<p></p>
-<p>Just like the drums: 8 pads per page (OCT −/+ = pads 1-8 or 9-16), the 16 steps of the bar, <strong>black 1-8</strong> pick (and play) a pad, <strong>black 9 · 10</strong> change the bar, <strong>black 11 (RPT)</strong> = REPEAT, and a held step + K1 / K2 = its accent / repeat.</p>
-<div class="tbl"><table><thead><tr><th>Control</th><th>Does</th></tr></thead><tbody><tr><td><strong>K1-K4</strong></td><td><strong>LEVEL</strong> of the pad · <strong>LENGTH</strong> of all pads (1-64 steps) · <strong>PITCH</strong> (±24 semitones) · <strong>RELEASE</strong></td></tr><tr><td><strong>ALGORITHM</strong> · <strong>PRESETS</strong></td><td>The pad · its take</td></tr><tr><td><strong>LFO</strong> · <strong>SCL</strong></td><td><strong>ACCENTS</strong> · <strong>MUTE SOUNDS</strong> (as on the drums)</td></tr><tr><td><strong>SEQ again</strong></td><td><strong>LENGTH/SPEED</strong> (below)</td></tr><tr><td><strong>EDIT · ENV · FX · GLO</strong></td><td>The machine's pages</td></tr></tbody></table></div>
-<p><strong>LENGTH/SPEED</strong> (SEQ again): each pad can have its own length.</p>
-<p></p>
-<div class="tbl"><table><thead><tr><th>Key</th><th>Does</th></tr></thead><tbody><tr><td><strong>White keys</strong></td><td>The <strong>length of the selected pad</strong> (1-16; on = the length, medium = inside it, dim = outside)</td></tr><tr><td><strong>Black 1-6</strong></td><td>The channel's <strong>speed</strong>: ×2, ×3/2, ×1, ×3/4, ×1/2, ×1/4</td></tr><tr><td><strong>Black 7-10</strong></td><td>1, 2, 3 or 4 bars (1BR-4BR)</td></tr><tr><td><strong>Black 11 (+16)</strong></td><td>The lengths 17-32, 33-48, 49-64 and back</td></tr><tr><td><strong>K1 · K2 · ALGORITHM</strong></td><td>Length of the pad · speed · the pad</td></tr></tbody></table></div>
-<h3 id="the-slicers-pages">The Slicer's pages</h3>
-<p></p>
-<p>The white keys are always the 16 pads (play and select; on = selected, medium = has sound). ALGORITHM = the pad, PRESETS = its take.</p>
-<div class="tbl"><table><thead><tr><th>Button</th><th>Page</th><th>K1</th><th>K2</th><th>K3</th><th>K4</th></tr></thead><tbody><tr><td><strong>EDIT</strong></td><td><strong>TRIM 1/2</strong>: the waveform of the pad's take with the pad marked</td><td>START (the end stays)</td><td>LENGTH</td><td>ZOOM (X1-X8)</td><td>SAMPLE: how many bars <strong>SMP</strong> records (1, 2 or 4, as many as fit)</td></tr><tr><td><strong>EDIT again</strong></td><td><strong>SOUND 2/2</strong></td><td>PITCH (±24 st)</td><td>LEVEL</td><td>MODE: ONESHOT, KEY, THRU, LOOP</td><td>REVERSE (FWD / REV)</td></tr><tr><td><strong>ENV</strong></td><td><strong>ENV</strong></td><td>ATTACK</td><td>RELEASE</td><td>LOOP IN</td><td>LOOP OUT (only in LOOP mode)</td></tr><tr><td><strong>FX</strong></td><td>DISTORTION; again CHORUS and REVERB</td><td>as on the panel machines</td><td></td><td></td><td></td></tr><tr><td><strong>GLO</strong></td><td><strong>GLO 1/2</strong></td><td>LENGTH (all pads)</td><td>—</td><td>MIDI CH</td><td>MIDI OUT</td></tr><tr><td><strong>GLO again</strong></td><td><strong>GLO 2/2</strong></td><td>—</td><td>—</td><td>—</td><td>RESET (the pads' sound and the FX back to factory; the cuts stay)</td></tr></tbody></table></div>
-<p><strong>In TRIM, the black keys:</strong> <strong>AUTO</strong>, <strong>8</strong> and <strong>16</strong> cut the selected pad's take (lit when it has one) and <strong>always rewrite the sequence</strong>; <strong>SMP</strong> (black 11) records <strong>the mix</strong> from the next bar (stopped: it starts with PLAY), for the bars on K4. SMP again stops. The new take is saved when you stop the transport and goes on the selected pad. The header shows <strong>SAMPLING 1.2 S</strong> while it records.</p>
-<p><strong>MODE (how a pad answers the key):</strong> <strong>ONESHOT</strong> plays whole even if you let go · <strong>KEY</strong> plays while you hold · <strong>THRU</strong> plays the pad and, held, keeps going through the rest of the take · <strong>LOOP</strong> repeats while you hold, between LOOP IN and LOOP OUT.</p>
-<p><strong>REC</strong> inside the Slicer records the pads you play into the grid (while playing); <strong>REC 2 s</strong> clears the sequence. OCT and ARP do nothing here.</p>
-<p><strong>How much fits:</strong> up to <strong>6 s of takes in total</strong> (8 bits at 16 kHz), up to about 3 s per take, in up to 8 takes. They share a 100 KiB flash zone with your sounds; the control platform shows all the memory.</p>
+<div class="tbl"><table><thead><tr><th>Button</th><th>Page</th></tr></thead><tbody><tr><td><strong>EDIT</strong></td><td>PAD: START, LENGTH, PITCH, MODE; second row ZOOM, LEVEL, REVERSE, TEMPO</td></tr><tr><td><strong>EDIT again</strong></td><td>SAMPLE: BARS, START (NEXT BAR or HOLD PAD), CUT, SENS</td></tr><tr><td><strong>ENV</strong></td><td>ATTACK, RELEASE, LOOP IN, LOOP OUT</td></tr><tr><td><strong>GLO</strong></td><td>TAKES: the eight takes and the free memory. Black 11 deletes one</td></tr></tbody></table></div>
+<p><strong>Black 4</strong> copies a pad, <strong>5</strong> pastes it and <strong>9</strong> undoes the last pad edit. <strong>MODE:</strong> ONESHOT plays whole, KEY plays while you hold, THRU keeps going through the take, LOOP repeats.</p>
+<ul><li>
+<strong>BP-1 samples Bubba's own mix.</strong> Outside audio comes in through Control.
+</li><li>
+A new take is ready to play once you stop.
+</li><li>
+Up to 8 takes. Recorded on the FM-1: about 4 s each. Loaded from Control: 3 s each, 6 s in total.
+</li></ul>
+<h2 id="the-synths">The synths</h2>
+<p>They share SEQ, SCL, ARP, FX and GLO. EDIT, ENV and LFO change with each machine.</p>
+<div class="tbl"><table><thead><tr><th>Machine</th><th>What it is</th><th>EDIT</th></tr></thead><tbody><tr><td><strong>BB-303</strong></td><td>Acid bass, after the TB-303. One note at a time</td><td>CUTOFF, RESO, ENV MOD, DECAY; TUNING, WAVE, SLIDE, VOLUME</td></tr><tr><td><strong>B-MINI</strong></td><td>Bass and lead, after the Minimoog</td><td>OSC, MIXER, FILTER, LOUD</td></tr><tr><td><strong>BX-7</strong></td><td>Six-operator FM, after the DX7</td><td>VOICE, the operator, SCALING and CURVES, PITCH ENVELOPE. Black 1-6 pick the operator</td></tr><tr><td><strong>BITTAL</strong></td><td>Wavetables</td><td>OSC 1, OSC 2, FILTER, VOICE</td></tr><tr><td><strong>BUNO-6</strong></td><td>Polysynth with chorus, after the Juno-6</td><td>DCO, VCF, VCA</td></tr><tr><td><strong>CUERDA</strong></td><td>Physically modeled strings</td><td>BRIGHT, DAMP, STRUCT, BOW; EXCITER, POS, BODY, GLIDE</td></tr><tr><td><strong>MODAL</strong></td><td>Physically modeled bars and bells</td><td>BRIGHT, DAMP, STRUCT, POS; EXCITER, DENS, STIFF, MODES</td></tr><tr><td><strong>PIANO</strong></td><td>Waves computed from a Steinway, 8 voices</td><td>BRIGHT, DECAY, HAMMER, DETUNE; BODY, TOUCH, DAMPER, PEDAL</td></tr></tbody></table></div>
+<p>   </p>
+<p>   </p>
+<ul><li>
+<strong>ARP:</strong> MODE, OCTAVE, RATE and GATE. LATCH is on SCL.
+</li><li>
+<strong>FX:</strong> the first row is the machine's own effects (DRIVE at 0 = off); the second is VOLUME, FILTER, DELAY and REVERB. On the BX-7 it is a chain of six effects: SELECT picks one, and holding OCT while you turn SELECT moves it.
+</li><li>
+<strong>LFO:</strong> AMOUNT first. Its last page is <strong>MOTION</strong>: four movements written step by step, or recorded live with REC and PLAY.
+</li><li>
+<strong>GLO, CHANNEL SETUP:</strong> MACHINE (stay 2 s to load it), MIDI CH, MIDI OUT and RESET.
+</li><li>
+<strong>OCT - and + together</strong> set the octave back to 0.
+</li></ul>
 <h2 id="saving">Saving</h2>
+<p><strong>Autosave is off: what you change is kept when you save it or change pattern.</strong></p>
 <ul><li>
-There are <strong>9 patterns</strong> (01-09), on HOME's white keys. Each keeps its machines, sounds, sequences and its four scenes.
+<strong>SAVE held 2 s</strong> saves right away. <strong>SAVE</strong> opens a screen with SAVE, SAVE AS and CLEAR PATTERN: SELECT picks one and SAVE runs it.
 </li><li>
-The flash is <strong>only written when stopped</strong> (writing pauses the audio for a moment).
+<strong>Changing pattern</strong> saves what you changed in the one you leave, except mutes you tapped live. For those, use SAVE.
 </li><li>
-<strong>Autosave:</strong> when stopped, 10 s after the last change (patterns, scenes and settings).
-</li><li>
-<strong>SAVE</strong> opens its screen; SELECT picks the row, ALGORITHM (or K1, or PRESETS) the target pattern, and <strong>SAVE runs it</strong>:
+<strong>While playing, saving waits until you stop.</strong> Stop before you switch the FM-1 off.
 </li></ul>
-<div class="tbl"><table><thead><tr><th>Row</th><th>Does</th></tr></thead><tbody><tr><td><strong>SAVE</strong></td><td>Saves this pattern (and its scenes if they changed)</td></tr><tr><td><strong>SAVE AS</strong></td><td>Saves it in another pattern (the target)</td></tr><tr><td><strong>CLEAR PATTERN</strong></td><td>SAVE again within 3 s clears all six channels</td></tr></tbody></table></div>
-<ul><li>
-<strong>Playing, a save waits:</strong> "SAVES WHEN STOPPED", SAVE blinks, and it is written when you stop. <strong>SAVE 2 s</strong> anywhere = quick save.
-</li></ul>
+<h2 id="factory-patterns">Factory patterns</h2>
+<div class="tbl"><table><thead><tr><th>Pattern</th><th>What it is</th></tr></thead><tbody><tr><td><strong>01-03</strong></td><td><em>Around the World</em>, transcribed for the machines: intro, verse and chorus. The vocal is not included</td></tr><tr><td><strong>04</strong></td><td>Acid Techno</td></tr><tr><td><strong>05</strong></td><td>Synthwave</td></tr><tr><td><strong>06</strong></td><td>Electro FM</td></tr><tr><td><strong>07</strong></td><td>Wavetable Dub</td></tr><tr><td><strong>08</strong></td><td>Physical Acoustic</td></tr><tr><td><strong>09</strong></td><td>Deep House</td></tr></tbody></table></div>
+<p>04 to 09 are original.</p>
 <h2 id="system-home-2-s">System (HOME 2 s)</h2>
 <p></p>
-<p>SELECT picks the row; ALGORITHM (or K1) changes it.</p>
-<div class="tbl"><table><thead><tr><th>Row</th><th>Values</th></tr></thead><tbody><tr><td><strong>CLOCK</strong></td><td>INTERNAL or EXTERNAL (MIDI)</td></tr><tr><td><strong>SYNC OUT</strong></td><td>STEREO, or SPLIT L/R (left = clock pulses, right = mono mix)</td></tr><tr><td><strong>IDLE LEDS</strong></td><td>The brightness of idle buttons: OFF, DIM or MEDIUM (the keys are not affected)</td></tr><tr><td><strong>LANGUAGE</strong></td><td>English or the loaded pack</td></tr><tr><td><strong>VERSION</strong></td><td>The firmware version</td></tr></tbody></table></div>
+<p>SELECT picks the row and ALGORITHM changes it: CLOCK (internal or external), SYNC OUT, IDLE LEDS, LANGUAGE, THEME (NEON, STUDIO, AMBER, DAYLIGHT), CPU CLOCK, MIDI PC, MIDI LEARN, TWO CORES and VERSION.</p>
 <h2 id="midi">MIDI</h2>
 <ul><li>
-<strong>Input:</strong> MIDI channels 1-6 play the channels in this order: 1 = BR-8 (T1), 2 = BP-1 (T6), 3 = T2, 4 = T3, 5 = T5, 6 = T4. These are also each channel's factory <strong>MIDI CH</strong>. On the drums the note picks the instrument.
+<strong>Input:</strong> each track listens on its MIDI CH. From the factory: 1 = BR-8 (T1), 2 = BP-1 (T6), 3 = T2, 4 = T3, 5 = T5, 6 = T4.
 </li><li>
-<strong>External clock</strong> (SYSTEM › CLOCK): follows MIDI Clock and Start / Stop. PLAY waits for the clock ("EXT CLOCK: WAITING FOR MIDI").
+<strong>Output:</strong> the clock, and the notes of every track with MIDI OUT on.
 </li><li>
-<strong>Output:</strong> MIDI Clock when the clock is internal, and the notes of every channel with <strong>MIDI OUT</strong> on (GLO of the machine), on its <strong>MIDI CH</strong>.
+<strong>External clock:</strong> PLAY waits for the clock.
+</li><li>
+<strong>MIDI PC</strong> changes pattern with Program Change. <strong>MIDI LEARN</strong> assigns controllers.
 </li></ul>
-<h2 id="control-platform">Control platform</h2>
-<p>The <a href="../../control.html?lang=en">control platform</a> manages the FM-1 from Chrome or Edge, over USB. It is one page that mirrors the FM-1, and <strong>every change waits until you send it</strong>: you can prepare everything without the FM-1 and send it later.</p>
+<h2 id="control">Control</h2>
+<p><a href="../../control.html?lang=en">Control</a> manages the FM-1 from Chrome or Edge over USB:</p>
 <ul><li>
-<strong>The bar on top</strong> (it stays in view): whether the FM-1 is connected and which version it runs (with a link to the installer when a newer one is out), the <strong>memory</strong> that takes and sounds share (100 KB: what is used, what your pending changes add or free, and what will be left, in KB and in seconds of take), and the <strong>pending changes</strong> with <strong>Send to FM-1</strong> and <strong>Discard</strong>. Anything that would not fit is marked in red and Send stays off until you fix it.
+<strong>TAKES:</strong> load audio, trim it and hear it as the FM-1 will play it.
 </li><li>
-<strong>TAKES:</strong> the 8 take places as the FM-1 numbers them, with length, bars and BPM. Drop an audio file (WAV, AIFF, MP3, FLAC or OGG) on a free place, or on a take to replace it. Trim the start and end on the waveform, check the BPM (read from the file name, or guessed) and press <strong>▶ Hear it as the FM-1 plays it</strong>: 16 kHz, 8 bits with dither, exactly what is sent. Up to 3 s per take and 6 s in total. On the FM-1 a take goes on a pad with PRESETS (in the Slicer, or on HOME with the cursor on T6).
+<strong>SOUNDS:</strong> Vital presets for B-MINI, BITTAL and BUNO-6.
 </li><li>
-<strong>SOUNDS:</strong> one column per machine. Vital presets (.vital) go to B-MINI, BITTAL or BUNO-6 (you pick; changing the machine or the name converts it again), and .bsnap files to their own machine. You see what was kept, approximated or left out, can rename it and download the .bsnap. Up to 12 of your sounds; on the FM-1 they come after the factory ones on PRESETS. BB-303 and BX-7 only have factory sounds for now.
+<strong>SCREEN LANGUAGE.</strong>
 </li><li>
-<strong>SCREEN LANGUAGE:</strong> English (built in), Español (pack included) or your own .bmlang.
-</li><li>
-<strong>DEVICE</strong> (folded): firmware, audio load, system memory, how long it has been on, how it last started, the lowest voltages and the device log.
+<strong>DEVICE:</strong> the memory, the log, and a full <strong>backup</strong> (<code>.bmbak</code>) you can restore. It needs 0.12 on the FM-1; 0.10 cannot make one.
 </li></ul>
-<p><strong>Send</strong> waits for the transport to stop (writing flash cuts the audio: the page says "Press STOP on the FM-1"). Deletions go first, so they make room; then the rest in order, with a progress bar. Afterwards the page reads the FM-1 again and marks each change <strong>Verified on the FM-1</strong>; anything that failed stays pending with the reason. Without a device, <code>control.html?mock=1</code> talks to a simulated FM-1 for development.</p>
+<p>Changes wait until you press <strong>Send to FM-1</strong>, with the FM-1 stopped.</p>
 <h2 id="screen-language">Screen language</h2>
-<p>The screen is in <strong>English</strong>. Other languages are <strong>packs</strong> that are not loaded by default: one pack lives in its own 16 KiB of flash (it does not touch patterns or takes, and a firmware update does not erase it).</p>
-<ul><li>
-<strong>Load Spanish on the FM-1:</strong> on the <a href="../../control.html?lang=en">control platform</a>, with the FM-1 connected and the transport stopped. Or from the computer, with the transport stopped, <code>py -3 tools/fm1/idioma.py lang/es.bmlang</code> (<code>--quitar</code> removes it). <strong>SYSTEM › LANGUAGE</strong> then switches between English and the pack.
-</li><li>
-<strong>Making a translation:</strong> copy <code>lang/plantilla.txt</code> (every phrase on screen) to <code>lang/&lt;code&gt;.txt</code>, write the translation under each phrase and build it with <code>py -3 tools/gen_lang.py</code>. The FM-1 font is ASCII: no accents. What you don't translate shows in English.
-</li></ul>
+<p>Load Spanish from Control and switch it on in SYSTEM › LANGUAGE. A firmware update does not erase it.</p>
+<p>To translate Bubba, copy <code>lang/plantilla.txt</code> to <code>lang/&lt;code&gt;.txt</code>, write each phrase below the original and run <code>py -3 tools/gen_lang.py</code>. The FM-1 font has no accents. What you leave out stays in English.</p>
     <p class="src">This page is generated from <a href="https://github.com/Erbubar23/bubba-machine/blob/main/docs/en/MANUAL.md">docs/en/MANUAL.md</a>. Spotted a mistake? Edit the file and send a pull request.</p>
   </main>
 </div>
 <footer>
   <div class="in">
-    <p>Bubba Machine 0.11.0-beta · GPL-3.0-or-later · M-VAVE and FM-1 are trademarks of their respective owners; this project is not affiliated with M-VAVE.</p>
+    <p>Bubba Machine 0.12.0-beta · GPL-3.0-or-later · M-VAVE and FM-1 are trademarks of their respective owners; this project is not affiliated with M-VAVE.</p>
   </div>
 </footer>
 <script>document.querySelectorAll('[data-lang]').forEach(function (a) { a.addEventListener('click', function () { try { localStorage.setItem('bm-lang', a.getAttribute('data-lang')); } catch (e) {} }); });</script>

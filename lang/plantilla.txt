@@ -38,11 +38,17 @@
 # core/bm_mach.c core/bm_params.c
 1 BAR
 
+# core/bm_mach.c
+1ST
+
 # core/bm_params.c
 2 BARS
 
 # core/bm_input.c
 2 HEAVY ON
+
+# core/bm_mach.c
+2ND
 
 # core/bm_panel.c
 3 FREQ
@@ -179,6 +185,9 @@ B9-10: BAR <>  B11: CLEAR ALL
 # core/bm_ui_draw.c
 B9-10: BAR <>  B11: REPEAT
 
+# core/bm_mach.c
+BANK
+
 # core/bm_input.c core/bm_ui_draw.c
 BAR %d/%d
 
@@ -203,6 +212,12 @@ BODY
 # core/bm_panel.c core/bm_ui_draw.c
 BOTH
 
+# core/bm_mach.c
+BOXES: CHANCE
+
+# core/bm_mach.c
+BOXES: REPEAT
+
 # core/bm_bx7.c
 BREAK
 
@@ -212,11 +227,26 @@ BRIGHT
 # core/bm_app.c
 BX-7 BANK: %d VOICES
 
+# core/bm_mach.c
+CHANCE
+
 # core/bm_input.c core/bm_mach.c
 CHANNEL SETUP
 
 # core/bm_params.c
 CHOKE
+
+# core/bm_mach.c
+CHORD
+
+# core/bm_mach.c
+CHORDS
+
+# core/bm_mach.c
+CHORDS 1-8
+
+# core/bm_mach.c
+CHORDS 9-16
 
 # core/bm_drums.cpp core/bm_params.c
 CLAP
@@ -335,10 +365,13 @@ DEPTH
 # core/bm_b303.c core/bm_panel.c core/bm_params.c
 DEST
 
+# core/bm_mach.c
+DI
+
 # core/bm_pattern.c
 DIATONIC
 
-# core/bm_ui_draw.c
+# core/bm_pattern.c core/bm_ui_draw.c
 DIM
 
 # core/bm_pattern.c
@@ -650,6 +683,9 @@ INTERNAL
 # core/bm_faces.c
 INTERNAL VOICE
 
+# core/bm_mach.c
+INVERT
+
 # core/bm_input.c
 K1 = MORPH  K2 = A>B  K3 = SWAP
 
@@ -896,6 +932,12 @@ NOTHING TO REDO
 # core/bm_mach.c core/bm_slicer.c
 NOTHING TO UNDO
 
+# core/bm_mach.c
+NS
+
+# core/bm_mach.c
+NUDGE
+
 # core/bm_ui_draw.c
 OCT- SOFT  OCT+ HARD
 
@@ -928,6 +970,9 @@ OFF: RAISE TO VCF
 
 # core/bm_ui_draw.c
 ON (TEST)
+
+# core/bm_mach.c
+ON GRID
 
 # core/bm_input.c
 ONE BAR ONLY
@@ -1037,6 +1082,9 @@ POS
 # core/bm_panel.c core/bm_params.c core/bm_ui_draw.c
 POSITION
 
+# core/bm_mach.c
+PR
+
 # core/bm_b303.c core/bm_bx7.c core/bm_panel.c
 PRESET
 
@@ -1050,7 +1098,7 @@ PRESETS: PICK A TAKE
 PRESS PLAY
 
 # core/bm_pattern.c
-PROGRESSIONS
+PROGRESS
 
 # core/bm_slicer.c
 PST
@@ -1122,7 +1170,7 @@ REC+PAD: SAMPLE TO THAT PAD
 REC+PLAY: LIVE KNOB MOTION
 
 # core/bm_ui_draw.c
-REC: PLAY/REC  SEQ/EDIT: ENTER
+REC: RECORD  SEQ/EDIT: ENTER
 
 # core/bm_ui_draw.c
 RECORDING
@@ -1162,6 +1210,9 @@ ROTATE
 
 # core/bm_input.c core/bm_mach.c core/bm_slicer.c
 ROW
+
+# core/bm_mach.c
+RP
 
 # core/bm_slicer.c core/bm_ui_draw.c
 SAMPLE
@@ -1281,7 +1332,7 @@ SENS
 SEQ: B1-8 NOTE  B11 ACC/GLIDE
 
 # core/bm_ui_draw.c
-SEQ: LENGTH/SPEED  HOME: MIXER
+SEQ: LOOP / LENGTH  HOME: MIXER
 
 # core/bm_ui_draw.c
 SEQ: STEP GRID  HOME: MIXER
@@ -1382,8 +1433,11 @@ STEP
 # core/bm_ui_draw.c
 STEP %d/%d
 
-# core/bm_b303.c
+# core/bm_b303.c core/bm_mach.c
 STEP %d: NO NOTE
+
+# core/bm_mach.c
+STEP BOXES
 
 # core/bm_mach.c
 STEP IS FULL
@@ -1620,10 +1674,16 @@ WHITE = PICK  SELECT = A/B/MORPH
 WHITE KEYS: ACCENT
 
 # core/bm_mach.c
+WHITE KEYS: CHANCE
+
+# core/bm_mach.c
 WHITE KEYS: GLIDE
 
 # core/bm_ui_draw.c
 WHITE KEYS: LENGTH
+
+# core/bm_mach.c
+WHITE KEYS: REPEAT
 
 # core/bm_mach.c
 WHITE KEYS: STEPS

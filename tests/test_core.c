@@ -98,6 +98,7 @@ static void btn(int id, uint32_t hold_ms) { down(id); run_ms(hold_ms); up(id); r
 static void key(int k, uint32_t hold_ms) { bm_app_key(&app, k, 1, now_ms); run_ms(hold_ms); bm_app_key(&app, k, 0, now_ms); run_ms(40); }
 static void kdown(int k) { bm_app_key(&app, k, 1, now_ms); }
 static void kup(int k) { bm_app_key(&app, k, 0, now_ms); }
+static void seq_loop(void) { do btn(BTN_SEQ, 30); while (!mach_is_loop(&app) && app.view == V_MACH); }   /* SEQ hasta LOOP */
 static void white(int i, uint32_t hold_ms) { key(bm_white_key(i), hold_ms); }
 static void black(int i, uint32_t hold_ms) { key(bm_black_key(i), hold_ms); }
 static void enc(int id, int d) { bm_app_encoder(&app, id, d, now_ms); run_ms(40); }
@@ -3180,7 +3181,7 @@ static void test_b303(void)
     CHECK(app.bx.page == BXP_GLO);
     bm_app_legend(&app, L);
     CHECK(!strcmp(L[0].name, "MACHINE") && !strcmp(L[1].name, "MIDI CH") && !strcmp(L[2].name, "MIDI OUT") && !strcmp(L[3].name, "RESET"));
-    btn(BTN_SEQ, 30); btn(BTN_SEQ, 30);                          /* LOOP: LENGTH SPEED QUANT COUNT IN */
+    seq_loop();                          /* LOOP: LENGTH SPEED QUANT COUNT IN */
     bm_app_legend(&app, L);
     CHECK(mach_is_loop(&app) && !strcmp(L[0].name, "LENGTH") && !strcmp(L[2].name, "QUANT") && !strcmp(L[3].name, "COUNT IN"));
     CHECK(app.pat.trk[2].qfree == 0);                            /* de fábrica: 100 % */
@@ -3345,7 +3346,7 @@ static void test_roll_machines(void)
             bm_legend L[4];
             bm_app_legend(&app, L);
             CHECK(!strcmp(L[0].name, "NOTE") && !strcmp(L[1].name, "ACCENT") && !strcmp(L[2].name, "LENGTH") && !strcmp(L[3].name, "GLIDE"));
-            btn(BTN_SEQ, 30);                                    /* LOOP: el largo, en pasos: 16, 17, 30... */
+            btn(BTN_SEQ, 30); btn(BTN_SEQ, 30);                  /* LOOP: el largo, en pasos: 16, 17, 30... */
             int len = app.pat.trk[3].length;
             enc(ENC_K1, 1);
             CHECK(app.pat.trk[3].length == len + 1);
@@ -3403,7 +3404,7 @@ static void test_roll_machines(void)
             for (int s2 = 0; s2 < BM_STEPS; s2++) found |= step_has(3, s2, BM_KEY_BASE_NOTE + bm_white_key(11));
             CHECK(found && !app.rec);
         }
-        btn(BTN_SEQ, 30);                                        /* SEQ otra vez: LOOP; EDIT: su panel */
+        btn(BTN_SEQ, 30); btn(BTN_SEQ, 30);                      /* SEQ otra vez: los cuadros; otra, LOOP; EDIT: su panel */
         CHECK(app.view == V_MACH && mach_is_loop(&app));
         btn(BTN_EDIT, 30);
         CHECK(app.bx.page == BXP_MAIN);
@@ -3444,7 +3445,7 @@ static void test_steps(void)
         CHECK(app.bx.lay == 0);
         run_ms(1500);
         if (i == 1) shot("86-steps");
-        btn(BTN_SEQ, 30);                                        /* LOOP */
+        btn(BTN_SEQ, 30); btn(BTN_SEQ, 30);                      /* LOOP */
         CHECK(mach_is_loop(&app));
         black(3, 40);                                            /* X2 */
         CHECK(app.pat.trk[t].length == 32 && step_n(t, 20) == 2);
@@ -3478,11 +3479,160 @@ static void test_steps(void)
         int note = BM_KEY_BASE_NOTE + bm_white_key(11), got = 0;
         for (int s = 0; s < 16; s++) got |= step_has(t, s, note);
         CHECK(got);
-        btn(BTN_SEQ, 30); black(0, 40);
+        seq_loop(); black(0, 40);
         for (got = 0; got < 16 && !step_has(t, got, note); got++) { }
         CHECK(got == 16 && step_n(t, 4) == 2);
         btn(BTN_HOME, 30);
     }
+}
+
+/* cuántas veces suena la nota n del canal t mientras corren ms */
+static int hits(int t, int n, int ms)
+{
+    int c = 0, was = 0;
+    for (int i = 0; i < ms; i++) {
+        run_ms(1);
+        int on = 0;
+        for (int k = 0; k < BM_GATES; k++) on |= app.ctx.gate[t - BM_TR_TRACKS][k].ticks && app.ctx.gate[t - BM_TR_TRACKS][k].note == n;
+        c += on && !was;
+        was = on;
+    }
+    return c;
+}
+
+static void test_chords(void)
+{
+    printf("Acordes en las teclas (SCL > CHORDS), STEPS con acordes y STEP BOXES: CHANCE, REPEAT y NUDGE\n");
+    static const uint8_t C1[3] = {60, 64, 67}, C2[3] = {64, 67, 72}, C3[4] = {57, 60, 64, 67}, C4[3] = {60, 61, 62};
+    CHECK(bm_chord_id(C1, 3) == 0 && bm_chord_id(C2, 3) == 0 && !strcmp(bm_chord_q[bm_chord_id(C3, 4) / 12], "m7") && bm_chord_id(C3, 4) % 12 == 9);
+    CHECK(!strcmp(bm_chord_q[bm_chord_id(C4, 3) / 12], "?") && bm_chord_id(C4, 1) == bm_chord_id(C1, 1));
+    boot(1);
+    bm_legend L[4];
+    bm_keyfn K[BM_KEYS];
+    char ti[24], b[12];
+    int t = 5;                                                   /* BUNO-6 */
+    ch(t);
+    app_push(&app, CMD_TRACK_CLEAR, (uint8_t)t, 0, 0); app_set_track(&app, t, TRK_OFF(length), 16);
+    app_set_meta(&app, offsetof(bm_meta, root), 9); app_set_meta(&app, offsetof(bm_meta, scale), 1); run_ms(60);   /* La menor */
+    btn(BTN_SCL, 30);
+    CHECK(app.bx.page == BXP_SCL && !mach_chords(&app) && !strcmp(mach_title(&app, ti, sizeof ti), "KEYS"));
+    btn(BTN_SCL, 30);
+    bm_app_legend(&app, L);
+    CHECK(mach_chords(&app) && !strcmp(mach_title(&app, ti, sizeof ti), "CHORDS") && !strcmp(L[0].name, "BANK") && !strcmp(L[0].val, "DIATONIC"));
+    /* una blanca, el acorde entero; las negras sostenidas lo cambian */
+    kdown(bm_white_key(0)); run_ms(60);
+    CHECK(app.key_nn[bm_white_key(0)] == 3 && app.key_notes[bm_white_key(0)][0] == 57 && app.key_notes[bm_white_key(0)][1] == 60 && app.key_notes[bm_white_key(0)][2] == 64);
+    int v = 0;
+    for (int i = 0; i < BM_VOICES; i++) v += app.ctx.voice[i].active && app.ctx.voice[i].track == t && app.ctx.voice[i].gate;
+    CHECK(v == 3);
+    run_ms(UI_OVERLAY_MS + 100);
+    shot("87-chords");
+    kup(bm_white_key(0)); run_ms(60);
+    v = 0;
+    for (int i = 0; i < BM_VOICES; i++) v += app.ctx.voice[i].active && app.ctx.voice[i].track == t && app.ctx.voice[i].gate;
+    CHECK(v == 0);
+    kdown(bm_black_key(1)); white(0, 40);
+    uint8_t n[4];
+    CHECK(mach_chord(&app, 0, n) == 4 && n[3] == 67);            /* Am7 */
+    kup(bm_black_key(1)); run_ms(40);
+    CHECK(mach_chord(&app, 0, n) == 3);
+    kdown(bm_black_key(5)); CHECK(mach_chord(&app, 0, n) == 3 && n[0] == 69 && bm_chord_id(n, 3) == 1 * 12 + 9); kup(bm_black_key(5)); run_ms(40);
+    black(9, 40);
+    bm_app_legend(&app, L);
+    CHECK(!strcmp(L[0].val, "PROGRESS"));
+    black(8, 40);
+    for (int sc = 0; sc < BM_SCALES; sc++) for (int set = 0; set < BM_CHORD_SETS; set++) {   /* todos tienen nombre y caben */
+        app.pat.meta.scale = (uint8_t)sc; app.pat.trk[t].chd = (uint8_t)(1 | set << 1);
+        for (int i = 0; i < 16; i++) { int c = mach_chord(&app, i, n); CHECK(c >= 3 && c <= 4 && strcmp(bm_chord_q[bm_chord_id(n, c) / 12], "?")); }
+    }
+    app.pat.meta.scale = 1; app.pat.trk[t].chd = 1;
+    /* STEPS: la negra elige el acorde, la blanca lo pone y con el paso sostenido lo cambia */
+    btn(BTN_SEQ, 30);
+    bm_app_legend(&app, L);
+    CHECK(mach_steps(&app) && !strcmp(L[0].name, "CHORD"));
+    black(0, 40); white(0, 40);
+    CHECK(step_n(t, 0) == 3 && step_has(t, 0, 57) && step_has(t, 0, 60) && step_has(t, 0, 64));
+    enc(ENC_K3, 3); enc(ENC_K2, 1);
+    kdown(bm_white_key(0)); run_ms(40); black(5, 40); kup(bm_white_key(0)); run_ms(40);
+    mach_fmt(&(bxp){"", K_SCHD, 0, 0, 255, F_CHORD, NULL}, mach_step_chord(&app, 0), b, sizeof b);
+    CHECK(step_n(t, 0) == 3 && !strcmp(b, "F") && (bm_evc(&app.pat, t, 0, 0)->len & BM_LEN_MASK) == 4 && bm_evc(&app.pat, t, 0, 2)->vel == BM_VEL_ACC);
+    btn(BTN_OCT_UP, 30);                                         /* OCT: los acordes 9 a 16 */
+    CHECK(app.bx.cb == 8 && app.oct == 0);
+    black(0, 40); white(8, 40);
+    CHECK(step_n(t, 8) == 4);
+    enc(ENC_K1, 1);                                              /* la perilla, el siguiente */
+    CHECK(app.bx.cp == 9 && step_n(t, 8) == 4 && !step_has(t, 8, 57));
+    white(8, 40);
+    CHECK(step_n(t, 8) == 0);                                    /* otra vez: lo quita */
+    white(8, 40); btn(BTN_OCT_DN, 30);
+    run_ms(1500);
+    shot("87-chord-steps");
+    /* STEP BOXES */
+    btn(BTN_SEQ, 30);
+    bm_app_legend(&app, L);
+    CHECK(mach_boxes(&app) && !strcmp(mach_title(&app, ti, sizeof ti), "STEP BOXES") && !strcmp(L[0].name, "CHANCE") && !strcmp(L[1].name, "REPEAT") && !strcmp(L[2].name, "NUDGE"));
+    app.bx.step = 0;
+    enc(ENC_K1, -4); enc(ENC_K2, 2); enc(ENC_K3, 5);
+    for (int e = 0; e < 3; e++) { const bm_event *ev = bm_evc(&app.pat, t, 0, e); CHECK(ev->prob == 80 && bm_ev_reps(ev) == 3 && ev->micro == 5); }
+    enc(ENC_K4, 1);
+    CHECK(bm_ev_reps(bm_evc(&app.pat, t, 0, 0)) == 3);           /* el largo no borra las repeticiones */
+    enc(ENC_K3, -40);
+    CHECK(bm_evc(&app.pat, t, 0, 0)->micro >= -11);
+    black(10, 40); white(8, 40);
+    CHECK(bm_ev_reps(bm_evc(&app.pat, t, 8, 0)) == 2 && step_n(t, 8) == 4);
+    bm_app_keys(&app, K);
+    CHECK(!strcmp(K[bm_white_key(8)].label, "X2"));
+    black(10, 40); white(8, 40);
+    CHECK(bm_evc(&app.pat, t, 8, 3)->prob == 75);
+    white(3, 40);
+    CHECK(strstr(app.toast, "NO NOTE") && step_n(t, 3) == 0);
+    black(10, 40);
+    CHECK(app.bx.lay == 0);
+    run_ms(1500);
+    shot("87-boxes");
+    /* guardado y vuelto a leer, igual */
+    static uint8_t buf[BM_SLOT_BODY];
+    static bm_pattern q;
+    int pn = bm_pattern_pack(&app.pat, buf, sizeof buf);
+    CHECK(pn > 0 && bm_pattern_unpack(&q, buf, pn) == pn && !memcmp(&q.nt[t - BM_TR_TRACKS], &app.pat.nt[t - BM_TR_TRACKS], sizeof(bm_notes)) && q.trk[t].chd == 1);
+    /* el sonido: X4 son cuatro golpes, la suerte es una por paso y NUDGE no pierde ninguno */
+    app_push_i(&app, CMD_SET_BPM, 0, 0, 0, 1200); app_push(&app, CMD_TRACK_CLEAR, (uint8_t)t, 0, 0); run_ms(60);
+    bm_event ev;
+    for (int e = 0; e < 3; e++) { bm_event_clear(&ev); ev.note = (uint8_t)(60 + e * 4); ev.len = 1; ev.gate = 104; ev.micro = -6; app_push_ev(&app, t, 4, e, &ev); }
+    run_ms(20);
+    btn(BTN_PLAY, 20);
+    CHECK(hits(t, 60, 1900) == 4);
+    CHECK(hits(t, 68, 2000) == 4);
+    for (int e = 0; e < 3; e++) { ev = *bm_evc(&app.pat, t, 4, e); ev.gate = 0; ev.micro = 0; ev.prob = 50; app_push_ev(&app, t, 4, e, &ev); }
+    int all = 0, some = 0, none = 0;
+    for (int i = 0; i < 24; i++) {
+        int m = 0;
+        for (int ms = 0; ms < 2000; ms += 5) {
+            run_ms(5);
+            for (int e = 0; e < 3; e++) for (int k = 0; k < BM_GATES; k++)
+                if (app.ctx.gate[t - BM_TR_TRACKS][k].ticks && app.ctx.gate[t - BM_TR_TRACKS][k].note == 60 + e * 4) m |= 1 << e;
+        }
+        if (m == 7) all++; else if (m) some++; else none++;
+    }
+    CHECK(all > 3 && none > 3 && !some);
+    /* REC sonando: el acorde entero queda en el paso, con su largo */
+    app_push(&app, CMD_TRACK_CLEAR, (uint8_t)t, 0, 0); btn(BTN_SCL, 30); run_ms(60);
+    CHECK(mach_chords(&app));
+    btn(BTN_REC, 30); white(1, 300); btn(BTN_REC, 30); btn(BTN_PLAY, 20); run_ms(60);
+    int at = -1;
+    for (int s = 0; s < BM_STEPS; s++) if (step_n(t, s)) at = s;
+    CHECK(at >= 0 && step_n(t, at) == 3);
+    for (int e = 0; e < 3 && at >= 0; e++) CHECK((bm_evc(&app.pat, t, at, e)->len & BM_LEN_MASK) >= 2);
+    /* KEEP también */
+    app_push(&app, CMD_TRACK_CLEAR, (uint8_t)t, 0, 0); run_ms(60);
+    white(2, 200); seq_loop(); black(2, 40); run_ms(20);
+    CHECK(step_n(t, 0) == 3);
+    /* los bajos no tienen acordes: SCL es KEYS */
+    ch(3); btn(BTN_SCL, 30); btn(BTN_SCL, 30);
+    CHECK(!mach_chords(&app) && app.bx.page == BXP_MAIN);
+    btn(BTN_SEQ, 30); btn(BTN_SEQ, 30);
+    CHECK(mach_boxes(&app));
+    shot("87-boxes-mini");
 }
 
 static void test_panels(void)
@@ -3769,6 +3919,8 @@ static void test_bmini(void)
     btn(BTN_SEQ, 30);
     CHECK(app.bx.page == BXP_SEQ);
     btn(BTN_SEQ, 30);
+    CHECK(mach_boxes(&app));
+    btn(BTN_SEQ, 30);
     CHECK(mach_is_loop(&app) && app.view == V_MACH);
     btn(BTN_HOME, 30);
     CHECK(app.view == V_HOME);
@@ -3812,7 +3964,7 @@ static void test_loop_rec(void)
         int n = trk_n(t), c1 = 0, c2 = 0;
         for (int s = 0; s < 32; s++) { c1 |= step_has(t, s, NOTE_W(KC)); c2 |= step_has(t, s, NOTE_W(KC + 1)); }
         CHECK(c2 && n >= 2);
-        btn(BTN_SEQ, 30); btn(BTN_SEQ, 30);
+        seq_loop();
         black(0, 40);                                            /* UNDO: solo la última vuelta */
         c1 = c2 = 0;
         for (int s = 0; s < 32; s++) { c1 |= step_has(t, s, NOTE_W(KC)); c2 |= step_has(t, s, NOTE_W(KC + 1)); }
@@ -3828,13 +3980,13 @@ static void test_loop_rec(void)
         btn(BTN_PLAY, 20);
         /* KEEP, parado: la primera nota es el paso 1 (1/8 = 250 ms) */
         app.heard_n = 0;
-        btn(BTN_SEQ, 30); btn(BTN_SEQ, 30); black(2, 40);
+        seq_loop(); black(2, 40);
         CHECK(strstr(app.toast, "PLAY SOMETHING") && trk_n(t) == 0);
         btn(BTN_EDIT, 30);
         kdown(bm_white_key(KA)); run_ms(200); kup(bm_white_key(KA)); run_ms(300);
         kdown(bm_white_key(KB)); run_ms(100); kup(bm_white_key(KB)); run_ms(100);
         CHECK(mach_heard_n(&app) == 2);
-        btn(BTN_SEQ, 30); btn(BTN_SEQ, 30); black(2, 40); run_ms(20);
+        seq_loop(); black(2, 40); run_ms(20);
         CHECK(app.pat.trk[t].length == 16 && step_has(t, 0, NOTE_W(KA)) && step_has(t, 4, NOTE_W(KB)) && trk_n(t) == 2);
         CHECK((bm_evc(&app.pat, t, 0, 0)->len & BM_LEN_MASK) == 2 && mach_heard_n(&app) == 0);
         black(0, 40);
@@ -3843,7 +3995,7 @@ static void test_loop_rec(void)
         btn(BTN_EDIT, 30); btn(BTN_PLAY, 20); run_ms(980);
         key(bm_white_key(KC), 100);
         int at = -1;
-        btn(BTN_SEQ, 30); btn(BTN_SEQ, 30); black(2, 40); run_ms(20);
+        seq_loop(); black(2, 40); run_ms(20);
         for (int s = 0; s < 16; s++) if (step_has(t, s, NOTE_W(KC))) at = s;
         CHECK(at >= 7 && at <= 9 && trk_n(t) == 1);
         btn(BTN_PLAY, 20);
@@ -3900,7 +4052,7 @@ static void test_bx7(void)
     btn(BTN_SEQ, 30);
     CHECK(app.view == V_MACH && app.bx.page == BXP_SEQ);
     shot("80-bx7-seq");
-    btn(BTN_SEQ, 30);                                            /* el mismo botón: LOOP, como las demás */
+    btn(BTN_SEQ, 30); btn(BTN_SEQ, 30);                          /* el mismo botón: los cuadros y LOOP, como las demás */
     CHECK(mach_is_loop(&app));
     btn(BTN_EDIT, 30);
     CHECK(app.bx.page == BXP_MAIN && sim.leds[BTN_EDIT] != LED_OFF);   /* EDIT: la voz > el operador > SCALING > la afinación > la voz */
@@ -4098,8 +4250,8 @@ static void test_faces(void)
         mach_enter(&app, t, BXP_MAIN);
         app.bx.sub[BXP_MAIN] = 0;
         static const struct { int b, times; const char *n; } P[] = {{-1, 0, "main"}, {BTN_EDIT, 1, "voice"}, {BTN_ENV, 1, "env"}, {BTN_LFO, 1, "lfo"}, {BTN_FX, 1, "fx"}, {BTN_SCL, 1, "scl"},
-            {BTN_ARP, 1, "arp"}, {BTN_GLO, 1, "glo"}, {BTN_SEQ, 1, "seq"}, {BTN_SEQ, 1, "loop"}};
-        for (int i = 0; i < 10; i++) {
+            {BTN_ARP, 1, "arp"}, {BTN_GLO, 1, "glo"}, {BTN_SEQ, 1, "seq"}, {BTN_SEQ, 1, "boxes"}, {BTN_SEQ, 1, "loop"}};
+        for (int i = 0; i < 11; i++) {
             if (P[i].b >= 0) btn(P[i].b, 30);
             if (i < 8) { kdown(bm_white_key(4)); kdown(bm_white_key(8)); run_ms(90); }
             snprintf(s, sizeof s, "70-%s-%s", N[e], P[i].n);
@@ -4395,6 +4547,7 @@ int main(int argc, char **argv)
     test_b303();
     test_roll_machines();
     test_steps();
+    test_chords();
     test_bmini();
     test_panels();
     test_slicer();

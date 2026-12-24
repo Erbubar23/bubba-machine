@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Una etiqueta vX.Y.Z crea la release con el .fwsc que ya está en web/fm1 y su sección del CHANGELOG.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Crear la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          v="${GITHUB_REF_NAME#v}"
+          f="web/fm1/bubba-machine-$v.fwsc"
+          test -f "$f"
+          grep -q "BM_VERSION_STR \"$v\"" core/bm_config.h
+          awk -v h="## [$v]" 'index($0, "## [") == 1 { p = index($0, h) == 1; next } p' docs/en/CHANGELOG.md > notas.md
+          test -s notas.md
+          case "$v" in *-*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$GITHUB_REF_NAME" "$f" web/fm1/bubba-diag-*.fwsc --verify-tag $pre --title "Bubba Machine $v" --notes-file notas.md
